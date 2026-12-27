@@ -1162,22 +1162,6 @@ HWTEST_F(RSRenderNodeUnitTest3, CollectAndUpdateLocalOutlineRect, TestSize.Level
 }
 
 /**
- * @tc.name: CollectAndUpdateLocalPixelStretchRect
- * @tc.desc: test
- * @tc.type: FUNC
- * @tc.require: issueI9V3BK
- */
-HWTEST_F(RSRenderNodeUnitTest3, CollectAndUpdateLocalPixelStretchRect, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    node.CollectAndUpdateLocalPixelStretchRect();
-    RSDrawableSlot slot = RSDrawableSlot::COVERAGE_FILTER;
-    node.dirtySlots_.insert(slot);
-    node.CollectAndUpdateLocalPixelStretchRect();
-    ASSERT_TRUE(true);
-}
-
-/**
  * @tc.name: UpdateBufferDirtyRegion
  * @tc.desc: test
  * @tc.type: FUNC

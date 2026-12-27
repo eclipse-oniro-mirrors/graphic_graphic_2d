@@ -49,11 +49,33 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest1, DlopenFailed001, TestSize.Level1)
     g_dlopenNull = true;
     RSUniHwcPrevalidateUtil util;
     g_dlopenNull = false;
- 
+
     ASSERT_EQ(util.preValidateHandle_, nullptr);
     ASSERT_EQ(util.preValidateFunc_, nullptr);
     ASSERT_EQ(util.handleEventFunc_, nullptr);
     ASSERT_EQ(util.loadSuccess_, false);
     ASSERT_EQ(util.IsPrevalidateEnable(), false);
+}
+
+/**
+ * @tc.name: PreValidate001
+ * @tc.desc: PreValidate positive path with mocked dlsym, returns true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcPrevalidateUtilTest1, PreValidate001, TestSize.Level1)
+{
+    // OnHwcEvent001 leaks g_handleEventFuncNull = true; reset flags or the ctor early-returns.
+    g_handleEventFuncNull = false;
+    g_preValidateFuncNull = false;
+    g_dlopenNull = false;
+
+    RSUniHwcPrevalidateUtil util;
+    ASSERT_NE(util.preValidateFunc_, nullptr);
+
+    ScreenId id = 0;
+    std::vector<RequestLayerInfo> infos;
+    std::map<uint64_t, LayerStrategyWithOpr> strategy;
+    ASSERT_EQ(util.PreValidate(id, infos, strategy), true);
 }
 }

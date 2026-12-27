@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "common/rs_common_hook.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "common/rs_special_layer_manager.h"
 #include "gtest/gtest.h"
 #include "limit_number.h"
@@ -82,6 +83,9 @@
 #include "feature_cfg/graphic_feature_param_manager.h"
 #include "gmock/gmock.h"
 #include "surface_buffer_impl.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 
 using namespace testing;
 using namespace testing::ext;
@@ -918,7 +922,7 @@ HWTEST_F(RSUniRenderVisitorTest, CheckSurfaceRenderNodeNotStatic001, TestSize.Le
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -955,7 +959,7 @@ HWTEST_F(RSUniRenderVisitorTest, CheckSurfaceRenderNodeStatic001, TestSize.Level
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -1028,7 +1032,7 @@ HWTEST_F(RSUniRenderVisitorTest, CalcDirtyDisplayRegion, TestSize.Level1)
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -1073,7 +1077,7 @@ HWTEST_F(RSUniRenderVisitorTest, CalcDirtyRegionForFilterNode, TestSize.Level1)
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -1122,7 +1126,7 @@ HWTEST_F(RSUniRenderVisitorTest, CollectTopOcclusionSurfacesInfo002, TestSize.Le
     config.nodeType = RSSurfaceNodeType::LEASH_WINDOW_NODE;
     auto parentSurfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
     surfaceNode->SetParent(parentSurfaceNode);
-    
+
     rsUniRenderVisitor->CollectTopOcclusionSurfacesInfo(*surfaceNode, false);
     EXPECT_EQ(parentSurfaceNode->stencilVal_, TOP_OCCLUSION_SURFACES_NUM * OCCLUSION_ENABLE_SCENE_NUM + 1);
 }
@@ -1185,7 +1189,7 @@ HWTEST_F(RSUniRenderVisitorTest, CollectTopOcclusionSurfacesInfo003, TestSize.Le
 
 /**
  * @tc.name: CollectTopOcclusionSurfacesInfo004
- * @tc.desc: test CollectTopOcclusionSurfacesInfo with first level cross node 
+ * @tc.desc: test CollectTopOcclusionSurfacesInfo with first level cross node
  * @tc.type:FUNC
  * @tc.require:issuesIC88GA
  */
@@ -1446,6 +1450,27 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_004, TestSize
         disjointDirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
     EXPECT_TRUE(disjointDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
     EXPECT_EQ(disjointDirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).size(), 1U);
+
+    constexpr NodeId fusedId = 102;
+    auto fusedNode = createCoverageNode(fusedId);
+    ASSERT_NE(fusedNode, nullptr);
+    ASSERT_NE(fusedNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(fusedNode->IsCoverageFilterValid());
+    fusedNode->ResetPixelStretchSlot();
+    ASSERT_FALSE(fusedNode->IsCoverageFilterValid());
+    ScopedNodeReg fusedReg(nodeMap, fusedNode);
+
+    auto fusedDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    FilterDirtyRegionInfo fusedInfo = {
+        .id_ = fusedNode->GetId(),
+        .filterDirty_ = Occlusion::Rect(DEFAULT_FILTER_RECT),
+        .belowDirty_ = Occlusion::Region(Occlusion::Rect(DEFAULT_RECT))
+    };
+    fusedDirtyManager->GetFilterCollector().CollectFilterDirtyRegionInfo(fusedInfo, false);
+    rsUniRenderVisitor->CheckMergeFilterDirtyWithPreDirty(
+        fusedDirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
+    EXPECT_TRUE(fusedDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+    EXPECT_EQ(fusedDirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).size(), 1U);
 #else
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
@@ -1525,22 +1550,22 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_CloseInnerG
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto ancestorNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(ancestorNode, nullptr);
     ancestorNode->InitRenderParams();
     ancestorNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(2);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
     testNode->SetChildHasVisibleFilter(true);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->AddRenderGroupCacheRoot(*ancestorNode);
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_EQ(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 
     testNode->UpdateHDRStatus(HdrStatus::HDR_PHOTO, true);
@@ -1557,23 +1582,23 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseNoFi
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto ancestorNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(ancestorNode, nullptr);
     ancestorNode->InitRenderParams();
     ancestorNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(2);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
     testNode->SetChildHasVisibleFilter(false);
     testNode->SetChildHasVisibleEffect(false);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->AddRenderGroupCacheRoot(*ancestorNode);
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_NE(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1587,16 +1612,16 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseNoAn
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
     testNode->SetChildHasVisibleFilter(true);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_NE(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1610,17 +1635,17 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseNoAn
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
     testNode->SetChildHasVisibleFilter(false);
     testNode->SetChildHasVisibleEffect(false);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_NE(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1634,22 +1659,22 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseAlre
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto ancestorNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(ancestorNode, nullptr);
     ancestorNode->InitRenderParams();
     ancestorNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(2);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::DISABLED_CACHE);
     testNode->SetChildHasVisibleFilter(true);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->AddRenderGroupCacheRoot(*ancestorNode);
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_EQ(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1663,23 +1688,23 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseDisa
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto ancestorNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(ancestorNode, nullptr);
     ancestorNode->InitRenderParams();
     ancestorNode->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(2);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::DISABLED_CACHE);
     testNode->SetChildHasVisibleFilter(false);
     testNode->SetChildHasVisibleEffect(false);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->AddRenderGroupCacheRoot(*ancestorNode);
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_EQ(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1693,16 +1718,16 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseDisa
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::DISABLED_CACHE);
     testNode->SetChildHasVisibleFilter(true);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_EQ(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1716,17 +1741,17 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDrawingCacheInfoAfterChildren_NoCloseAllF
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     auto testNode = std::make_shared<RSCanvasRenderNode>(1);
     ASSERT_NE(testNode, nullptr);
     testNode->InitRenderParams();
     testNode->SetDrawingCacheType(RSDrawingCacheType::DISABLED_CACHE);
     testNode->SetChildHasVisibleFilter(false);
     testNode->SetChildHasVisibleEffect(false);
-    
+
     visitor->isDrawingCacheEnabled_ = true;
     visitor->UpdateDrawingCacheInfoAfterChildren(*testNode);
-    
+
     EXPECT_EQ(testNode->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
@@ -1765,7 +1790,7 @@ HWTEST_F(RSUniRenderVisitorTest, SetSurfafaceGlobalDirtyRegion, TestSize.Level1)
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -2154,7 +2179,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateInfoForClonedNode001, TestSize.Level1)
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     nodeMap.renderNodeMap_.clear();
     nodeMap.RegisterRenderNode(surfaceRenderNode);
-    
+
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceRenderNode->stagingRenderParams_.get());
     surfaceRenderNode->SetRelatedSourceNode(true);
     surfaceRenderNode->SetDirty();
@@ -3728,14 +3753,14 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeSurfaceDirtysForDisplay001, TestSize.
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
 
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
 
-    rsUniRenderVisitor->CheckMergeSurfaceDirtysForDisplay(rsSurfaceRenderNode);
+    rsUniRenderVisitor->CheckMergeSurfaceDirtysForDisplay(rsSurfaceRenderNode, true);
     ASSERT_EQ(rsUniRenderVisitor->curScreenDirtyManager_->dirtyRegion_.left_, 0);
     screenManager_->RemoveVirtualScreen(screenId);
 }
@@ -3760,7 +3785,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDisplayDirtyAndExtendVisibleRegion, TestS
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -3774,8 +3799,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateDisplayDirtyAndExtendVisibleRegion, TestS
     auto canvasNode = std::make_shared<RSCanvasRenderNode>(1, rsContext->weak_from_this());
     ASSERT_NE(canvasNode, nullptr);
     auto& property = canvasNode->GetMutableRenderProperties();
-    property.SetColorNGFilter(
-        RSNGRenderFilterBase::Create(RSNGEffectType::LIGHT_UP_EFFECT));
+    property.SetLightUpEffect(0.2f);
     property.UpdateFilter();
     surfaceNode->UpdateVisibleFilterChild(*canvasNode);
     auto visibleFilterChildren = surfaceNode->GetVisibleFilterChild();
@@ -3959,7 +3983,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSurfaceDirtyAndGlobalDirty001, TestSize.L
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -4039,7 +4063,7 @@ HWTEST_F(RSUniRenderVisitorTest, BeforeUpdateSurfaceDirtyCalc001, TestSize.Level
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -4070,7 +4094,7 @@ HWTEST_F(RSUniRenderVisitorTest, BeforeUpdateSurfaceDirtyCalc002, TestSize.Level
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -4333,7 +4357,7 @@ HWTEST_F(RSUniRenderVisitorTest, CalculateOpaqueAndTransparentRegion001, TestSiz
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -4362,7 +4386,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareScreenRenderNode004, TestSize.Level
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -5341,7 +5365,7 @@ HWTEST_F(RSUniRenderVisitorTest, CollectEffectInfo010, TestSize.Level2)
     node->GetMutableRenderProperties().SetTranslate({0.0f, 0.0f});
     rsUniRenderVisitor->CollectEffectInfo(*node, RSUniHwcComputeUtil::IsBlendNeedFilter(*node));
     EXPECT_FALSE(parent->stagingRenderParams_->ChildHasTranslateOnSqueeze());
-    
+
     // renderGroupCacheRoots_ is not empty
     rsUniRenderVisitor->AddRenderGroupCacheRoot(*cacheRoot);
 
@@ -5947,7 +5971,7 @@ HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode001, TestSize.Level2)
     auto rsContext = std::make_shared<RSContext>();
     auto displayNode = std::make_shared<RSScreenRenderNode>(id, 0, rsContext);
     displayNode->GetAllMainAndLeashSurfaces().push_back(surfaceNode);
-    
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     rsUniRenderVisitor->curScreenNode_ = displayNode;
@@ -6600,7 +6624,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareDisplayRenderNode001, TestSize.Leve
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -6632,7 +6656,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareDisplayRenderNode002, TestSize.Leve
 
     auto screenId = CreateVirtualScreen();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
-    
+
     rsDisplayRenderNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenId);
     ASSERT_NE(rsDisplayRenderNode->stagingRenderParams_, nullptr);
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
@@ -6933,7 +6957,7 @@ HWTEST_F(RSUniRenderVisitorTest, CalculateOpaqueAndTransparentRegion005, TestSiz
     rsDisplayRenderNode->InitRenderParams();
 
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
-    
+
     rsUniRenderVisitor->curScreenNode_ = rsDisplayRenderNode;
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
     ASSERT_NE(rsUniRenderVisitor->curScreenNode_, nullptr);
@@ -7434,7 +7458,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateHwcNodeInfoForAppNode007, TestSize.Level2
     rsUniRenderVisitor->curScreenNode_ = std::make_shared<RSScreenRenderNode>(screenNodeId, screenId, rsContext);
     rsUniRenderVisitor->curSurfaceNode_ = surfaceNode;
     rsUniRenderVisitor->hwcVisitor_->isHardwareForcedDisabled_ = false;
-    
+
     rsSurfaceRenderNode->HwcSurfaceRecorder().SetIntersectWithPreviousFilter(true);
     rsSurfaceRenderNode->SetHardwareForcedDisabledState(true);
     rsUniRenderVisitor->UpdateHwcNodeInfoForAppNode(*rsSurfaceRenderNode);
@@ -7472,10 +7496,10 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareWindowKeyFrameRenderNode, TestSize.
     ASSERT_NE(keyframeNode, nullptr);
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     keyframeNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(nodeId);
- 
+
     EXPECT_EQ(rsUniRenderVisitor->curSurfaceNode_, nullptr);
     rsUniRenderVisitor->QuickPrepareWindowKeyFrameRenderNode(*keyframeNode);
- 
+
     rsUniRenderVisitor->curSurfaceNode_ = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
     rsUniRenderVisitor->QuickPrepareWindowKeyFrameRenderNode(*keyframeNode);
     EXPECT_EQ(keyframeNode->GetLinkedNodeId(), INVALID_NODEID);
@@ -7586,7 +7610,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareChildren003, TestSize.Level2)
     ASSERT_NE(rsScreenRenderNode, nullptr);
     rsScreenRenderNode->InitRenderParams();
     rsUniRenderVisitor->curScreenNode_ = rsScreenRenderNode;
-    
+
     rsUniRenderVisitor->curLogicalDisplayNode_ = logicalRenderNode;
     rsUniRenderVisitor->curScreenDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
     rsUniRenderVisitor->QuickPrepareLogicalDisplayRenderNode(*logicalRenderNode);
@@ -7773,30 +7797,30 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSelfDrawingNodesFor3D_SwingDisabledIn2DMo
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
- 
+
     auto context = mainThread->GetWeakContext();
     ScreenId testScreenId = 2002;
     auto screenNode = std::make_shared<RSScreenRenderNode>(9995, testScreenId, context);
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
- 
+
     auto savedMode = mainThread->GetUIMode3D();
     mainThread->SetUIMode3D(UIMode3D::MODE_2D);
- 
+
     auto& swingControl = RSDisplayEffectSwingControl::Get();
     auto savedInterface = swingControl.swingControlInterface_;
     auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
     swingControl.swingControlInterface_ = swingMock.get();
     EXPECT_CALL(*swingMock, IsSwingRegistered(testScreenId)).WillRepeatedly(Return(true));
     EXPECT_CALL(*swingMock, SetSwingEnabled(testScreenId, false)).Times(1);
- 
+
     visitor->UpdateSelfDrawingNodesFor3D(*screenNode);
     EXPECT_FALSE(screenNode->GetHasGlassFree3DLayer());
- 
+
     swingControl.swingControlInterface_ = savedInterface;
     mainThread->SetUIMode3D(savedMode);
 }
- 
+
 /**
  * @tc.name: UpdateSelfDrawingNodesFor3D_SwingEnabledWithGlassFreeLayer
  * @tc.desc: Test UpdateSelfDrawingNodesFor3D enables swing when glass free 3D layer exists
@@ -7806,15 +7830,15 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSelfDrawingNodesFor3D_SwingEnabledWithGla
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
- 
+
     auto context = mainThread->GetWeakContext();
     ScreenId testScreenId = 2004;
     auto screenNode = std::make_shared<RSScreenRenderNode>(10022, testScreenId, context);
     ASSERT_NE(screenNode, nullptr);
- 
+
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
- 
+
     RSSurfaceRenderNodeConfig config;
     config.id = 10023;
     config.nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE;
@@ -7823,19 +7847,19 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSelfDrawingNodesFor3D_SwingEnabledWithGla
     surfaceNode->SetIsOnTheTree(true);
     surfaceNode->SetAncestorScreenNode(screenNode);
     surfaceNode->SetCompositionType(CompositionType::COMPOSITION_3D_GLASS_FREE);
- 
+
     mainThread->selfDrawingNodes_.clear();
     mainThread->selfDrawingNodes_.push_back(surfaceNode);
     auto savedMode = mainThread->GetUIMode3D();
     mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
- 
+
     auto& swingControl = RSDisplayEffectSwingControl::Get();
     auto savedInterface = swingControl.swingControlInterface_;
     auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
     swingControl.swingControlInterface_ = swingMock.get();
     EXPECT_CALL(*swingMock, IsSwingRegistered(testScreenId)).WillRepeatedly(Return(false));
     EXPECT_CALL(*swingMock, SetSwingEnabled(testScreenId, true)).Times(1);
- 
+
     visitor->UpdateSelfDrawingNodesFor3D(*screenNode);
     swingControl.swingControlInterface_ = savedInterface;
     mainThread->selfDrawingNodes_.clear();
@@ -9357,7 +9381,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateHwcNodesIfVisibleForAppTest002, TestSize.
     surfaceConfig.id = 1;
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceConfig);
     ASSERT_NE(surfaceNode, nullptr);
-   
+
     InitTestSurfaceNodeAndScreenInfo(surfaceNode, rsUniRenderVisitor);
 
     std::vector<std::weak_ptr<RSSurfaceRenderNode>> hwcNodes;
@@ -9372,7 +9396,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateHwcNodesIfVisibleForAppTest002, TestSize.
 
     Occlusion::Region region2({50, 50, 1000, 1500});
     surfaceNode->SetVisibleRegion(region2);
-    
+
     for (auto& hwcNode : hwcNodes) {
         rsUniRenderVisitor->UpdateHwcNodesIfVisibleForApp(surfaceNode, hwcNode, hasVisibleHwcNodes,
             needForceUpdateHwcNodes);
@@ -9406,7 +9430,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateHwcNodesIfVisibleForAppTest003, TestSize.
     surfaceConfig.id = 1;
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceConfig);
     ASSERT_NE(surfaceNode, nullptr);
-   
+
     InitTestSurfaceNodeAndScreenInfo(surfaceNode, rsUniRenderVisitor);
 
     std::weak_ptr<RSSurfaceRenderNode> hwcNode(surfaceNode);
@@ -9550,12 +9574,12 @@ HWTEST_F(RSUniRenderVisitorTest, HandleTunnelLayerId001, TestSize.Level2)
 {
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
- 
+
     RSSurfaceRenderNodeConfig surfaceConfig;
     surfaceConfig.id = 1;
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceConfig);
     ASSERT_NE(surfaceNode, nullptr);
- 
+
     rsUniRenderVisitor->HandleTunnelLayerId(*surfaceNode);
     uint64_t actualTunnelLayerId = 0;
     uint32_t actualProperty = TUNNEL_PROP_INVALID;
@@ -9669,12 +9693,12 @@ HWTEST_F(RSUniRenderVisitorTest, HandleTunnelLayerId002, TestSize.Level2)
 {
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
- 
+
     RSSurfaceRenderNodeConfig surfaceConfig;
     surfaceConfig.id = 1;
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceConfig);
     ASSERT_NE(surfaceNode, nullptr);
- 
+
     surfaceNode->GetTunnelRuntimeState()->SetLayerInfo(1, TUNNEL_PROP_INVALID);
     rsUniRenderVisitor->HandleTunnelLayerId(*surfaceNode);
     const auto nodeParams = static_cast<RSSurfaceRenderParams*>(surfaceNode->GetStagingRenderParams().get());
@@ -9841,18 +9865,18 @@ HWTEST_F(RSUniRenderVisitorTest, PostPrepare002, TestSize.Level2)
 
     rsUniRenderVisitor->PostPrepare(*surfaceNode, false);
     ASSERT_FALSE(child->isHardwareForcedDisabled_);
-    
+
     rsUniRenderVisitor->PostPrepare(*surfaceNode, true);
     ASSERT_TRUE(child->isHardwareForcedDisabled_);
-    
+
     child->isHardwareForcedDisabled_ = false;
     Occlusion::Region visibleRegion(DEFAULT_RECT);
     surfaceNode->SetVisibleRegion(visibleRegion);
     rsUniRenderVisitor->curSurfaceNode_ = surfaceNode;
-    
+
     rsUniRenderVisitor->PostPrepare(*surfaceNode, false);
     ASSERT_FALSE(child->isHardwareForcedDisabled_);
-    
+
     rsUniRenderVisitor->PostPrepare(*surfaceNode, true);
     ASSERT_FALSE(child->isHardwareForcedDisabled_);
 }
@@ -11895,9 +11919,9 @@ HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode004, TestSize.Level2)
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
             uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t,
-                RequestCompositionType> &strategy)
+                LayerStrategyWithOpr> &strategy)
             {
-                strategy[infos[0].id] = RequestCompositionType::OFFLINE_DEVICE;
+                strategy[infos[0].id].compositionType = RequestCompositionType::OFFLINE_DEVICE;
                 return 0;
             }
         );
@@ -11988,7 +12012,7 @@ HWTEST_F(RSUniRenderVisitorTest, IsSourceNodeDirtyTest003, TestSize.Level1)
     auto childNode = std::make_shared<RSSurfaceRenderNode>(childConfig, rsContext->weak_from_this());
     ASSERT_NE(childNode, nullptr);
     childNode->InitRenderParams();
-    
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
 
@@ -12789,12 +12813,12 @@ HWTEST_F(RSUniRenderVisitorTest, CheckUnmatchedDirtyDisplays001, TestSize.Level1
 }
 
 /*
- * @tc.name: PrevalidateHwcNode004
+ * @tc.name: PrevalidateHwcNode006
  * @tc.desc: Test PrevalidateHwcNode with non-empty prevalidLayers (prevalidLayers.empty() = false)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode004, TestSize.Level2)
+HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode006, TestSize.Level2)
 {
     NodeId id = 1;
     auto rsContext = std::make_shared<RSContext>();
@@ -12805,7 +12829,7 @@ HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode004, TestSize.Level2)
     screenNode->screenInfo_.height = 1080;
     screenNode->screenInfo_.phyWidth = 2560;
     screenNode->screenInfo_.phyHeight = 1080;
- 
+
     auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(surfaceNode, nullptr);
     surfaceNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
@@ -12819,20 +12843,20 @@ HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode004, TestSize.Level2)
     bufferHandle->format = GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888;
     surfaceNode->AddChildHardwareEnabledNode(hwcNode);
     screenNode->GetAllMainAndLeashSurfaces().push_back(surfaceNode);
- 
+
     RSUniHwcPrevalidateUtil::GetInstance().loadSuccess_ = true;
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
             uint32_t id, const std::vector<RequestLayerInfo>& infos,
-            std::map<uint64_t, RequestCompositionType>& strategy) {
-            strategy[0] = RequestCompositionType::DEVICE;
+            std::map<uint64_t, LayerStrategyWithOpr>& strategy) {
+            strategy[0].compositionType = RequestCompositionType::DEVICE;
             return 0;
         });
- 
+
     rsUniRenderVisitor->curScreenNode_ = screenNode;
     rsUniRenderVisitor->PrevalidateHwcNode();
     EXPECT_FALSE(surfaceNode->isHardwareForcedDisabled_);
- 
+
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ = nullptr;
     RSUniHwcPrevalidateUtil::GetInstance().loadSuccess_ = false;
     RSTestUtil::UnregisterConsumerListener();
@@ -12855,7 +12879,7 @@ HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode005, TestSize.Level2)
     screenNode->screenInfo_.height = 1080;
     screenNode->screenInfo_.phyWidth = 2560;
     screenNode->screenInfo_.phyHeight = 1080;
- 
+
     auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(surfaceNode, nullptr);
     surfaceNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
@@ -12869,19 +12893,19 @@ HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode005, TestSize.Level2)
     bufferHandle->format = GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888;
     surfaceNode->AddChildHardwareEnabledNode(hwcNode);
     screenNode->GetAllMainAndLeashSurfaces().push_back(surfaceNode);
- 
+
     RSUniHwcPrevalidateUtil::GetInstance().loadSuccess_ = true;
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
             uint32_t id, const std::vector<RequestLayerInfo>& infos,
-            std::map<uint64_t, RequestCompositionType>& strategy) {
+            std::map<uint64_t, LayerStrategyWithOpr>& strategy) {
             return -1;
         });
- 
+
     rsUniRenderVisitor->curScreenNode_ = screenNode;
     rsUniRenderVisitor->PrevalidateHwcNode();
     EXPECT_FALSE(surfaceNode->isHardwareForcedDisabled_);
- 
+
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ = nullptr;
     RSUniHwcPrevalidateUtil::GetInstance().loadSuccess_ = false;
     RSTestUtil::UnregisterConsumerListener();
@@ -12926,7 +12950,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSurfaceDirtyAndGlobalDirty005, TestSize.L
     ASSERT_NE(rsSurfaceRenderNode, nullptr);
     rsSurfaceRenderNode->InitRenderParams();
     rsSurfaceRenderNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
-    rsSurfaceRenderNode->lastFrameUifirstFlag_ = MultiThreadCacheType::LEASH_WINDOW;
+    rsSurfaceRenderNode->SetLastFrameUifirstCacheType(MultiThreadCacheType::LEASH_WINDOW);
     rsSurfaceRenderNode->AddChild(surfaceNode, -1);
 
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
@@ -12940,7 +12964,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSurfaceDirtyAndGlobalDirty005, TestSize.L
     ASSERT_FALSE(surfaceNode->GetVisibleRegion().IsEmpty());
 
     rsSurfaceRenderNode->RemoveChild(surfaceNode, -1);
-    rsSurfaceRenderNode->lastFrameUifirstFlag_ = MultiThreadCacheType::NONE;
+    rsSurfaceRenderNode->SetLastFrameUifirstCacheType(MultiThreadCacheType::NONE);
     rsSurfaceRenderNode->AddChild(surfaceNode, -1);
     rsUniRenderVisitor->UpdateSurfaceDirtyAndGlobalDirty();
     ASSERT_FALSE(surfaceNode->GetVisibleRegion().IsEmpty());
@@ -13010,16 +13034,259 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateNodeFilterApsRate002, TestSize.Level1)
     nodeMap.UnregisterRenderNode(filterChildId);
 }
 
-/**
- * @tc.name: TestNextVsync001
- * @tc.desc: test TestNextVsync does not crash when no next vsync is requested
- * @tc.type: FUNC
- */
-HWTEST_F(RSUniRenderVisitorTest, TestNextVsync001, TestSize.Level1)
+#ifdef RS_MULTI_DISPLAY_FEATURES
+namespace {
+// Every other trigger of ResetDisplayDirtyRegion is pinned off by the caller, so the plugin state is
+// the only thing that can flip the outcome; keep the two screen sizes distinct for a readable diff.
+constexpr int32_t DISTORTION_SURFACE_WIDTH = 720;
+constexpr int32_t DISTORTION_SURFACE_HEIGHT = 1280;
+constexpr ScreenId DISTORTION_TEST_SCREEN_ID = 3;
+constexpr NodeId DISTORTION_TEST_NODE_ID = 100;
+
+// Restores every global the case touches, so a failing EXPECT cannot leak state into the next case.
+class DisplayDirtyRegionGuard {
+public:
+    DisplayDirtyRegionGuard() : mainThread_(*RSMainThread::Instance())
+    {
+        savedApi_ = RSDistortionCorrectionManager::Instance().plugin_;
+        savedAttempts_ = RSDistortionCorrectionManager::Instance().loadAttempts_;
+        savedAccessibility_ = mainThread_.isAccessibilityConfigChanged_;
+        savedCurtain_ = mainThread_.isCurtainScreenUsingStatusChanged_;
+        savedWatermarkFlag_ = mainThread_.watermarkFlag_;
+        savedLastWatermarkFlag_ = mainThread_.lastWatermarkFlag_;
+        savedWatermarkImg_ = mainThread_.watermarkImg_;
+        savedLastWatermarkImg_ = mainThread_.lastWatermarkImg_;
+        savedDfxCur_ = mainThread_.isDrawingCacheDfxEnabledOfCurFrame_;
+        savedDfxLast_ = mainThread_.isDrawingCacheDfxEnabledOfLastFrame_;
+        savedOverDrawCur_ = mainThread_.isOverDrawEnabledOfCurFrame_;
+        savedOverDrawLast_ = mainThread_.isOverDrawEnabledOfLastFrame_;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+        savedUiMode3D_ = mainThread_.uiMode_.load();
+#endif
+        PinTriggersOff();
+    }
+
+    ~DisplayDirtyRegionGuard()
+    {
+        RSDistortionCorrectionManager::Instance().plugin_ = savedApi_;
+        RSDistortionCorrectionManager::Instance().loadAttempts_ = savedAttempts_;
+        mainThread_.isAccessibilityConfigChanged_ = savedAccessibility_;
+        mainThread_.isCurtainScreenUsingStatusChanged_ = savedCurtain_;
+        mainThread_.watermarkFlag_ = savedWatermarkFlag_;
+        mainThread_.lastWatermarkFlag_ = savedLastWatermarkFlag_;
+        mainThread_.watermarkImg_ = savedWatermarkImg_;
+        mainThread_.lastWatermarkImg_ = savedLastWatermarkImg_;
+        mainThread_.isDrawingCacheDfxEnabledOfCurFrame_ = savedDfxCur_;
+        mainThread_.isDrawingCacheDfxEnabledOfLastFrame_ = savedDfxLast_;
+        mainThread_.isOverDrawEnabledOfCurFrame_ = savedOverDrawCur_;
+        mainThread_.isOverDrawEnabledOfLastFrame_ = savedOverDrawLast_;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+        mainThread_.uiMode_ = savedUiMode3D_;
+#endif
+    }
+
+    // Never dlopen inside a UT process: the plugin table is injected directly.
+    void InstallUnavailablePlugin()
+    {
+        auto& manager = RSDistortionCorrectionManager::Instance();
+        manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+        manager.loadAttempts_ = 1;
+        // IsDistortionCorrectionEnabled short-circuits on this flag, the query callback is never reached.
+        ASSERT_FALSE(manager.IsDistortionCorrectionAvailable());
+    }
+
+    void InstallPluginWithQuery(bool queryResult)
+    {
+        auto& manager = RSDistortionCorrectionManager::Instance();
+        RSDistortionCorrectionManager::PluginApi api;
+        api.available = true;
+        api.distortionQuery = [queryResult](uint64_t) { return queryResult; };
+        manager.plugin_ = api;
+        manager.loadAttempts_ = 1;
+        ASSERT_TRUE(manager.IsDistortionCorrectionAvailable());
+    }
+
+private:
+    void PinTriggersOff()
+    {
+        mainThread_.isAccessibilityConfigChanged_ = false;
+        mainThread_.isCurtainScreenUsingStatusChanged_ = false;
+        // IsWatermarkFlagChanged compares both the flag and the image, so both pairs must match.
+        mainThread_.lastWatermarkFlag_ = mainThread_.watermarkFlag_;
+        mainThread_.lastWatermarkImg_ = mainThread_.watermarkImg_;
+        mainThread_.isDrawingCacheDfxEnabledOfLastFrame_ = mainThread_.isDrawingCacheDfxEnabledOfCurFrame_;
+        mainThread_.isOverDrawEnabledOfLastFrame_ = mainThread_.isOverDrawEnabledOfCurFrame_;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+        // MODE_2D keeps the TV shutter branch from forcing ret true on its own.
+        mainThread_.uiMode_ = UIMode3D::MODE_2D;
+#endif
+    }
+
+    RSMainThread& mainThread_;
+    RSDistortionCorrectionManager::PluginApi savedApi_;
+    size_t savedAttempts_ = 0;
+    bool savedAccessibility_ = false;
+    bool savedCurtain_ = false;
+    bool savedWatermarkFlag_ = false;
+    bool savedLastWatermarkFlag_ = false;
+    std::shared_ptr<Drawing::Image> savedWatermarkImg_;
+    std::shared_ptr<Drawing::Image> savedLastWatermarkImg_;
+    bool savedDfxCur_ = false;
+    bool savedDfxLast_ = false;
+    bool savedOverDrawCur_ = false;
+    bool savedOverDrawLast_ = false;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+    UIMode3D savedUiMode3D_ = UIMode3D::MODE_2D;
+#endif
+};
+
+// Builds a visitor whose only pending trigger is the distortion plugin query.
+std::shared_ptr<RSUniRenderVisitor> MakeDistortionVisitor(
+    const std::shared_ptr<RSScreenRenderNode>& screenNode, std::shared_ptr<RSDirtyRegionManager>& dirtyManager)
 {
-    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
-    ASSERT_NE(rsUniRenderVisitor, nullptr);
-    rsUniRenderVisitor->TestNextVsync();
+    auto visitor = std::make_shared<RSUniRenderVisitor>();
+    dirtyManager = std::make_shared<RSDirtyRegionManager>();
+    // Fix the surface rect up front: ResetDirtyAsSurfaceSize falls back to it when no active rect is set.
+    dirtyManager->SetSurfaceSize(DISTORTION_SURFACE_WIDTH, DISTORTION_SURFACE_HEIGHT);
+    // Clear() wipes dirtyRegion_ but keeps surfaceRect_, so an empty dirtyRegion_ afterwards can only mean
+    // ResetDirtyAsSurfaceSize did not run.
+    dirtyManager->Clear();
+    visitor->curScreenNode_ = screenNode;
+    visitor->curScreenDirtyManager_ = dirtyManager;
+    visitor->isCompleteRenderEnabled_ = false;
+    visitor->zoomStateChange_ = false;
+    return visitor;
 }
+
+// The screen stays out of the special-fold branch on two counts: that branch needs screen id 0 and the test
+// screen uses DISTORTION_TEST_SCREEN_ID. It also appends a gradient strip on top of the surface rect, which
+// would make the expected rect device dependent.
+std::shared_ptr<RSScreenRenderNode> MakeDistortionScreenNode()
+{
+    auto rsContext = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(DISTORTION_TEST_NODE_ID, DISTORTION_TEST_SCREEN_ID,
+        rsContext);
+    screenNode->SetScreenDirtyFlag(false);
+    screenNode->SetIsLuminanceStatusChange(false);
+    return screenNode;
+}
+} // namespace
+
+/*
+ * @tc.name: ResetDisplayDirtyRegionDistortionPluginUnavailable
+ * @tc.desc: An unavailable distortion plugin must not force a full-surface dirty reset
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginUnavailable, TestSize.Level1)
+{
+    DisplayDirtyRegionGuard guard;
+    guard.InstallUnavailablePlugin();
+
+    std::shared_ptr<RSDirtyRegionManager> dirtyManager;
+    auto visitor = MakeDistortionVisitor(MakeDistortionScreenNode(), dirtyManager);
+    ASSERT_NE(visitor, nullptr);
+
+    visitor->ResetDisplayDirtyRegion();
+
+    // Nothing triggered, so the historical dirty region stays as Clear() left it.
+    EXPECT_TRUE(dirtyManager->GetDirtyRegion().IsEmpty());
+    EXPECT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+
+/*
+ * @tc.name: ResetDisplayDirtyRegionDistortionPluginEnabled
+ * @tc.desc: An available plugin whose query reports the screen as enabled forces the dirty region to the surface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginEnabled, TestSize.Level1)
+{
+    DisplayDirtyRegionGuard guard;
+    guard.InstallPluginWithQuery(true);
+
+    std::shared_ptr<RSDirtyRegionManager> dirtyManager;
+    auto visitor = MakeDistortionVisitor(MakeDistortionScreenNode(), dirtyManager);
+    ASSERT_NE(visitor, nullptr);
+
+    visitor->ResetDisplayDirtyRegion();
+
+    // ResetDirtyAsSurfaceSize copies surfaceRect_ into dirtyRegion_ and the per-frame regions.
+    const RectI expectedRect(0, 0, DISTORTION_SURFACE_WIDTH, DISTORTION_SURFACE_HEIGHT);
+    EXPECT_EQ(dirtyManager->GetDirtyRegion(), expectedRect);
+    EXPECT_EQ(dirtyManager->GetCurrentFrameDirtyRegion(), expectedRect);
+    ASSERT_FALSE(dirtyManager->GetCurrentFrameAdvancedDirtyRegion().empty());
+    EXPECT_EQ(dirtyManager->GetCurrentFrameAdvancedDirtyRegion().front(), expectedRect);
+}
+
+/*
+ * @tc.name: ResetDisplayDirtyRegionDistortionPluginQueryFalse
+ * @tc.desc: An available plugin that reports the screen as disabled keeps the dirty region untouched
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginQueryFalse, TestSize.Level1)
+{
+    DisplayDirtyRegionGuard guard;
+    // InstallPluginWithQuery asserts the table is usable, so a false outcome can only come from the query.
+    guard.InstallPluginWithQuery(false);
+
+    std::shared_ptr<RSDirtyRegionManager> dirtyManager;
+    auto visitor = MakeDistortionVisitor(MakeDistortionScreenNode(), dirtyManager);
+    ASSERT_NE(visitor, nullptr);
+
+    visitor->ResetDisplayDirtyRegion();
+
+    EXPECT_TRUE(dirtyManager->GetDirtyRegion().IsEmpty());
+    EXPECT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+#endif // RS_MULTI_DISPLAY_FEATURES
+
+class DepthCountingCanvasNode : public RSCanvasRenderNode {
+public:
+    DepthCountingCanvasNode(NodeId id, const std::weak_ptr<RSContext>& context) : RSCanvasRenderNode(id, context) {}
+
+    void QuickPrepare(
+        const std::shared_ptr<RSNodeVisitor>& visitor, bool isParentPrepareInReverseOrder = false) override
+    {
+        preparedCount_++;
+        RSRenderNode::QuickPrepare(visitor, isParentPrepareInReverseOrder);
+    }
+
+    int32_t preparedCount_ = 0;
+};
+
+/**
+ * @tc.name: QuickPrepareChildrenDepthLimit001
+ * @tc.desc: QuickPrepareChildren stops descending at the depth limit instead of overflowing the stack
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, QuickPrepareChildrenDepthLimit001, TestSize.Level1)
+{
+    constexpr int32_t CHAIN_LENGTH = 10001;
+    constexpr int32_t DEPTH_LIMIT = 10000;
+
+    auto rsUniRenderVisitor = InitRSUniRenderVisitor();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+
+    std::vector<std::shared_ptr<DepthCountingCanvasNode>> nodes;
+    nodes.reserve(CHAIN_LENGTH);
+    for (int32_t i = 0; i < CHAIN_LENGTH; i++) {
+        nodes.emplace_back(std::make_shared<DepthCountingCanvasNode>(DEFAULT_NODE_ID + i, std::weak_ptr<RSContext>()));
+    }
+    for (int32_t i = 0; i + 1 < CHAIN_LENGTH; i++) {
+        nodes[i]->AddChild(nodes[i + 1]);
+    }
+
+    rsUniRenderVisitor->QuickPrepareChildren(*nodes[0]);
+
+    EXPECT_EQ(nodes[DEPTH_LIMIT - 1]->preparedCount_, 1);
+    EXPECT_EQ(nodes[DEPTH_LIMIT]->preparedCount_, 0);
+    EXPECT_EQ(nodes[CHAIN_LENGTH - 1]->preparedCount_, 0);
+    RSRecursionDepthGuard probe(DEPTH_LIMIT);
+    EXPECT_EQ(probe.GetDepth(), 1);
+}
+
 } // namespace OHOS::Rosen
 #endif // RS_ENABLE_UNI_RENDER

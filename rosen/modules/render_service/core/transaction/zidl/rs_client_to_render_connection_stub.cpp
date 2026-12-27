@@ -463,9 +463,12 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_STATE;
                 break;
             }
-            ret = ExecuteSynchronousTask(task);
-            if (ret == ERR_OK && !task->Marshalling(reply)) {
-                ret = ERR_INVALID_STATE;
+            auto replyParcel = std::make_shared<MessageParcel>();
+            ret = ExecuteSynchronousTask(task, replyParcel);
+            if (ret == ERR_OK && replyParcel->GetDataSize() > 0) {
+                if (!reply.Append(*replyParcel)) {
+                    ret = ERR_INVALID_STATE;
+                }
             }
             break;
         }
@@ -1002,14 +1005,20 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 RS_LOGE("RSClientToRenderConnectionStub::TAKE_SURFACE_CAPTURE_SOLO read captureConfig failed");
                 break;
             }
+            NodeId stopNodeId = INVALID_NODEID;
+            if (data.GetReadableBytes() > 0 && !data.ReadUint64(stopNodeId)) {
+                ret = ERR_INVALID_DATA;
+                RS_LOGE("RSClientToRenderConnectionStub::TAKE_SURFACE_CAPTURE_SOLO read stopNodeId failed");
+                break;
+            }
             RSSurfaceCapturePermissions permissions;
             permissions.isSystemCalling = RSInterfaceCodeAccessVerifierBase::IsSystemCalling(
                 RSIClientToRenderConnectionInterfaceCodeAccessVerifier::codeEnumTypeName_ +
                 "::TAKE_SURFACE_CAPTURE_SOLO");
             permissions.selfCapture = ExtractPid(id) == callingPid;
-            std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
-            pixelMapIdPairVector = TakeSurfaceCaptureSoloNode(id, captureConfig, permissions);
-            if (!RSMarshallingHelper::Marshalling(reply, pixelMapIdPairVector)) {
+            auto result = TakeSurfaceCaptureSoloNode(id, captureConfig, stopNodeId, permissions);
+            if (!RSMarshallingHelper::Marshalling(reply, result.pixelMapIdPairVector) ||
+                !reply.WriteUint8(static_cast<uint8_t>(result.errorCode)) || !reply.WriteUint64(result.stopNodeId)) {
                 ret = ERR_INVALID_REPLY;
                 RS_LOGE("RSClientToRenderConnectionStub::TAKE_SURFACE_CAPTURE_SOLO Marshalling failed");
                 break;

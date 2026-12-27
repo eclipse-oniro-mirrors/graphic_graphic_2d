@@ -87,6 +87,8 @@ public:
 
     void PostUniRenderThreadSyncTask(const std::function<void()>& task);
 
+    void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type);
+
     void PostMainThreadTask(RSTaskMessage::RSTask task, const std::string& name, int64_t delayTime,
         AppExecFwk::EventQueue::Priority priority);
 

@@ -37,10 +37,11 @@ public:
      * @brief Get a list of pixelmap information, each node of the component node tree will have a pixelmap.
      * @param id Indicates the NodeId of the RSNode.
      * @param captureConfig Indicates the configuration of snapshot like scale, translation, rotation.
-     * @return Returns a vector of pair, the first element is the NodeId, the second element is the pixelmap.
+     * @param stopNodeId Indicates the first node to capture. INVALID_NODEID starts from the first child.
+     * @return Returns the capture result, including the error code and the node at which capture stopped.
      */
-    static std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> CaptureSoloNode(
-        NodeId id, const RSSurfaceCaptureConfig& captureConfig);
+    static RSSurfaceCaptureSoloResult CaptureSoloNode(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
+        NodeId stopNodeId = INVALID_NODEID);
 
     /**
      * @brief Get a pixelmap, which is the snapshot of the node, only contains the node itself.\n

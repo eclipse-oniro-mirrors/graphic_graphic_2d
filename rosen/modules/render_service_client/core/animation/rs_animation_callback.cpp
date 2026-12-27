@@ -13,19 +13,26 @@
  * limitations under the License.
  */
 
+#include <atomic>
+
 #include "animation/rs_animation_callback.h"
 #include "rs_trace.h"
 
 namespace OHOS {
 namespace Rosen {
+namespace {
+static std::atomic<uint64_t> g_callbackIdCounter{0};
+}
+
 AnimationCallback::AnimationCallback(const std::function<void()>&& callback) : callback_(std::move(callback))
 {
-    RS_TRACE_NAME_FMT("AnimationCallback %zu", std::hash<AnimationCallback*>()(this));
+    callbackId_ = g_callbackIdCounter.fetch_add(1, std::memory_order_relaxed);
+    RS_TRACE_NAME_FMT("AnimationCallback %llu", static_cast<unsigned long long>(callbackId_));
 }
 
 AnimationCallback::~AnimationCallback()
 {
-    RS_TRACE_NAME_FMT("~AnimationCallback %zu", std::hash<AnimationCallback*>()(this));
+    RS_TRACE_NAME_FMT("~AnimationCallback %llu", static_cast<unsigned long long>(callbackId_));
     if (callback_ != nullptr) {
         callback_();
     }

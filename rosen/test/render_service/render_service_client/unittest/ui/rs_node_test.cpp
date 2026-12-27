@@ -117,6 +117,15 @@ size_t CountAddChildCommands(const std::shared_ptr<RSNode>& node)
     }
     return count;
 }
+
+// INACTIVE means the render node was created and then destroyed. A freshly created canvas node may still be
+// LAZY_LOAD (never created on the render side), and LAZY_LOAD -> INACTIVE is not a valid transition, so activate
+// the node first.
+void MarkNodeInactive(const std::shared_ptr<RSNode>& node)
+{
+    node->SetNodeState(RSNodeState::ACTIVE);
+    node->SetNodeState(RSNodeState::INACTIVE);
+}
 } // namespace
 
 constexpr static float FLOAT_DATA_ZERO = 0.0f;
@@ -4711,7 +4720,7 @@ HWTEST_F(RSNodeTest, SetandGetLightUpEffectDegree001, TestSize.Level1)
     auto rsNode = RSCanvasNode::Create();
     float lightUpEffectDegree = 1.0f;
     rsNode->SetLightUpEffectDegree(lightUpEffectDegree);
-    EXPECT_FLOAT_EQ(rsNode->GetStagingProperties().GetLightUpEffectDegree(), lightUpEffectDegree);
+    EXPECT_TRUE(ROSEN_EQ(rsNode->GetStagingProperties().GetLightUpEffectDegree(), lightUpEffectDegree));
 }
 
 /**
@@ -10088,7 +10097,7 @@ HWTEST_F(RSNodeTest, AddAnimationOnInactiveNodeRebuild001, TestSize.Level1)
     auto rsUIContext = CreateTestRSUIContext();
     auto node = CreateTestCanvasNode(rsUIContext);
     ASSERT_NE(node, nullptr);
-    node->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(node);
 
     node->AddAnimation(std::make_shared<RSDummyAnimation>(rsUIContext));
     EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
@@ -10144,9 +10153,9 @@ HWTEST_F(RSNodeTest, AddChildRebuildByParentState001, TestSize.Level1)
     ASSERT_NE(childOfActiveParent, nullptr);
     ASSERT_NE(childOfInactiveParent, nullptr);
     activeParent->SetNodeState(RSNodeState::ACTIVE);
-    inactiveParent->SetNodeState(RSNodeState::INACTIVE);
-    childOfActiveParent->SetNodeState(RSNodeState::INACTIVE);
-    childOfInactiveParent->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(inactiveParent);
+    MarkNodeInactive(childOfActiveParent);
+    MarkNodeInactive(childOfInactiveParent);
 
     activeParent->AddChild(childOfActiveParent, -1);
     inactiveParent->AddChild(childOfInactiveParent, -1);
@@ -10168,7 +10177,7 @@ HWTEST_F(RSNodeTest, InactiveNodeModifierCacheAndFlush001, TestSize.Level1)
     auto node = CreateTestCanvasNode(rsUIContext);
     ASSERT_NE(node, nullptr);
     ASSERT_NE(node->GetRSTransaction(), nullptr);
-    node->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(node);
     auto countBefore = GetImplicitRemoteCommandCount(node);
 
     // Cached while INACTIVE: no command is queued.
@@ -10192,6 +10201,39 @@ HWTEST_F(RSNodeTest, InactiveNodeModifierCacheAndFlush001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: LazyLoadNodeModifierSkipsInvalidDispatch001
+ * @tc.desc: A non-custom modifier added while LAZY_LOAD is cached without creating a render modifier or queueing
+ *           commands; RebuildTree activates the node and flushes the cached modifier.
+ * @tc.type: FUNC
+ * @tc.require: issue27333
+ */
+HWTEST_F(RSNodeTest, LazyLoadNodeModifierSkipsInvalidDispatch001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto node = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(node, nullptr);
+    ASSERT_NE(node->GetRSTransaction(), nullptr);
+    node->nodeState_ = RSNodeState::LAZY_LOAD;
+    node->hasCreateRenderNodeInRS_ = false;
+    node->hasCreateRenderNodeInRT_ = false;
+    ASSERT_EQ(node->GetNodeState(), RSNodeState::LAZY_LOAD);
+    auto countBefore = GetImplicitRemoteCommandCount(node);
+
+    // Cached while LAZY_LOAD: AddModifierInner returns before creating render modifiers or commands.
+    auto imageModifier = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
+    node->AddModifier(imageModifier);
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::LAZY_LOAD);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), imageModifier);
+    EXPECT_EQ(GetImplicitRemoteCommandCount(node), countBefore);
+
+    // RebuildTree activates the node and replays the cached modifier.
+    node->RebuildTree();
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_GT(GetImplicitRemoteCommandCount(node), countBefore);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), imageModifier);
+}
+
+/**
  * @tc.name: PropertyUpdateOnInactiveNode001
  * @tc.desc: Property updates are dropped while the node is INACTIVE; once RebuildTree activates it, the next update
  *           reaches the transaction.
@@ -10204,7 +10246,7 @@ HWTEST_F(RSNodeTest, PropertyUpdateOnInactiveNode001, TestSize.Level1)
     auto node = CreateTestCanvasNode(rsUIContext);
     ASSERT_NE(node, nullptr);
     ASSERT_NE(node->GetRSTransaction(), nullptr);
-    node->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(node);
     auto property = std::make_shared<RSProperty<float>>(0.0f);
     property->target_ = node;
     auto countBefore = GetImplicitRemoteCommandCount(node);
@@ -10247,11 +10289,11 @@ HWTEST_F(RSNodeTest, RebuildTreeSubtreeTraversal001, TestSize.Level1)
     parentNode->AddChild(activeChild, TEST_CHILD_INDEX);
     parentNode->AddChild(inactiveChild, 1);
 
-    parentNode->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(parentNode);
     activeChild->SetNodeState(RSNodeState::ACTIVE);
-    inactiveChild->SetNodeState(RSNodeState::INACTIVE);
-    activeGrandChild->SetNodeState(RSNodeState::INACTIVE);
-    inactiveGrandChild->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(inactiveChild);
+    MarkNodeInactive(activeGrandChild);
+    MarkNodeInactive(inactiveGrandChild);
 
     parentNode->RebuildTree();
 
@@ -10277,8 +10319,8 @@ HWTEST_F(RSNodeTest, RebuildTreeEmitsAddChildCommand001, TestSize.Level1)
     ASSERT_NE(parentNode, nullptr);
     ASSERT_NE(childNode, nullptr);
     ASSERT_NE(parentNode->GetRSTransaction(), nullptr);
-    parentNode->SetNodeState(RSNodeState::INACTIVE);
-    childNode->SetNodeState(RSNodeState::INACTIVE);
+    MarkNodeInactive(parentNode);
+    MarkNodeInactive(childNode);
 
     // AddChild on an INACTIVE parent defers the rebuild, so the child stays INACTIVE and no AddChild is sent yet.
     parentNode->AddChild(childNode, TEST_CHILD_INDEX);

@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <cstring>
 #include <vsync_receiver.h>
 #include "transaction/rs_interfaces.h"
 #include "feature/hyper_graphic_manager/rs_frame_rate_linker.h"
@@ -70,6 +71,10 @@ OH_NativeVSync* OH_NativeVSync_Create(const char* name, unsigned int length)
         return nullptr;
     }
     length = length >= MAX_VSYNC_NAME_LENGTH ? MAX_VSYNC_NAME_LENGTH : length;
+    unsigned int actualLen = static_cast<unsigned int>(strnlen(name, length));
+    if (length > actualLen) {
+        length = actualLen;
+    }
     std::string vsyncName(name, length);
     NativeVSync* nativeVSync = new NativeVSync;
     if (nativeVSync == nullptr) {
@@ -100,6 +105,10 @@ OH_NativeVSync* OH_NativeVSync_Create_ForAssociatedWindow(uint64_t windowID, con
         return nullptr;
     }
     length = length >= MAX_VSYNC_NAME_LENGTH ? MAX_VSYNC_NAME_LENGTH : length;
+    unsigned int actualLen = static_cast<unsigned int>(strnlen(name, length));
+    if (length > actualLen) {
+        length = actualLen;
+    }
     std::string vsyncName(name, length);
     NativeVSync* nativeVSync = new NativeVSync;
     if (nativeVSync == nullptr) {

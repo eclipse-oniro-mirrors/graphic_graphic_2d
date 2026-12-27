@@ -31,7 +31,7 @@ compile_check_groundtruth = [
     ['rs_surface_render_node_drawable.cpp', 756, 929],
     ['rs_canvas_render_node_drawable.cpp', 81, 143],
     ['rs_effect_render_node_drawable.cpp', 38, 91],
-    ['rs_render_node_drawable.cpp', 143, 171],
+    ['rs_render_node_drawable.cpp', 197, 227],
 ]
 
 

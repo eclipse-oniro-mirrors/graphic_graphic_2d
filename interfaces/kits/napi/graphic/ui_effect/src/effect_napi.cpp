@@ -452,7 +452,7 @@ napi_value EffectNapi::CreateBorderLight(napi_env env, napi_callback_info info)
     para->SetLightWidth(lightWidth);
 
     VisualEffect* visualEffectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateBorderLight napi_unwrap fail"));
     visualEffectObj->AddPara(para);
@@ -945,7 +945,7 @@ napi_value EffectNapi::SetBackgroundColorBlender(napi_env env, napi_callback_inf
     para->SetBlender(blender);
 
     VisualEffect* effectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&effectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&effectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && effectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi SetBackgroundColorBlender effectObj is nullptr"));
     effectObj->AddPara(para);
@@ -1034,7 +1034,7 @@ napi_value EffectNapi::CreateColorGradientEffect(napi_env env, napi_callback_inf
     }
 
     VisualEffect* visualEffectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateColorGradientEffect napi_unwrap fail"));
     visualEffectObj->AddPara(para);
@@ -1083,7 +1083,7 @@ napi_value EffectNapi::CreateHarmoniumEffect(napi_env env, napi_callback_info in
     }
 
     VisualEffect* visualEffectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateHarmoniumEffect napi_unwrap fail"));
     visualEffectObj->AddPara(para);
@@ -1162,7 +1162,7 @@ napi_value EffectNapi::CreateDistortionCollapseEffect(napi_env env, napi_callbac
         UIEFFECT_LOG_E("EffectNapi CreateDistortionCollapseEffect parse fail"));
 
     VisualEffect* visualEffectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateDistortionCollapseEffect napi_unwrap fail"));
 
@@ -1418,7 +1418,7 @@ napi_value EffectNapi::CreateGlassMarbleEffect(napi_env env, napi_callback_info 
     {
         // Try Mask first (shapeMask takes precedence)
         Mask* shapeMask = nullptr;
-        status = napi_unwrap(env, argv[NUM_1], reinterpret_cast<void**>(&shapeMask));
+        status = napi_unwrap_s(env, argv[NUM_1], &MASK_NAPI_TYPE_TAG, reinterpret_cast<void**>(&shapeMask));
         if (status == napi_ok && shapeMask != nullptr) {
             para->SetShapeMask(shapeMask->GetMaskPara());
         } else {
@@ -1435,7 +1435,7 @@ napi_value EffectNapi::CreateGlassMarbleEffect(napi_env env, napi_callback_info 
     }
 
     VisualEffect* visualEffectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("CreateGlassMarbleEffect napi_unwrap fail"));
     visualEffectObj->AddPara(para);

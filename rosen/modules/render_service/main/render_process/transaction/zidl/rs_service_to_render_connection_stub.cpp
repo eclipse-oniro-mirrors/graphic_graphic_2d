@@ -345,6 +345,14 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             }
             break;
         }
+        case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY): {
+            uint64_t glMemory{0};
+            if (GetRenderServiceGLMemory(glMemory) != ERR_OK || !reply.WriteUint64(glMemory)) {
+                RS_LOGE("RSServiceToRenderStub::GET_RENDER_SERVICE_GL_MEMORY failed");
+                ret = ERR_INVALID_REPLY;
+            }
+            break;
+        }
         case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_LAYER_TOP): {
             std::string nodeIdStr;
             bool isTop{false};

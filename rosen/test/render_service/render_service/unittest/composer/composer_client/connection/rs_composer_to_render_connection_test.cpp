@@ -158,4 +158,110 @@ HWTEST_F(RSComposerToRenderConnectionTest, Connection_NotifyLayerStateChangedToR
     EXPECT_EQ(capturedState, LayerStateChange::UNAVAILABLE);
     EXPECT_EQ(capturedGeneration, 33u);
 }
+
+/**
+ * Function: Connection_ReleaseLayerBuffers_CBRegistered_Invoked
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. register release-layer-buffers callback
+ *                  2. call ReleaseLayerBuffers
+ *                  3. expect callback invoked with the forwarded info (cb != nullptr true branch)
+ */
+HWTEST_F(RSComposerToRenderConnectionTest, Connection_ReleaseLayerBuffers_CBRegistered_Invoked, TestSize.Level1)
+{
+    RSComposerToRenderConnection conn;
+    bool cbCalled = false;
+    uint64_t capturedScreenId = 0;
+    conn.RegisterReleaseLayerBuffersCB([&](ReleaseLayerBuffersInfo& info) {
+        cbCalled = true;
+        capturedScreenId = info.screenId;
+    });
+
+    ReleaseLayerBuffersInfo info;
+    info.screenId = 201u;
+    info.lastSwapBufferTime = 0;
+    int32_t ret = conn.ReleaseLayerBuffers(info);
+    EXPECT_EQ(ret, COMPOSITOR_ERROR_OK);
+    EXPECT_TRUE(cbCalled);
+    EXPECT_EQ(capturedScreenId, 201u);
+}
+
+/**
+ * Function: Connection_ReleaseLayerBuffers_CBNull_NotInvoked
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. do not register release-layer-buffers callback
+ *                  2. call ReleaseLayerBuffers
+ *                  3. expect callback not invoked and OK returned (cb != nullptr false branch)
+ */
+HWTEST_F(RSComposerToRenderConnectionTest, Connection_ReleaseLayerBuffers_CBNull_NotInvoked, TestSize.Level1)
+{
+    RSComposerToRenderConnection conn;
+    ReleaseLayerBuffersInfo info;
+    info.screenId = 202u;
+    int32_t ret = conn.ReleaseLayerBuffers(info);
+    EXPECT_EQ(ret, COMPOSITOR_ERROR_OK);
+}
+
+/**
+ * Function: Connection_NotifyLppLayerToRender_CBRegistered_Invoked
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. register judge-lpp-layer callback
+ *                  2. call NotifyLppLayerToRender
+ *                  3. expect callback invoked with forwarded vsyncId and ids (cb != nullptr true branch)
+ */
+HWTEST_F(RSComposerToRenderConnectionTest, Connection_NotifyLppLayerToRender_CBRegistered_Invoked, TestSize.Level1)
+{
+    RSComposerToRenderConnection conn;
+    bool cbCalled = false;
+    uint64_t capturedVsyncId = 0;
+    std::unordered_set<uint64_t> capturedIds;
+    conn.RegisterJudgeLppLayerCB([&](uint64_t vsyncId, const std::unordered_set<uint64_t>& lppNodeIds) {
+        cbCalled = true;
+        capturedVsyncId = vsyncId;
+        capturedIds = lppNodeIds;
+    });
+
+    std::unordered_set<uint64_t> ids { 31u, 32u };
+    int32_t ret = conn.NotifyLppLayerToRender(666u, ids);
+    EXPECT_EQ(ret, COMPOSITOR_ERROR_OK);
+    EXPECT_TRUE(cbCalled);
+    EXPECT_EQ(capturedVsyncId, 666u);
+    EXPECT_EQ(capturedIds.size(), 2u);
+    EXPECT_NE(capturedIds.find(31u), capturedIds.end());
+    EXPECT_NE(capturedIds.find(32u), capturedIds.end());
+}
+
+/**
+ * Function: Connection_NotifyLppLayerToRender_CBNull_NotInvoked
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. do not register judge-lpp-layer callback
+ *                  2. call NotifyLppLayerToRender
+ *                  3. expect callback not invoked and OK returned (cb != nullptr false branch)
+ */
+HWTEST_F(RSComposerToRenderConnectionTest, Connection_NotifyLppLayerToRender_CBNull_NotInvoked, TestSize.Level1)
+{
+    RSComposerToRenderConnection conn;
+    std::unordered_set<uint64_t> ids { 1u };
+    int32_t ret = conn.NotifyLppLayerToRender(667u, ids);
+    EXPECT_EQ(ret, COMPOSITOR_ERROR_OK);
+}
+
+/**
+ * Function: Connection_NotifyLayerStateChangedToRender_CBNull_NotInvoked
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. do not register layer-state-changed callback
+ *                  2. call NotifyLayerStateChangedToRender
+ *                  3. expect callback not invoked and OK returned (cb != nullptr false branch)
+ */
+HWTEST_F(
+    RSComposerToRenderConnectionTest, Connection_NotifyLayerStateChangedToRender_CBNull_NotInvoked, TestSize.Level1)
+{
+    RSComposerToRenderConnection conn;
+    int32_t ret = conn.NotifyLayerStateChangedToRender(779u, LayerStateChange::UNAVAILABLE, 34u);
+    EXPECT_EQ(ret, COMPOSITOR_ERROR_OK);
+}
 } // namespace OHOS::Rosen

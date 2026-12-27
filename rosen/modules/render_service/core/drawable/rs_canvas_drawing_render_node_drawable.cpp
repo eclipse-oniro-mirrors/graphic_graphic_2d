@@ -29,7 +29,9 @@
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/main_thread/rs_main_thread.h"
+#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "pipeline/rs_task_dispatcher.h"
+#include "pipeline/rs_virtual_screen_thread_id_adapt.h"
 #include "pipeline/sk_resource_manager.h"
 #include "platform/common/rs_log.h"
 #include "memory/rs_memory_snapshot.h"
@@ -143,6 +145,7 @@ void RSCanvasDrawingRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     };
     auto threadId = paintFilterCanvas->GetIsParallelCanvas() ?
         RSSubThreadManager::Instance()->GetReThreadIndexMap()[threadIdx] : RSUniRenderThread::Instance().GetTid();
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(canvas, threadId);
     SetSurfaceClearFunc({ threadIdx, clearFunc }, threadId);
 
     bool bufferDraw = false;
@@ -454,6 +457,19 @@ void RSCanvasDrawingRenderNodeDrawable::PostPlaybackInCorrespondThread()
         SetNeedDraw(false);
         canvas_->Flush();
     };
+    constexpr int32_t virtualTidMin = -static_cast<int32_t>(
+        RSVirtualScreenThreadIdAdapt::VIRTUAL_SCREEN_THREAD_INDEX.second);
+    constexpr int32_t virtualTidMax = -static_cast<int32_t>(
+        RSVirtualScreenThreadIdAdapt::VIRTUAL_SCREEN_THREAD_INDEX.first);
+    if (threadId >= virtualTidMin && threadId <= virtualTidMax) {
+        auto manager = RSMainThread::Instance()->GetVirtualScreenParallelManager();
+        if (manager != nullptr && manager->PostTaskByTid(threadId, task)) {
+            return;
+        }
+        RS_LOGW("PostPlaybackInCorrespondThread NodeId[%{public}" PRIu64
+            "] drop playback, virtual tid[%{public}d] has no live worker", GetId(), threadId);
+        return;
+    }
     RSTaskDispatcher::GetInstance().PostTask(threadId, task, false);
 }
 
@@ -567,7 +583,12 @@ void RSCanvasDrawingRenderNodeDrawable::FlushForVK(float width, float height, st
     if (!recordingCanvas_) {
         REAL_ALLOC_CONFIG_SET_STATUS(true);
         if (NodeMemReleaseParam::IsCanvasDrawingNodeDMAMemEnabled()) {
-            image_ = GetImageAlias(surface_, GetTextureOrigin());
+#if defined(RS_ENABLE_VK)
+    image_ = std::make_shared<Drawing::Image>();
+    BuildImageForParallelCanvas(rscanvas, nodeId);
+#else
+    image_ = GetImageAlias(surface_, GetTextureOrigin());
+#endif
         } else {
             image_ = surface_->GetImageSnapshot();
         }
@@ -582,6 +603,40 @@ void RSCanvasDrawingRenderNodeDrawable::FlushForVK(float width, float height, st
     }
 }
 #endif
+
+#if defined(RS_ENABLE_VK)
+void RSCanvasDrawingRenderNodeDrawable::BuildImageForParallelCanvas(RSPaintFilterCanvas& rscanvas, NodeId nodeId)
+{
+    // Cross-thread path (e.g. node group parallel rendering on ffrt thread): never touch surface_ or its gpu
+    // context. Rewrap the local backendTexture_ with the current thread gpu context instead, and take an extra
+    // vulkan cleanup helper ref so the vk image outlives a concurrent ResetSurface on the owner thread.
+    if (image_ == nullptr || !backendTexture_.IsValid() || rscanvas.GetGPUContext() == nullptr ||
+        vulkanCleanupHelper_ == nullptr) {
+        RS_LOGE("FlushForVK parallel invalid state, image null: %{public}d, texture invalid: %{public}d, "
+            "gpuContext null: %{public}d, helper null: %{public}d, nodeId: %{public}" PRIu64,
+            image_ == nullptr, !backendTexture_.IsValid(), rscanvas.GetGPUContext() == nullptr,
+            vulkanCleanupHelper_ == nullptr, nodeId);
+        return;
+    }
+    // Keep the format identical to CreateGpuSurface/ResetSurfaceForVk: a vk surface is always created as
+    // RGBA_8888/PREMUL with colorSpace converted from canvas drawing params. Deriving it from the same source
+    // as the wrapped texture avoids reading surface_ on this thread.
+    auto drawableParams = static_cast<RSCanvasDrawingRenderParams*>(renderParams_.get());
+    if (drawableParams == nullptr) {
+        RS_LOGE("FlushForVK parallel drawableParams is nullptr, nodeId: %{public}" PRIu64, nodeId);
+        return;
+    }
+    auto drawingColorSpace = RSBaseRenderEngine::ConvertColorGamutToDrawingColorSpace(
+        drawableParams->GetCanvasDrawingSurfaceParams().colorSpace);
+    Drawing::BitmapFormat format = { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
+    if (!image_->BuildFromTexture(*rscanvas.GetGPUContext(), backendTexture_.GetTextureInfo(),
+        GetTextureOrigin(), format, drawingColorSpace, NativeBufferUtils::DeleteVkImage,
+        vulkanCleanupHelper_->Ref())) {
+        RS_LOGE("FlushForVK parallel BuildFromTexture failed, nodeId: %{public}" PRIu64, nodeId);
+        return;
+    }
+}
+#endif // RS_ENABLE_VK
 
 void RSCanvasDrawingRenderNodeDrawable::Flush(float width, float height, std::shared_ptr<RSContext> context,
     NodeId nodeId, RSPaintFilterCanvas& rscanvas)

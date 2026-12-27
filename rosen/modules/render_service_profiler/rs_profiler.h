@@ -24,6 +24,15 @@
 
 struct TRACE3D_CORE_API_TABLE;
 
+struct Trace3DGPUMeasureState {
+    bool enabled{ false };
+    struct WrappedFilterCache {
+        bool enabled{ false };
+        bool filterInvalid{ false };
+    };
+    WrappedFilterCache wrappedFilterCache;
+};
+
 #ifdef RS_PROFILER_ENABLED
 
 #include <map>

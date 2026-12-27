@@ -46,6 +46,11 @@ void RSKeyframeAnimation::AddKeyFrame(float fraction, const std::shared_ptr<RSPr
         return;
     }
 
+    if (value == nullptr) {
+        ROSEN_LOGE("RSKeyframeAnimation::AddKeyFrame, value is null");
+        return;
+    }
+
     keyframes_.push_back({ fraction, value, timingCurve });
 }
 
@@ -54,6 +59,13 @@ void RSKeyframeAnimation::AddKeyFrames(
 {
     if (IsStarted()) {
         return;
+    }
+
+    for (const auto& [fraction, value, curve] : keyframes) {
+        if (value == nullptr) {
+            ROSEN_LOGE("RSKeyframeAnimation::AddKeyFrames, value is null");
+            return;
+        }
     }
 
     keyframes_ = keyframes;
@@ -67,6 +79,11 @@ void RSKeyframeAnimation::AddKeyFrame(int startDuration, int endDuration,
     }
 
     if (IsStarted()) {
+        return;
+    }
+
+    if (value == nullptr) {
+        ROSEN_LOGE("RSKeyframeAnimation::AddKeyFrame, value is null");
         return;
     }
 

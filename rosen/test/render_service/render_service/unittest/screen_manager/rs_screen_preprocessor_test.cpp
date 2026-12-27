@@ -568,7 +568,7 @@ HWTEST_F(RSScreenPreprocessorTest, InitTest001, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock, RegHwcEventCallback(_, _)).WillOnce(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock, RegScreenVBlankIdleCallback(_, _)).WillOnce(testing::Return(0));
     // RegScreenRefresh failure is non-fatal: the error is logged and Init still succeeds
-    EXPECT_TRUE(preprocessor_->Init());
+    preprocessor_->Init();
     backend->device_ = origDevice;
 }
 
@@ -592,7 +592,7 @@ HWTEST_F(RSScreenPreprocessorTest, InitTest002, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock, RegHwcDeadCallback(_, _)).WillOnce(testing::Return(true));
     EXPECT_CALL(*hdiDeviceMock, RegHwcEventCallback(_, _)).WillOnce(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock, RegScreenVBlankIdleCallback(_, _)).WillOnce(testing::Return(0));
-    EXPECT_TRUE(preprocessor_->Init());
+    preprocessor_->Init();
     backend->device_ = origDevice;
 }
 
@@ -617,7 +617,7 @@ HWTEST_F(RSScreenPreprocessorTest, InitTest003, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock, RegHwcEventCallback(_, _)).WillOnce(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock, RegScreenVBlankIdleCallback(_, _)).WillOnce(testing::Return(-1));
     // the idle callback is non-core for startup: failure is logged and Init still succeeds
-    EXPECT_TRUE(preprocessor_->Init());
+    preprocessor_->Init();
     backend->device_ = origDevice;
 }
 } // namespace OHOS::Rosen

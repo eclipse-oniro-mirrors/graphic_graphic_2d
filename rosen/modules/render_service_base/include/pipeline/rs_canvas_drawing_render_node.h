@@ -108,9 +108,10 @@ public:
  
     bool IsBufferDraw() const;
 
-    bool IsBufferDirty() const override
+    // Set once a buffer rendered in the app process is received; cleared by ResetSurface.
+    bool HasClientRenderBuffer() const override
     {
-        return bufferDirty_;
+        return hasBuffer_;
     }
 
     static bool IsHybridEnabled();
@@ -174,7 +175,7 @@ private:
     std::shared_ptr<RSSurfaceHandler> surfaceHandler_ = nullptr;
     // Whether the current frame uses hybrid render
     bool bufferDraw_ = false;
-    bool bufferDirty_ = false;
+    bool hasBuffer_ = false;
 #endif
 
     friend class RSCanvasDrawingNodeCommandHelper;

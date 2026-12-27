@@ -39,6 +39,7 @@ namespace OHOS {
 class Surface;
 
 namespace Media {
+class PixelMap;
 enum class PixelFormat : int32_t; // defined in image_type.h
 }
 
@@ -405,8 +406,16 @@ enum class CaptureError : uint8_t {
     CAPTURE_FAIL_SPECIAL_LAYER,
     CAPTURE_UNSUPPORTED_FORMAT,
     WINDOW_CAPTURE_NO_CHILD,
+    CAPTURE_TIMEOUT,
+    CAPTURE_MEMORY_LIMIT_EXCEEDED,
     // please add new enum before this comment
     CAPTURE_ERROR_BOUNDARY_BUTT,
+};
+
+struct RSSurfaceCaptureSoloResult {
+    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    CaptureError errorCode = CaptureError::CAPTURE_OK;
+    NodeId stopNodeId = INVALID_NODEID;
 };
 
 // HDR screenShot tonemapping to fixed nits or current screen nits

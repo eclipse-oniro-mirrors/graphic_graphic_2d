@@ -36,8 +36,8 @@ void RSTransition::OnStart()
 void RSTransition::StartRenderTransition()
 {
     auto target = GetTarget().lock();
-    if (target == nullptr) {
-        ROSEN_LOGE("Failed to start transition animation, target is null!");
+    if (target == nullptr || effect_ == nullptr) {
+        ROSEN_LOGE("Failed to start transition animation, target or effect is null!");
         return;
     }
 

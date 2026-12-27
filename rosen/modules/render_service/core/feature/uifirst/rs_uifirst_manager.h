@@ -347,11 +347,16 @@ private:
 
     bool IsContentAppWindow(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode) const;
     void CheckAndBlockFirstFrameCallback(RSSurfaceRenderNode& surfaceNode) const;
+    void UpdateStartingWindowContentReady(RSSurfaceRenderNode& leashNode);
     void HandleAppWindowChildrenDirty(const std::shared_ptr<RSSurfaceRenderNode>& node);
     bool HandleUIFirstDirtyFrameControl(const std::shared_ptr<RSSurfaceRenderNode>& node);
     void PushPendingMissionCenterScene(SystemAnimatedScenes scene);
     // return the ended scene only when all pending animations have ended
     SystemAnimatedScenes PopPendingMissionCenterScene();
+    // check if appWindow belong to SCB
+    bool IsSceneBoardWindow(const RSSurfaceRenderNode& node);
+    // Trace focus AppWindow's Pid
+    void TraceFocusAppWindowPid(RSSurfaceRenderNode& node);
 
     bool rotationChanged_ = false;
     bool isUiFirstOn_ = false;
@@ -398,7 +403,8 @@ private:
     std::set<NodeId> processingNodePartialSync_;
     std::set<NodeId> processingCardNodeSkipSync_;
     // (instanceId, vector<needsync_node>)
-    std::unordered_map<NodeId, std::vector<std::shared_ptr<RSRenderNode>>> pendingSyncForSkipBefore_;
+    // Nodes are owned by RSRenderNodeMap; this is a deferred restore list, so weak refs are enough.
+    std::unordered_map<NodeId, std::vector<std::weak_ptr<RSRenderNode>>> pendingSyncForSkipBefore_;
 
     // use in RT & subThread
     std::mutex childrenDrawableMutex_;

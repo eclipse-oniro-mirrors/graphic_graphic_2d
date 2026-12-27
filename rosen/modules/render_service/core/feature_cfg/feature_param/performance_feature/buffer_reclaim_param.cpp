@@ -14,6 +14,7 @@
  */
 
 #include "buffer_reclaim_param.h"
+#include "platform/common/rs_system_properties.h"
 
 namespace OHOS::Rosen {
 
@@ -25,7 +26,8 @@ BufferReclaimParam& BufferReclaimParam::GetInstance()
 
 bool BufferReclaimParam::IsBufferReclaimEnable() const
 {
-    return isBufferReclaimEnable_;
+    // BufferReclaimEnabled is configured on: enable only in PC mode, disable in other mode
+    return isBufferReclaimEnable_ && RSSystemProperties::GetSceneBoardIsPcMode();
 }
 
 void BufferReclaimParam::SetBufferReclaimEnable(bool enable)

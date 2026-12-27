@@ -36,6 +36,7 @@
 #include "common/rs_common_tools.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_filter_drawable.h"
@@ -222,6 +223,11 @@ private:
     bool& inTraversalPath_;
     bool isTraversed_ = false;
 };
+
+#ifdef RS_ENABLE_GPU
+constexpr int32_t MAX_ON_TREE_RECURSION_DEPTH = 20000;
+constexpr int32_t MAX_PREPARE_MODIFIERS_RECURSION_DEPTH = 20000;
+#endif
 } // namespace
 
 using RSCacheFilterPara = std::pair<bool, RSDrawableSlot>; // first: update condition, second: slot
@@ -394,8 +400,14 @@ void RSRenderNode::ApplyInstanceIdentity(uint64_t token, bool isSceneBoard)
 
 void RSRenderNode::AddUIExtensionChild(SharedPtr child)
 {
+    std::unordered_set<const RSRenderNode*> visitedParents;
     auto realParent = shared_from_this();
     while (realParent) {
+        if (!visitedParents.insert(realParent.get()).second) {
+            ROSEN_LOGE(
+                "RSRenderNode::AddUIExtensionChild parent chain cycle detected, nodeId:%{public}" PRIu64, GetId());
+            return;
+        }
         auto surfaceNode = realParent->ReinterpretCastTo<RSSurfaceRenderNode>();
         if (surfaceNode && surfaceNode->IsAppWindow()) {
             break;
@@ -606,12 +618,6 @@ void RSRenderNode::SetHasUnobscuredUEC()
     stagingRenderParams_->SetHasUnobscuredUEC(hasUnobscuredUEC);
 }
 
-#ifdef SUBTREE_PARALLEL_ENABLE
-void RSRenderNode::ClearSubtreeParallelNodes()
-{
-    subtreeParallelNodes_.clear();
-}
-
 void RSRenderNode::ResetRepaintBoundaryInfo()
 {
     isAllChildRepaintBoundary_ = true;
@@ -629,6 +635,12 @@ void RSRenderNode::UpdateRepaintBoundaryInfo(RSRenderNode& node)
 uint32_t RSRenderNode::GetRepaintBoundaryWeight()
 {
     return repaintBoundaryWeight_;
+}
+
+#ifdef SUBTREE_PARALLEL_ENABLE
+void RSRenderNode::ClearSubtreeParallelNodes()
+{
+    subtreeParallelNodes_.clear();
 }
 
 void RSRenderNode::UpdateSubTreeParallelNodes()
@@ -742,6 +754,12 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
         return;
     }
     g_setIsOntheTreeCnt++;
+    RSRecursionDepthGuard depthGuard(MAX_ON_TREE_RECURSION_DEPTH);
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::SetIsOnTheTree: recursion depth exceeds limit(%{public}d), "
+            "skip node[%{public}" PRIu64 "]", MAX_ON_TREE_RECURSION_DEPTH, GetId());
+        return;
+    }
 
 #ifdef RS_MEMORY_INFO_MANAGER
     RSMemoryInfoManager::RecordNodeOnTreeStatus(flag, GetId(), instanceRootNodeId);
@@ -810,7 +828,10 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
         stagingRenderParams_->SetIsOnTheTree(isOnTheTree_);
     }
 
-    for (auto& weakChild : children_) {
+    // Snapshot the lists before recursion: child->SetIsOnTheTree may re-enter this node and
+    // mutate children_ or disappearingChildren_ through UIExtension routing / AddChildInner.
+    const std::vector<WeakPtr> childrenSnapshot(children_.begin(), children_.end());
+    for (const auto& weakChild : childrenSnapshot) {
         auto child = weakChild.lock();
         if (child == nullptr) {
             continue;
@@ -826,7 +847,12 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
             flag, instanceRootNodeId, firstLevelNodeId, uifirstRootNodeId, screenNodeId, logicalDisplayNodeId);
     }
 
-    for (auto& [child, _] : disappearingChildren_) {
+    const std::vector<std::pair<SharedPtr, uint32_t>> disappearingChildrenSnapshot(
+        disappearingChildren_.begin(), disappearingChildren_.end());
+    for (const auto& [child, _] : disappearingChildrenSnapshot) {
+        if (child == nullptr) {
+            continue;
+        }
         child->SetIsOnTheTree(
             flag, instanceRootNodeId, firstLevelNodeId, uifirstRootNodeId, screenNodeId, logicalDisplayNodeId);
     }
@@ -924,12 +950,15 @@ bool RSRenderNode::CanFuzePixelStretch()
 
 bool RSRenderNode::IsCoverageFilterValid() const
 {
-    const auto drawablePtr =
+    if (!GetRenderProperties().GetCoverageFilter()) {
+        return false;
+    }
+    const auto& drawablePtr =
         findMapValueRef(GetDrawableVec(__func__), static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     if (!drawablePtr) {
         return false;
     }
-    auto coverageDrawable = std::static_pointer_cast<const DrawableV2::RSCoverageFilterDrawable>(drawablePtr);
+    const auto* coverageDrawable = static_cast<const DrawableV2::RSCoverageFilterDrawable*>(drawablePtr.get());
     return !coverageDrawable->IsFusedSkip();
 }
 
@@ -1774,12 +1803,19 @@ void RSRenderNode::PrepareSelfNodeForApplyModifiers()
             PRIu64 "], and return", GetId());
         return;
     }
+    RSRecursionDepthGuard depthGuard(MAX_PREPARE_MODIFIERS_RECURSION_DEPTH);
     if (IsNodeMemClearEnable()) {
         ROSEN_LOGD("RSRenderNode::PrepareSelfNodeForApplyModifiers, node[id:%{public}" PRIu64 "]", GetId());
         InitRenderDrawableAndDrawableVec();
     }
     ApplyModifiers();
-    PrepareChildrenForApplyModifiers();
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::PrepareSelfNodeForApplyModifiers: recursion depth exceeds "
+            "limit(%{public}d), skip children of node[id:%{public}" PRIu64 "]",
+            MAX_PREPARE_MODIFIERS_RECURSION_DEPTH, GetId());
+    } else {
+        PrepareChildrenForApplyModifiers();
+    }
 
     stagingRenderParams_->SetAlpha(GetRenderProperties().GetAlpha());
 
@@ -2028,16 +2064,11 @@ void RSRenderNode::CollectAndUpdateLocalOutlineRect()
 
 void RSRenderNode::CollectAndUpdateLocalPixelStretchRect()
 {
-    // update pixelStretch if pixelStretch changes
-    RectI localPixelStretchRect;
     if (dirtySlots_.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots_.end()) {
-        const auto& coverageNGFilter = GetRenderProperties().GetCoverageNGFilter();
-        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
-            RSPropertiesPainter::GetPixelStretchDirtyRect(localPixelStretchRect, GetRenderProperties(), false);
-        }
+        RSPropertiesPainter::GetPixelStretchDirtyRect(
+            localPixelStretchRect_, GetRenderProperties(), false);
     }
-    selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect.ConvertTo<float>());
+    selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect_.ConvertTo<float>());
 }
 
 void RSRenderNode::CollectAndUpdateLocalForegroundEffectRect()
@@ -2460,13 +2491,11 @@ void RSRenderNode::UpdateDirtyRegion(
         }
 
         // Add node's pixelStretch region to dirtyRect
-        const auto& coverageNGFilter = properties.GetCoverageNGFilter();
-        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType()) &&
-            RSNGRenderFilterHelper::IsPixelStretchValid(
-                coverageNGFilter, properties.GetBoundsWidth(), properties.GetBoundsHeight())) {
+        if (properties.GetCoverageFilter()) {
             auto stretchDirtyRect = properties.GetPixelStretchDirtyRect();
-            dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
+            if (!stretchDirtyRect.IsEmpty()) {
+                dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
+            }
         }
 
         // Add node's foregroundEffect region to dirtyRect
@@ -3994,7 +4023,7 @@ void RSRenderNode::ExcludedFromNodeGroup(bool isExcluded)
 
 bool RSRenderNode::IsExcludedFromNodeGroup() const
 {
-    return stagingRenderParams_->IsExcludedFromNodeGroup();
+    return stagingRenderParams_ ? stagingRenderParams_->IsExcludedFromNodeGroup() : false;
 }
 
 void RSRenderNode::SetHasChildExcludedFromNodeGroup(bool isExcluded)
@@ -4225,6 +4254,26 @@ void RSRenderNode::UpdateFullScreenFilterCacheRect(
 {
 }
 
+void RSRenderNode::HandleStagingUECChildren()
+{
+    if (!stagingUECChildren_ || stagingUECChildren_->empty()) {
+        return;
+    }
+    // Snapshot before traversal: RemoveFromTree/AddChild may re-enter RemoveChild and mutate the set.
+    const std::vector<SharedPtr> stagedChildren(
+        stagingUECChildren_->begin(), stagingUECChildren_->end());
+    for (const auto& uiExtension : stagedChildren) {
+        if (uiExtension == nullptr) {
+            continue;
+        }
+        if (isOnTheTree_) {
+            AddChild(uiExtension);
+            continue;
+        }
+        uiExtension->RemoveFromTree();
+    }
+}
+
 void RSRenderNode::OnTreeStateChanged()
 {
     if (isOnTheTree_ && GetType() == RSRenderNodeType::CANVAS_DRAWING_NODE) {
@@ -4232,21 +4281,13 @@ void RSRenderNode::OnTreeStateChanged()
     }
     if (!isOnTheTree_) {
         startingWindowFlag_ = false;
-        if (stagingUECChildren_ && !stagingUECChildren_->empty()) {
-            for (auto uiExtension : *stagingUECChildren_) {
-                uiExtension->RemoveFromTree();
-            }
-        }
+        HandleStagingUECChildren();
     }
     if (isOnTheTree_) {
         // Set dirty and force add to active node list, re-generate children list if needed
         SetDirty(true);
         SetParentSubTreeDirty();
-        if (stagingUECChildren_ && !stagingUECChildren_->empty()) {
-            for (auto uiExtension : *stagingUECChildren_) {
-                AddChild(uiExtension);
-            }
-        }
+        HandleStagingUECChildren();
     } else if (sharedTransitionParam_) {
         // Mark shared transition unpaired, and mark paired node dirty
         sharedTransitionParam_->paired_ = false;
@@ -4833,7 +4874,6 @@ void RSRenderNode::UpdateRenderParams()
     stagingRenderParams->SetEffectNodeShouldPaint(EffectNodeShouldPaint());
     stagingRenderParams->SetHasGlobalCorner(!globalCornerRadius_.IsZero());
     stagingRenderParams->SetAbsRotation(absRotation_);
-    stagingRenderParams->MarkRepaintBoundary(isRepaintBoundary_);
     stagingRenderParams->SetNeedClipHoleForFilter(GetRenderProperties().NeedClipHoleForRenderGroup());
     stagingRenderParams->SetDoubleSidedEnabled(GetRenderProperties().GetDoubleSidedEnabled());
 #endif
@@ -4990,6 +5030,9 @@ void RSRenderNode::OnSync()
         GetFilterDrawable(RSDrawableSlot::COMPOSITING_FILTER)};
     if (stagingRenderParams_->NeedSync()) {
         stagingRenderParams_->OnSync(renderDrawable_->renderParams_);
+    }
+    if (renderDrawable_->renderParams_ != nullptr) {
+        renderDrawable_->renderParams_->SetRepaintBoundaryWeight(GetRepaintBoundaryWeight());
     }
 #endif
     if (unobscuredUECChildrenNeedSync_) {

@@ -15,6 +15,8 @@
 
 #include "filter_taihe.h"
 #include <cstdint>
+#include <cfloat>
+#include <cmath>
 
 #include "effect/include/blender.h"
 #include "effect/include/brightness_blender.h"
@@ -27,6 +29,21 @@ using namespace ANI::UIEffect;
 namespace ANI::UIEffect {
 
 static const std::string HDR_BRIGHTNESS_PERMISSION = "ohos.permission.HDR_BRIGHTNESS";
+
+// Clamp double to float: NaN yields 0, values beyond float range saturate to +/-FLT_MAX.
+static float ClampDoubleToFloat(double value)
+{
+    if (std::isnan(value)) {
+        return 0.f;
+    }
+    if (value > static_cast<double>(FLT_MAX)) {
+        return FLT_MAX;
+    }
+    if (value < static_cast<double>(-FLT_MAX)) {
+        return -FLT_MAX;
+    }
+    return static_cast<float>(value);
+}
 
 FilterImpl::FilterImpl()
 {
@@ -229,6 +246,8 @@ Filter FilterImpl::DirectionLight(uintptr_t direction, ::ohos::graphics::uiEffec
     }
     OHOS::Rosen::Vector4f lightColor = OHOS::Rosen::Vector4f(color.red, color.green, color.blue, color.alpha);
     para->SetLightColor(lightColor);
+    float lightIntensity = ClampDoubleToFloat(intensity);
+    para->SetLightIntensity(lightIntensity < 0.f ? 0.f : lightIntensity);
     if (mask.has_value()) {
         MaskImpl* maskImpl = reinterpret_cast<MaskImpl*>(mask.value()->GetImplPtr());
         if (maskImpl && maskImpl->GetNativePtr()) {
@@ -248,6 +267,11 @@ bool FilterImpl::GetFractionStops(
 {
     if (env == nullptr) {
         UIEFFECT_LOG_E("call GetFractionStops failed, env is nullptr");
+        return false;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(reinterpret_cast<ani_ref>(arrayObj), &isUndefined) != ANI_OK || isUndefined) {
+        UIEFFECT_LOG_E("call GetFractionStops failed, fractionStops is undefined");
         return false;
     }
     ani_size len = 0;
@@ -287,7 +311,8 @@ Filter FilterImpl::RadiusGradientBlur(double value, uintptr_t options)
     }
 
     auto para = std::make_shared<OHOS::Rosen::RadiusGradientBlurPara>();
-    para->SetBlurRadius(value);
+    float blurRadius = ClampDoubleToFloat(value);
+    para->SetBlurRadius(blurRadius);
 
     ani_env *env = get_env();
     ani_object ani_obj = reinterpret_cast<ani_object>(options);

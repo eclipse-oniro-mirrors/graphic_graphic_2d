@@ -74,6 +74,38 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create002, Function | MediumTest | Leve
 }
 
 /*
+* Function: OH_NativeVSync_Create
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call OH_NativeVSync_Create with length larger than real string
+*                  2. check ret
+ */
+HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create003, Function | MediumTest | Level2)
+{
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name) + 64);
+    ASSERT_NE(vsync, nullptr);
+    OH_NativeVSync_Destroy(vsync);
+}
+
+/*
+* Function: OH_NativeVSync_Create
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call OH_NativeVSync_Create with length equal to real string length
+*                  2. check ret
+ */
+HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create004, Function | MediumTest | Level2)
+{
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name) - 1);
+    ASSERT_NE(vsync, nullptr);
+    OH_NativeVSync_Destroy(vsync);
+}
+
+/*
 * Function: OH_NativeVSync_Create_ForAssociatedWindow
 * Type: Function
 * Rank: Important(2)
@@ -98,6 +130,38 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create_ForAssociatedWindow002, Function
 {
     char name[] = "test";
     ASSERT_NE(OH_NativeVSync_Create_ForAssociatedWindow(0, name, sizeof(name)), nullptr);
+}
+
+/*
+* Function: OH_NativeVSync_Create_ForAssociatedWindow
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call OH_NativeVSync_Create_ForAssociatedWindow with length larger than real string
+*                  2. check ret
+ */
+HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create_ForAssociatedWindow003, Function | MediumTest | Level2)
+{
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create_ForAssociatedWindow(0, name, sizeof(name) + 64);
+    ASSERT_NE(vsync, nullptr);
+    OH_NativeVSync_Destroy(vsync);
+}
+
+/*
+* Function: OH_NativeVSync_Create_ForAssociatedWindow
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call OH_NativeVSync_Create_ForAssociatedWindow with length equal to real string length
+*                  2. check ret
+ */
+HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create_ForAssociatedWindow004, Function | MediumTest | Level2)
+{
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create_ForAssociatedWindow(0, name, sizeof(name) - 1);
+    ASSERT_NE(vsync, nullptr);
+    OH_NativeVSync_Destroy(vsync);
 }
 
 /*
@@ -303,14 +367,18 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange001, Function 
  */
  HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange002, Function | MediumTest | Level2)
 {
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name));
+    ASSERT_NE(vsync, nullptr);
     OH_NativeVSync_ExpectedRateRange range = {0, 160, 0};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
     range = {-60, 120, 120};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
     range = {60, 30, 30};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
     range = {0, 60, 120};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
+    OH_NativeVSync_Destroy(vsync);
 }
  
 /*
@@ -323,8 +391,12 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange001, Function 
  */
  HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange003, Function | MediumTest | Level2)
 {
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name));
+    ASSERT_NE(vsync, nullptr);
     OH_NativeVSync_ExpectedRateRange range = {60, 120, 120};
-    ASSERT_EQ(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_EQ(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
+    OH_NativeVSync_Destroy(vsync);
 }
 
 /*

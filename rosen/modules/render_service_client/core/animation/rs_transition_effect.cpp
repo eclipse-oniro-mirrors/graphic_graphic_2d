@@ -38,7 +38,13 @@ std::shared_ptr<RSTransitionEffect> RSTransitionEffect::Create()
 std::shared_ptr<RSTransitionEffect> RSTransitionEffect::Asymmetric(
     const std::shared_ptr<RSTransitionEffect>& transitionIn, const std::shared_ptr<RSTransitionEffect>& transitionOut)
 {
-    return std::shared_ptr<RSTransitionEffect>(new RSTransitionEffect(transitionIn, transitionOut));
+    auto empty = RSTransitionEffect::Create();
+    auto in = transitionIn != nullptr ? transitionIn : empty;
+    auto out = transitionOut != nullptr ? transitionOut : empty;
+    if (transitionIn == nullptr || transitionOut == nullptr) {
+        ROSEN_LOGE("RSTransitionEffect::Asymmetric, transitionIn or transitionOut is null, using empty effect!");
+    }
+    return std::shared_ptr<RSTransitionEffect>(new RSTransitionEffect(in, out));
 }
 
 RSTransitionEffect::RSTransitionEffect(

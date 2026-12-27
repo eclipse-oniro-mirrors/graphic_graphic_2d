@@ -34,7 +34,9 @@
 #include "platform/common/rs_log.h"
 #include "sandbox_utils.h"
 #ifndef ROSEN_CROSS_PLATFORM
+#include "command/rs_delegate_composite_command.h"
 #include "platform/drawing/rs_surface_converter.h"
+#include "transaction/rs_buffer_transaction.h"
 #endif
 #ifdef RS_ENABLE_GPU
 #include "render_context/render_context.h"
@@ -1559,6 +1561,41 @@ void RSSurfaceNode::SetBuffer(sptr<SurfaceBuffer> buffer,
         return;
     }
     delegateCompositeBufMgr_->SetBuffer(buffer, std::move(fenceFd), releaseCallback);
+}
+
+void RSSurfaceNode::FlushBufferWithProperty(sptr<SurfaceBuffer> buffer, sptr<SyncFence> fence,
+    const std::vector<OHOS::Rect>& damages)
+{
+    if (buffer == nullptr || fence == nullptr) {
+        ROSEN_LOGE("RSSurfaceNode::FlushBufferWithProperty buffer or fence is nullptr, nodeId: %{public}" PRIu64 "",
+            GetId());
+        return;
+    }
+    RSTransactionConfig config;
+    config.nodeId = GetId();
+    config.transaction = new RSBufferTransaction(buffer);
+    config.transaction->SetFence(fence);
+    config.hasBuffer = true;
+    std::vector<OHOS::Rect> damageList = damages;
+    if (damageList.empty()) {
+        damageList.emplace_back(OHOS::Rect{0, 0, buffer->GetWidth(), buffer->GetHeight()});
+    }
+    config.transaction->SetDamages(damageList);
+    std::vector<RSTransactionConfig> configList;
+    configList.emplace_back(std::move(config));
+    static NodeId cmdNodeId = (NodeId)GetRealPid() << 32;
+    std::unique_ptr<RSCommand> command = std::make_unique<TransactionBufferCommand>(configList, cmdNodeId);
+    auto rsUIContext = GetRSUIContext();
+    if (rsUIContext != nullptr) {
+        if (auto transaction = rsUIContext->GetRSTransaction()) {
+            transaction->AddCommand(command, IsRenderServiceNode(), FollowType::NONE, GetId());
+            return;
+        }
+    }
+    auto transactionProxy = RSTransactionProxy::GetInstance();
+    if (transactionProxy != nullptr) {
+        transactionProxy->AddCommand(command, IsRenderServiceNode());
+    }
 }
 
 void RSSurfaceNode::CleanBuffer(bool cleanAll)

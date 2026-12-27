@@ -72,6 +72,38 @@ protected:
 private:
     std::shared_ptr<RSNGRenderShaderBase> testShader_;
 };
+
+// Variant that records whether DfxOnDraw() was reached, so tests can assert the
+// guard condition (empty filters) short-circuits before the drawing body.
+class TestableShaderDrawableTrackDfx : public DrawableV2::RSShaderDrawable {
+public:
+    TestableShaderDrawableTrackDfx() = default;
+    ~TestableShaderDrawableTrackDfx() override = default;
+
+    bool WasDfxCalled() const
+    {
+        return dfxCalled_;
+    }
+
+    void ResetDfx()
+    {
+        dfxCalled_ = false;
+    }
+
+protected:
+    std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override
+    {
+        return nullptr;
+    }
+
+    void DfxOnDraw() const override
+    {
+        dfxCalled_ = true;
+    }
+
+private:
+    mutable bool dfxCalled_ = false;
+};
 } // namespace
 
 /**
@@ -1695,6 +1727,27 @@ HWTEST_F(RSShaderDrawableTest, RSShaderDrawableGetStructSize, TestSize.Level1)
     DrawableV2::RSBackgroundNGShaderDrawable background;
     EXPECT_EQ(background.GetStructSize(), sizeof(DrawableV2::RSBackgroundNGShaderDrawable));
     EXPECT_GE(background.GetMemorySize(), background.GetStructSize());
+}
+
+/**
+ * @tc.name: RSShaderDrawableBaseOnDraw007
+ * @tc.desc: Base OnDraw returns early when visualEffectContainer_ has no filters
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnDraw007, TestSize.Level1)
+{
+    auto drawable = std::make_shared<TestableShaderDrawableTrackDfx>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
+    ASSERT_NE(drawable->visualEffectContainer_, nullptr);
+    EXPECT_TRUE(drawable->visualEffectContainer_->GetFilters().empty());
+
+    auto baseCanvas = std::make_shared<Drawing::Canvas>();
+    auto canvas = std::make_shared<RSPaintFilterCanvas>(baseCanvas.get());
+    auto rect = std::make_shared<Drawing::Rect>(0, 0, 100, 100);
+
+    drawable->OnDraw(canvas.get(), rect.get());
+    EXPECT_FALSE(drawable->WasDfxCalled());
 }
 } // namespace OHOS::Rosen
 

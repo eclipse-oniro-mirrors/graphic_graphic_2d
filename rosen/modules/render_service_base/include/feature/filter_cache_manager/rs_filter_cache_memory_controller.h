@@ -34,6 +34,8 @@ public:
     bool IsFilterCacheMemExceedThreshold();
     void SetScreenRectInfo(Drawing::RectI info);
 
+    static void SetFilterCacheSizeThresholdByCCM(int threshold);
+
 private:
     RSFilterCacheMemoryController() = default;
     ~RSFilterCacheMemoryController() = default;
@@ -46,6 +48,8 @@ private:
     int64_t cacheMem_ = 0;
     int32_t cacheCount_ = 0;
     Drawing::RectI screenRectInfo_ = { 0, 0, 0, 0 };
+
+    static inline std::atomic<int> filterCacheSizeThreshold_ = 0;
 };
 } // namespace Rosen
 } // namespace OHOS

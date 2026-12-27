@@ -107,6 +107,9 @@ void RSAnimationManager::AttemptCancelAnimationByAnimationId(const std::vector<A
             return false;
         });
         if (!isErased) {
+            if (pendingCancelAnimation_.size() >= MAX_PENDING_CANCEL_SIZE) {
+                pendingCancelAnimation_.erase(pendingCancelAnimation_.begin());
+            }
             pendingCancelAnimation_.emplace_back(animationId);
         }
     }
@@ -316,6 +319,7 @@ void RSAnimationManager::DestroyInRender(NodeId nodeId, const std::weak_ptr<RSCo
     }
     animations_.clear();
     particleAnimations_.clear();
+    pendingCancelAnimation_.clear();
     if (auto ctx = context.lock()) {
         ctx->UnregisterAnimatingRenderNode(nodeId);
     }

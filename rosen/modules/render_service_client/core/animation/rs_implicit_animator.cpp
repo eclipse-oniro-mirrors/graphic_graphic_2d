@@ -537,6 +537,10 @@ void RSImplicitAnimator::BeginImplicitCancelAnimation()
 void RSImplicitAnimator::BeginImplicitTransition(
     const std::shared_ptr<const RSTransitionEffect>& effect, bool isTransitionIn)
 {
+    if (effect == nullptr) {
+        ROSEN_LOGE("BeginImplicitTransition, effect is null!");
+        return;
+    }
     if (globalImplicitParams_.empty()) {
         ROSEN_LOGE("Failed to begin implicit transition, need to open implicit transition firstly!");
         return;

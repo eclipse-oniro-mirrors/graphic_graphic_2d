@@ -302,6 +302,20 @@ public:
         return uifirstParams_.startingWindowId;
     }
 
+    void SetUifirstContentReady(bool contentReady)
+    {
+        if (uifirstParams_.uifirstContentReady == contentReady) {
+            return;
+        }
+        uifirstParams_.uifirstContentReady = contentReady;
+        needSync_ = true;
+    }
+
+    bool GetUifirstContentReady() const
+    {
+        return uifirstParams_.uifirstContentReady;
+    }
+
     void SetUifirstChildrenDirtyRectParam(const RectI& rect)
     {
         uifirstParams_.childrenDirtyRect = rect;
@@ -478,6 +492,9 @@ public:
     bool IsCustomWatermarkEmpty() const;
 
     bool IsVisibleDirtyRegionEmpty(const Drawing::Region curSurfaceDrawRegion) const;
+
+    void SetScreenId(ScreenId screenId);
+    ScreenId GetScreenId() const;
 
 #ifndef ROSEN_CROSS_PLATFORM
     void SetBuffer(const sptr<SurfaceBuffer>& buffer,
@@ -1193,6 +1210,7 @@ private:
     RectF delegateSrcRect_;
     bool isWebProxyComposerNode_ = false;
 
+    ScreenId screenId_ = INVALID_SCREEN_ID;
     // for layer splitter
     bool splitLayerTag_ = false;
 

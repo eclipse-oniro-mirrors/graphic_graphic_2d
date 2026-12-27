@@ -273,7 +273,7 @@ HWTEST_F(RsGameFrameHandlerTest, HandleGameSceneChanged006, TestSize.Level1)
     auto& hgmCore = HgmCore::Instance();
     hgmCore.isLtpoMode_.store(false);
     hgmCore.isVsyncOffsetCustomized_.store(true);
-    hgmCore.isDelayMode_ = false;
+    hgmCore.isDelayMode_.store(false);
     hgmCore.rsPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     hgmCore.appPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     handler->hasGameScene_.store(false);
@@ -310,7 +310,7 @@ HWTEST_F(RsGameFrameHandlerTest, HandleGameSceneChanged007, TestSize.Level1)
     auto& hgmCore = HgmCore::Instance();
     hgmCore.isLtpoMode_.store(false);
     hgmCore.isVsyncOffsetCustomized_.store(true);
-    hgmCore.isDelayMode_ = true;
+    hgmCore.isDelayMode_.store(true);
     hgmCore.rsPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     hgmCore.appPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     handler->hasGameScene_.store(false);
@@ -347,7 +347,7 @@ HWTEST_F(RsGameFrameHandlerTest, HandleGameSceneChanged008, TestSize.Level1)
     auto& hgmCore = HgmCore::Instance();
     hgmCore.isLtpoMode_.store(false);
     hgmCore.isVsyncOffsetCustomized_.store(true);
-    hgmCore.isDelayMode_ = true;
+    hgmCore.isDelayMode_.store(true);
     hgmCore.rsPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     hgmCore.appPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     handler->hasGameScene_.store(true);
@@ -387,7 +387,7 @@ HWTEST_F(RsGameFrameHandlerTest, HandleGameSceneChanged009, TestSize.Level1)
     auto& hgmCore = HgmCore::Instance();
     hgmCore.isLtpoMode_.store(false);
     hgmCore.isVsyncOffsetCustomized_.store(true);
-    hgmCore.isDelayMode_ = false;
+    hgmCore.isDelayMode_.store(false);
     hgmCore.rsPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     hgmCore.appPhaseOffset_.store(UNI_RENDER_VSYNC_OFFSET_TEST_VALUE);
     handler->hasGameScene_.store(true);

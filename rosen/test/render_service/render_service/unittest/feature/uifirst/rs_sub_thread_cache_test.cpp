@@ -1581,7 +1581,7 @@ HWTEST_F(RSSubThreadCacheTest, TotalProcessedSurfaceCountIncTest, TestSize.Level
     RsSubThreadCache subCache;
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
-    subCache.totalProcessedSurfaceCount_ = 0;
+    subCache.ClearTotalProcessedSurfaceCount();
     canvas.SetIsParallelCanvas(false);
     subCache.TotalProcessedSurfaceCountInc(canvas);
     ASSERT_EQ(subCache.GetTotalProcessedSurfaceCount(), 0);
@@ -1634,7 +1634,6 @@ HWTEST_F(RSSubThreadCacheTest, UpdateCacheSurfaceInfo001, TestSize.Level1)
     RsSubThreadCache subCache;
     subCache.cacheSurfaceInfo_.processedSurfaceCount = 0;
     subCache.cacheSurfaceInfo_.processedNodeCount = 0;
-    subCache.totalProcessedSurfaceCount_ = 3;
     subCache.UpdateCacheSurfaceInfo(nullptr, nullptr);
     ASSERT_EQ(subCache.cacheSurfaceInfo_.processedSurfaceCount, 0);
     ASSERT_EQ(subCache.cacheSurfaceInfo_.processedNodeCount, 0);
@@ -1657,7 +1656,11 @@ HWTEST_F(RSSubThreadCacheTest, UpdateCacheSurfaceInfo002, TestSize.Level1)
     subCache.cacheSurfaceInfo_.processedSurfaceCount = 0;
     subCache.cacheSurfaceInfo_.processedNodeCount = 0;
     subCache.cacheSurfaceInfo_.alpha = -1.f;
-    subCache.totalProcessedSurfaceCount_ = 1;
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    canvas.SetIsParallelCanvas(true);
+    subCache.ClearTotalProcessedSurfaceCount();
+    subCache.TotalProcessedSurfaceCountInc(canvas);
     surfaceDrawable_->renderParams_->SetGlobalAlpha(0);
     RSRenderNodeDrawable::ClearProcessedNodeCount();
     RSRenderNodeDrawable::ProcessedNodeCountInc();

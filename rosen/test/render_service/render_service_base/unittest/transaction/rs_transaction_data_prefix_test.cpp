@@ -32,6 +32,9 @@ namespace OHOS {
 namespace Rosen {
 
 namespace {
+// Parcel writes are 4-byte aligned: each WriteUint16 occupies 4 bytes on the wire,
+// so a command body consisting of type + subtype takes 8 bytes total.
+constexpr uint32_t MIN_COMMAND_BODY_WIRE_SIZE = 8;
 // The commandLen prefix switch is read once per process (reboot-gated by design), so it cannot
 // be toggled at test runtime. This binary locks the switch to "on" during static initialization
 // (before main, hence before the first lazy read) and every test below runs with the prefix path
@@ -83,7 +86,7 @@ void WriteBogusPrefixedCommand(Parcel& parcel, NodeId nodeId)
     parcel.WriteUint8(1);       // followType
     parcel.WriteUint8(1);       // hasCommand
     parcel.WriteBool(true);     // wire flag: commandLen prefix follows
-    parcel.WriteUint32(4);      // commandLen: commandType(2) + commandSubType(2)
+    parcel.WriteUint32(MIN_COMMAND_BODY_WIRE_SIZE); // commandLen: type(4 padded) + subType(4 padded)
     parcel.WriteUint16(0xFFFF); // commandType (unregistered)
     parcel.WriteUint16(0xFFFF); // commandSubType (unregistered)
 }
@@ -102,7 +105,16 @@ std::shared_ptr<Drawing::DrawCmdList> MakeRecording()
 
 class RSTransactionDataPrefixTest : public testing::Test {
 public:
-    static void SetUpTestCase() {}
+    static void SetUpTestCase()
+    {
+        // Explicitly register commands to the test binary's RSCommandFactory singleton.
+        // See rs_transaction_data_test.cpp SetUpTestCase for details.
+        auto& factory = RSCommandFactory::Instance();
+        factory.Register(RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_DESTROY,
+            &RSBaseNodeDestroy::Unmarshalling);
+        factory.Register(RSCommandType::CANVAS_NODE, RSCanvasNodeCommandType::CANVAS_NODE_UPDATE_RECORDING,
+            &RSCanvasNodeUpdateRecording::Unmarshalling);
+    }
     static void TearDownTestCase() {}
     void SetUp() override {}
     void TearDown() override {}

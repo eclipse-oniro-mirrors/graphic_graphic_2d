@@ -1330,7 +1330,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByHwcNodeBelowSelfInApp003, Tes
     surfaceNode->SetAncoForceDoDirect(true);
     surfaceNode->SetAncoFlags(static_cast<uint32_t>(0x1));
     ASSERT_TRUE(surfaceNode->GetAncoForceDoDirect());
-    
+
     std::vector<RectI> hwcRects;
     rsUniRenderVisitor->hwcVisitor_->UpdateHwcNodeEnableByHwcNodeBelowSelfInApp(surfaceNode, hwcRects);
     EXPECT_EQ(hwcRects.size(), 1);
@@ -1652,7 +1652,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHardwareStateByBoundNEDstRectInApps002, Test
     screenInfo.phyWidth = 1440;
     screenInfo.phyHeight = 1080;
     rsUniRenderVisitor->curScreenNode_->SetScreenInfo(screenInfo);
- 
+
     ASSERT_NE(rsUniRenderVisitor, nullptr);
 
     std::vector<std::pair<RectI, RectI>> abovedBounds;
@@ -3525,7 +3525,7 @@ HWTEST_F(RSUniHwcVisitorTest, IsTargetSolidLayer_001, TestSize.Level2)
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     ASSERT_NE(rsUniRenderVisitor->hwcVisitor_, nullptr);
-  
+
     RSSurfaceRenderNodeConfig config;
     config.id = 1;
     config.name = "IsTargetSolidLayer_001";
@@ -4259,16 +4259,16 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_HardwareForce
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(true);
     ASSERT_TRUE(hwcNode->IsHardwareForcedDisabled());
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_TRUE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_NoDisplayNode_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when curLogicalDisplayNode_ is null.
@@ -4281,16 +4281,16 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_NoDisplayNode
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
- 
+
     rsUniRenderVisitor->curLogicalDisplayNode_ = nullptr;
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BrightnessFactorZero_AIHDRGtm_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when brightnessFactor is 0 and HdrStatus is AI_HDR_VIDEO_GTM.
@@ -4303,24 +4303,24 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_BrightnessFac
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::AI_HDR_VIDEO_GTM);
     hwcNode->SetDisplayNit(1000.0f);
     hwcNode->SetSdrNit(500.0f);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_TRUE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BrightnessFactorZero_AIHDRGainmap_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when brightnessFactor is 0 and HdrStatus is AI_HDR_VIDEO_GAINMAP.
@@ -4334,24 +4334,24 @@ HWTEST_F(
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::AI_HDR_VIDEO_GAINMAP);
     hwcNode->SetDisplayNit(1000.0f);
     hwcNode->SetSdrNit(500.0f);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_TRUE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BrightnessFactorZero_AIHDRAi2020_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when brightnessFactor is 0 and HdrStatus is AI_HDR_VIDEO_AI2020.
@@ -4365,24 +4365,24 @@ HWTEST_F(
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::AI_HDR_VIDEO_AI2020);
     hwcNode->SetDisplayNit(1000.0f);
     hwcNode->SetSdrNit(500.0f);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_TRUE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BrightnessFactorZero_NonAIHDR_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when brightnessFactor is 0 and HdrStatus is HDR_VIDEO (non-AI HDR).
@@ -4395,22 +4395,22 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_BrightnessFac
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::HDR_VIDEO);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BrightnessFactorNonZero_AIHDR_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when brightnessFactor is non-zero (not off-peak).
@@ -4423,22 +4423,22 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_BrightnessFac
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.5f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::AI_HDR_VIDEO_GTM);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BrightnessFactorZero_NoHdr_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when brightnessFactor is 0 and HdrStatus is NO_HDR.
@@ -4451,22 +4451,22 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_BrightnessFac
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::NO_HDR);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_NullParams_AIHDR_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when hwcNodeParams is nullptr.
@@ -4479,23 +4479,23 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_NullParams_AI
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::AI_HDR_VIDEO_GTM);
     hwcNode->GetStagingRenderParams().reset();
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_BufferConsumed_AIHDR_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when buffer is consumed (isConsumed=true).
@@ -4508,13 +4508,13 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_BufferConsume
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
@@ -4522,11 +4522,11 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_BufferConsume
     hwcNode->SetDisplayNit(1000.0f);
     hwcNode->SetSdrNit(500.0f);
     hwcNode->GetRSSurfaceHandler()->SetCurrentFrameBufferConsumed();
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
- 
+
 /**
 @tc.name: UpdateHwcNodeEnableByForceDisableHdr_SameNit_AIHDR_001
 @tc.desc: Test UpdateHwcNodeEnableByForceDisableHdr when displayNit equals sdrNit.
@@ -4539,20 +4539,20 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByForceDisableHdr_SameNit_AIHDR
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     NodeId displayNodeId = 0;
     RSDisplayNodeConfig displayNodeConfig;
     rsUniRenderVisitor->curLogicalDisplayNode_ =
     std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, displayNodeConfig);
     rsUniRenderVisitor->curLogicalDisplayNode_->GetMutableRenderProperties().SetHDRBrightnessFactor(0.0f);
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(hwcNode, nullptr);
     hwcNode->SetHardwareForcedDisabledState(false);
     hwcNode->SetVideoHdrStatus(HdrStatus::AI_HDR_VIDEO_GTM);
     hwcNode->SetDisplayNit(500.0f);
     hwcNode->SetSdrNit(500.0f);
- 
+
     rsUniHwcVisitor->UpdateHwcNodeEnableByForceDisableHdr(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
@@ -4896,7 +4896,7 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds001, TestSize.Le
     ASSERT_EQ(surfaceNode->GetStagingRenderParams().get(), nullptr);
     surfaceNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = {0, 0, 200, 200};
     surfaceNode->SetDstRect({0, 0, 100, 100});
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
@@ -4904,7 +4904,7 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds001, TestSize.Le
     // no crash when staging render params is nullptr
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
 }
- 
+
 /**
  * @tc.name: DisableSolidLayerByDstRectNEBounds002
  * @tc.desc: Test DisableSolidLayerByDstRectNEBounds when solidLayer flag is not enabled
@@ -4921,27 +4921,27 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds002, TestSize.Le
     auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams *>(surfaceNode->GetStagingRenderParams().get());
     ASSERT_NE(stagingSurfaceParams, nullptr);
     surfaceNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = {0, 0, 200, 200};
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     // solidLayer flag is false: dstRect equal to / smaller than / offset from boundsRect, flag keeps false
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(false);
     surfaceNode->SetDstRect({0, 0, 200, 200});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
- 
+
     surfaceNode->SetDstRect({0, 0, 200, 100});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
- 
+
     surfaceNode->SetDstRect({100, 100, 200, 200});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
 }
- 
+
 /**
  * @tc.name: DisableSolidLayerByDstRectNEBounds003
  * @tc.desc: Test DisableSolidLayerByDstRectNEBounds when dstRect covers boundsRect
@@ -4958,25 +4958,31 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds003, TestSize.Le
     auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams *>(surfaceNode->GetStagingRenderParams().get());
     ASSERT_NE(stagingSurfaceParams, nullptr);
     surfaceNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = {0, 0, 200, 200};
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     // dstRect equals boundsRect: solidLayer keeps enabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({0, 0, 200, 200});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_TRUE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
- 
+
     // dstRect is larger than boundsRect and fully covers it: solidLayer keeps enabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({-50, -50, 300, 300});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_TRUE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
+
+    // dstRect bottom is short by exactly 1px, other edges strictly equal: exempted, solidLayer keeps enabled
+    stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
+    surfaceNode->SetDstRect({0, 0, 200, 199});
+    rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
+    EXPECT_TRUE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
 }
- 
+
 /**
  * @tc.name: DisableSolidLayerByDstRectNEBounds004
  * @tc.desc: Test DisableSolidLayerByDstRectNEBounds when dstRect is smaller than boundsRect
@@ -4993,25 +4999,25 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds004, TestSize.Le
     auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams *>(surfaceNode->GetStagingRenderParams().get());
     ASSERT_NE(stagingSurfaceParams, nullptr);
     surfaceNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = {0, 0, 200, 200};
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     // dstRect is smaller than boundsRect (letterbox, same top-left): solidLayer is disabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({0, 0, 200, 100});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
- 
+
     // dstRect is inside boundsRect (centered): solidLayer is disabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({25, 25, 150, 150});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
 }
- 
+
 /**
  * @tc.name: DisableSolidLayerByDstRectNEBounds005
  * @tc.desc: Test DisableSolidLayerByDstRectNEBounds when dstRect partially overlaps,
@@ -5029,24 +5035,24 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds005, TestSize.Le
     auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams *>(surfaceNode->GetStagingRenderParams().get());
     ASSERT_NE(stagingSurfaceParams, nullptr);
     surfaceNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = {0, 0, 200, 200};
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     // dstRect partially overlaps boundsRect without covering it: solidLayer is disabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({100, 100, 200, 200});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
- 
+
     // dstRect is disjoint from boundsRect: solidLayer is disabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({500, 500, 100, 100});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_FALSE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
- 
+
     // dstRect is empty: solidLayer is disabled
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     surfaceNode->SetDstRect({0, 0, 0, 0});

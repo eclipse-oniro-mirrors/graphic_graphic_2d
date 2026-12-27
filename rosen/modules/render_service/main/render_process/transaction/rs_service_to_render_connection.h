@@ -66,6 +66,7 @@ public:
     ErrCode AvcodecVideoGetRecent() override;
     ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
+    ErrCode GetRenderServiceGLMemory(uint64_t& glMemory) override;
 
     // Dfx
     void DoDump(std::unordered_set<std::u16string>& argSets, sptr<RSIDumpCallback> callback) override;

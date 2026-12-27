@@ -93,11 +93,6 @@ void RSFilterCacheManager::DrawFilter(RSPaintFilterCanvas& canvas, const std::sh
     const std::optional<Drawing::RectI>& srcRect,
     const std::optional<Drawing::RectI>& dstRect)
 {
-    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
-    if (rsGPUMeasure) {
-        ClearFilterCache();
-    }
-
     takeNewSnapshot_ = false;
     RS_OPTIONAL_TRACE_FUNC();
 #if defined(ROSEN_OHOS)
@@ -604,8 +599,7 @@ void RSFilterCacheManager::ClearFilterCache()
 {
     // 1. clear memory when region changed and is not the first time occured.
     bool needClearMemoryForGpu = cacheContext_.filterRegionChanged && GetCachedType() != FilterCacheType::NONE;
-    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
-    if (IsFilterCacheMemExceedThreshold() || rsGPUMeasure) {
+    if (IsFilterCacheMemExceedThreshold()) {
         InvalidateFilterCache(FilterClearType::BOTH, "filter cache memory exceed threshold");
     } else {
         InvalidateFilterCache(cacheContext_.clearType, "frame context clearType");
@@ -619,10 +613,6 @@ void RSFilterCacheManager::ClearFilterCache()
     holdSnapshotAfterClear_ = ShouldHoldSnapshotAfterClear();
     storeFeedback_.lastCacheType = holdSnapshotAfterClear_ ?
         FilterCacheType::SNAPSHOT : FilterCacheType::FILTERED_SNAPSHOT;
-    if (rsGPUMeasure) {
-        holdSnapshotAfterClear_ = false;
-        storeFeedback_.lastCacheType = FilterCacheType::NONE;
-    }
     RS_TRACE_NAME_FMT("RSFilterCacheManager::ClearFilterCache, clearType:%d,"
         " lastCacheType:%d needClearMemoryForGpu:%d holdSnapshotAfterClear:%d",
         cacheContext_.clearType, storeFeedback_.lastCacheType, needClearMemoryForGpu, holdSnapshotAfterClear_);

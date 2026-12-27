@@ -17,6 +17,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <new>
 
 #include "filter/filter.h"
 #include "common/rs_common_def.h"
@@ -54,7 +55,12 @@ EffectErrorCode OH_Filter_CreateEffect(OH_PixelmapNative* pixelmap, OH_Filter** 
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    *filter = CastToOH_Filter(new Filter(pixelmap->GetInnerPixelmap()));
+    auto innerPixelmap = pixelmap->GetInnerPixelmap();
+    // A Filter created with a null inner PixelMap only fails at render time, so reject it here.
+    if (!innerPixelmap) {
+        return EFFECT_BAD_PARAMETER;
+    }
+    *filter = CastToOH_Filter(new (std::nothrow) Filter(innerPixelmap));
     if (*filter == nullptr) {
         return EFFECT_BAD_PARAMETER;
     }
@@ -187,9 +193,6 @@ EffectErrorCode OH_Filter_SetGpuResourceTag(OH_Filter* filter,
         return EFFECT_BAD_PARAMETER;
     }
     auto* nativeFilter = CastToFilter(filter);
-    if (nativeFilter == nullptr) {
-        return EFFECT_BAD_PARAMETER;
-    }
     std::string name = (customTagName != nullptr) ? customTagName : "";
     nativeFilter->SetGpuResourceTag(customTagId, name);
     return EFFECT_SUCCESS;
@@ -201,9 +204,6 @@ EffectErrorCode OH_Filter_GetGpuMemoryStatistics(OH_Filter* filter, char** gpuMe
         return EFFECT_BAD_PARAMETER;
     }
     auto* nativeFilter = CastToFilter(filter);
-    if (nativeFilter == nullptr) {
-        return EFFECT_BAD_PARAMETER;
-    }
     std::string statistics = nativeFilter->GetGpuMemoryStatistics();
     char* result = static_cast<char*>(malloc(statistics.size() + 1));
     if (result == nullptr) {
@@ -364,7 +364,12 @@ EffectErrorCode OH_Filter_GetEffectPixelMap(OH_Filter* filter, OH_PixelmapNative
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    *pixelmap = new OH_PixelmapNative(CastToFilter(filter)->GetPixelMap());
+    // GetPixelMap returns null on Render failure; reject before wrapping it in a successful handle.
+    auto renderResult = CastToFilter(filter)->GetPixelMap();
+    if (renderResult == nullptr) {
+        return EFFECT_BAD_PARAMETER;
+    }
+    *pixelmap = new (std::nothrow) OH_PixelmapNative(renderResult);
     if (*pixelmap == nullptr) {
         return EFFECT_BAD_PARAMETER;
     }
@@ -405,8 +410,9 @@ EffectErrorCode OH_Filter_WaterGlass(OH_Filter* filter, OH_Filter_WaterGlassData
     geWaterParams->refractionDetailDark = waterGlassParams->refractionDetailDark;
     geWaterParams->refractionDetailWhite = waterGlassParams->refractionDetailWhite;
     geWaterParams->detailStrength = waterGlassParams->detailStrength;
-    CastToFilter(filter)->WaterGlass(geWaterParams);
-
+    if (!CastToFilter(filter)->WaterGlass(geWaterParams)) {
+        return EFFECT_BAD_PARAMETER;
+    }
     return EFFECT_SUCCESS;
 }
 
@@ -439,8 +445,9 @@ EffectErrorCode OH_Filter_ReededGlass(OH_Filter* filter, OH_Filter_ReededGlassDa
     geReededparams->portalLightShadowPositionShift = reededGlassParams->portalLightShadowPositionShift;
     geReededparams->portalLightStrength = reededGlassParams->portalLightStrength;
 
-    CastToFilter(filter)->ReededGlass(geReededparams);
-
+    if (!CastToFilter(filter)->ReededGlass(geReededparams)) {
+        return EFFECT_BAD_PARAMETER;
+    }
     return EFFECT_SUCCESS;
 }
 

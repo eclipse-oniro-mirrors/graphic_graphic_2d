@@ -52,7 +52,7 @@ public:
     std::string GetGpuMemoryStatistics() const;
 
 private:
-    void AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
+    bool AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
     bool Render(bool forceCPU);
     std::string GetDefaultTagName() const;
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters_;
@@ -63,6 +63,8 @@ private:
     std::string customTagName_;
     std::vector<std::string> filterTypeNames_;
     std::string gpuMemoryStatistics_;
+    // Guards the tag and statistics fields shared between the API thread and the render thread.
+    mutable std::mutex customTagMutex_;
 };
 }
 }

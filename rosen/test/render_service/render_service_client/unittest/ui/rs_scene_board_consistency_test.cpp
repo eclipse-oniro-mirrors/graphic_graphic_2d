@@ -24,6 +24,7 @@
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_render_node_map.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "platform/common/rs_system_properties.h"
 #include "transaction/rs_transaction_data.h"
 #include "ui/rs_ui_context.h"
 #include "ui/rs_ui_director.h"
@@ -91,6 +92,10 @@ NodeId MakeClientNodeId(uint32_t seq)
  */
 HWTEST_F(RSSceneBoardConsistencyTest, CreateConsistency001, TestSize.Level1)
 {
+    if (!RSSystemProperties::GetUniRenderEnabled()) {
+        GTEST_LOG_(INFO) << "Divided render mode returns same context, skip multi-instance test";
+        return;
+    }
     OHOS::sptr<OHOS::IRemoteObject> remote;
     auto contextA = RSUIContextManager::MutableInstance().CreateRSUIContext(remote);
     auto contextB = RSUIContextManager::MutableInstance().CreateRSUIContext(remote);
@@ -140,6 +145,10 @@ HWTEST_F(RSSceneBoardConsistencyTest, CreateConsistency001, TestSize.Level1)
  */
 HWTEST_F(RSSceneBoardConsistencyTest, ProcessFallbackConsistency001, TestSize.Level1)
 {
+    if (!RSSystemProperties::GetUniRenderEnabled()) {
+        GTEST_LOG_(INFO) << "Divided render mode returns same context, skip multi-instance test";
+        return;
+    }
     OHOS::sptr<OHOS::IRemoteObject> remote;
     auto contextA = RSUIContextManager::MutableInstance().CreateRSUIContext(remote);
     auto contextB = RSUIContextManager::MutableInstance().CreateRSUIContext(remote);
@@ -200,6 +209,10 @@ HWTEST_F(RSSceneBoardConsistencyTest, CreateConsistency002, TestSize.Level1)
  */
 HWTEST_F(RSSceneBoardConsistencyTest, MigrationConsistency001, TestSize.Level1)
 {
+    if (!RSSystemProperties::GetUniRenderEnabled()) {
+        GTEST_LOG_(INFO) << "Divided render mode returns same context, skip multi-instance test";
+        return;
+    }
     OHOS::sptr<OHOS::IRemoteObject> remote;
     auto contextA = RSUIContextManager::MutableInstance().CreateRSUIContext(remote);
     auto contextB = RSUIContextManager::MutableInstance().CreateRSUIContext(remote);

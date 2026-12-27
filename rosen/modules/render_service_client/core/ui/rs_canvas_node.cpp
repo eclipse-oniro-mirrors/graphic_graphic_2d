@@ -47,7 +47,7 @@ RSCanvasNode::SharedPtr RSCanvasNode::Create(
     }
 
     if (RSSystemProperties::GetRenderNodeLazyLoadEnabled() && !isTextureExportNode) {
-        node->SetNodeState(RSNodeState::INACTIVE);
+        node->nodeState_ = RSNodeState::LAZY_LOAD;
         node->hasCreateRenderNodeInRS_ = false;
         node->hasCreateRenderNodeInRT_ = false;
     } else {

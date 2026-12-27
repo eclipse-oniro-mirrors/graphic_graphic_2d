@@ -108,6 +108,11 @@ public:
         return cacheCompletedSurfaceInfo_.vsyncId;
     }
 
+    bool GetCompletedCacheSurfaceUifirstContentReady() const
+    {
+        return cacheCompletedSurfaceInfo_.uifirstContentReady;
+    }
+
     GraphicColorGamut GetCacheSurfaceColorSpace() const
     {
         return cacheSurfaceInfo_.colorSpace;
@@ -316,6 +321,7 @@ private:
         Occlusion::Region opaqueRegion;
         RectI absDrawRect;
         uint64_t vsyncId = 0;
+        bool uifirstContentReady = false;
 
         void Reset()
         {
@@ -329,6 +335,7 @@ private:
             opaqueRegion.Reset();
             absDrawRect = {};
             vsyncId = 0;
+            uifirstContentReady = false;
         }
 
         bool IsUifirstScale() const

@@ -69,6 +69,36 @@ std::shared_ptr<RSLayer> RSComposerContext::GetRSLayer(RSLayerId rsLayerId) cons
     return nullptr;
 }
 
+std::shared_ptr<RSLayer> RSComposerContext::GetOrCreateRSLayer(RSLayerId rsLayerId,
+    const RSLayerFactory& rsLayerFactory, const RSLayerTypeChecker& rsLayerTypeChecker)
+{
+    std::unique_lock<std::mutex> lock(rsLayerMutex_);
+    auto iter = rsLayers_.find(rsLayerId);
+    if (iter != rsLayers_.end()) {
+        auto rsLayer = iter->second.lock();
+        if (rsLayer != nullptr && (rsLayerTypeChecker == nullptr || rsLayerTypeChecker(rsLayer))) {
+            RS_LOGD_IF(DEBUG_COMPOSER, "%{public}s get cache layer by layer id: %{public}" PRIu64,
+                __func__, rsLayerId);
+            lock.unlock();
+            rsLayer->SetRSLayerId(rsLayerId);
+            return rsLayer;
+        }
+        RS_LOGW("%{public}s cache layer mismatch or expired, layer id: %{public}" PRIu64, __func__, rsLayerId);
+    }
+    if (rsLayerFactory == nullptr) {
+        RS_LOGE("%{public}s rsLayerFactory is nullptr, layer id: %{public}" PRIu64, __func__, rsLayerId);
+        return nullptr;
+    }
+    std::shared_ptr<RSLayer> rsLayer = rsLayerFactory(rsLayerId);
+    if (rsLayer == nullptr) {
+        RS_LOGE("%{public}s create layer failed, layer id: %{public}" PRIu64, __func__, rsLayerId);
+        return nullptr;
+    }
+    // overwrite stale entry (expired or type mismatch) to keep map consistent with returned layer
+    rsLayers_.insert_or_assign(rsLayerId, rsLayer);
+    return rsLayer;
+}
+
 std::shared_ptr<RSLayer> RSComposerContext::GetUniRsLayer() const
 {
     std::unique_lock<std::mutex> lock(rsLayerMutex_);
@@ -86,12 +116,18 @@ std::shared_ptr<RSLayer> RSComposerContext::GetUniRsLayer() const
 
 void RSComposerContext::DumpLayersInfo(std::string& dumpString)
 {
-    std::unique_lock<std::mutex> lock(rsLayerMutex_);
-    for (auto iter = rsLayers_.begin(); iter != rsLayers_.end(); iter++) {
+    std::unordered_map<RSLayerId, std::weak_ptr<RSLayer>> rsLayers;
+    std::vector<RSLayerId> lastCommitLayersId;
+    {
+        std::unique_lock<std::mutex> lock(rsLayerMutex_);
+        rsLayers = rsLayers_;
+        lastCommitLayersId = lastCommitLayersId_;
+    }
+    for (auto iter = rsLayers.begin(); iter != rsLayers.end(); iter++) {
         auto rsLayer = iter->second.lock();
         if (rsLayer == nullptr ||
-            std::find(lastCommitLayersId_.begin(), lastCommitLayersId_.end(),
-                rsLayer->GetNodeId()) == lastCommitLayersId_.end()) {
+            std::find(lastCommitLayersId.begin(), lastCommitLayersId.end(),
+                rsLayer->GetNodeId()) == lastCommitLayersId.end()) {
             continue;
         }
         const std::string& name = rsLayer->GetSurfaceName();
@@ -103,8 +139,12 @@ void RSComposerContext::DumpLayersInfo(std::string& dumpString)
 
 void RSComposerContext::DumpCurrentFrameLayers()
 {
-    std::unique_lock<std::mutex> lock(rsLayerMutex_);
-    for (auto iter = rsLayers_.begin(); iter != rsLayers_.end(); iter++) {
+    std::unordered_map<RSLayerId, std::weak_ptr<RSLayer>> rsLayers;
+    {
+        std::unique_lock<std::mutex> lock(rsLayerMutex_);
+        rsLayers = rsLayers_;
+    }
+    for (auto iter = rsLayers.begin(); iter != rsLayers.end(); iter++) {
         auto rsLayer = iter->second.lock();
         if (rsLayer != nullptr) {
             rsLayer->DumpCurrentFrameLayer();

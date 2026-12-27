@@ -694,7 +694,6 @@ const GraphicDisplayCapability& RSScreen::GetCapability() const
 ScreenPowerStatus RSScreen::GetPowerStatus()
 {
     if (IsVirtual()) {
-        RS_LOGW("%{public}s: virtual screen not support GetPowerStatus.", __func__);
         return ScreenPowerStatus::INVALID_POWER_STATUS;
     }
 

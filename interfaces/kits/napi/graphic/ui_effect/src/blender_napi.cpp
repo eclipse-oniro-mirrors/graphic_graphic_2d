@@ -157,7 +157,7 @@ napi_value BlenderNapi::Create(napi_env env, const std::shared_ptr<Blender>& ble
             BlenderBase* blenderBaseObj = static_cast<BlenderBase*>(data);
             delete blenderBaseObj;
         },
-        nullptr, &BLENDER_TYPE_TAG, nullptr);
+        nullptr, &UIEffect::BLENDER_TYPE_TAG, nullptr);
     UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(status == napi_ok, nullptr, blenderBase,
         BLENDER_LOG_E("BlenderNapi Create wrap fail"));
     return blenderObj;

@@ -26,7 +26,7 @@ namespace OHOS {
 namespace Rosen {
 struct MemorySnapshotInfo {
     pid_t pid = 0;
-    int32_t uid;
+    int32_t uid = -1;
     std::string bundleName = "";
     size_t cpuMemory = 0;
     size_t nativeGpuMemory = 0;

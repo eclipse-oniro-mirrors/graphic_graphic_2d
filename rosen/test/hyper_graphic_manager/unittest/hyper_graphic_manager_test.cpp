@@ -314,6 +314,11 @@ HWTEST_F(HyperGraphicManagerTest, IsInit, Function | SmallTest | Level0)
     PART("CaseDescription") {
         STEP("1. check if IsInit() is true") {
             bool enabled = instance.IsEnabled();
+            // policyEnabled_ atomically mirrors whether the settings config exists and is non-empty
+            auto configData = instance.GetPolicyConfigData();
+            bool expectEnabled = configData != nullptr && !configData->refreshRateForSettings_.empty();
+            STEP_ASSERT_EQ(instance.policyEnabled_.load(), expectEnabled);
+            STEP_ASSERT_EQ(enabled, expectEnabled);
             if (!enabled) {
                 return;
             }
@@ -1076,14 +1081,14 @@ HWTEST_F(HyperGraphicManagerTest, SetPerformanceConfigPiplineDelayModeEnable, Fu
         return;
     }
     auto& curScreenSetting = screenStrategyIter->second;
-    bool orgIsDelayMode = hgmCore.isDelayMode_;
+    bool orgIsDelayMode = hgmCore.isDelayMode_.load();
     curScreenSetting.performanceConfig["piplineDelayModeEnable"] = "1";
     hgmCore.SetPerformanceConfig(curScreenSetting);
-    EXPECT_TRUE(hgmCore.isDelayMode_);
+    EXPECT_TRUE(hgmCore.isDelayMode_.load());
     curScreenSetting.performanceConfig["piplineDelayModeEnable"] = "0";
     hgmCore.SetPerformanceConfig(curScreenSetting);
-    EXPECT_FALSE(hgmCore.isDelayMode_);
-    hgmCore.isDelayMode_ = orgIsDelayMode;
+    EXPECT_FALSE(hgmCore.isDelayMode_.load());
+    hgmCore.isDelayMode_.store(orgIsDelayMode);
 }
 
 /**

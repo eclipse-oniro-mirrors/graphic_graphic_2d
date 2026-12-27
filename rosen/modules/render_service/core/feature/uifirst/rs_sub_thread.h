@@ -65,6 +65,11 @@ public:
     {
         doingCacheProcessNum_++;
     }
+
+    inline void DoingCacheProcessNumDec()
+    {
+        doingCacheProcessNum_--;
+    }
     void DrawableCacheWithSkImage(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable);
     std::shared_ptr<Drawing::GPUContext> GetGrContext() const
     {
@@ -77,6 +82,7 @@ private:
     std::pair<NodeId, std::string> GetSubAppNodeInfo(
         std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable, RSSurfaceRenderParams* surfaceParams);
     bool CheckValid(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable);
+    void MarkDrawableCacheSkipped(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable);
 
     std::shared_ptr<AppExecFwk::EventRunner> runner_ = nullptr;
     std::shared_ptr<AppExecFwk::EventHandler> handler_ = nullptr;

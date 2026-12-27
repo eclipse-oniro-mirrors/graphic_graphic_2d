@@ -99,8 +99,8 @@ constexpr int64_t NS_MS_UNIT_CONVERSION = 1000000;
 constexpr int64_t UNI_RENDER_VSYNC_OFFSET_DELAY_MODE = 3300000; // 3.3ms
 constexpr uint32_t MAX_TOTAL_SURFACE_NAME_LENGTH = 320;
 constexpr uint32_t MAX_SINGLE_SURFACE_NAME_LENGTH = 20;
-constexpr uint32_t MAX_SWITCH_INTERVAL = 4;
-constexpr uint32_t MIN_SWITCH_INTERVAL = 2;
+constexpr int MAX_SWITCH_INTERVAL = 4;
+constexpr int MIN_SWITCH_INTERVAL = 2;
 // Threshold for abnormal time in the composer pipeline
 constexpr int COMPOSER_TIMEOUT = 800;
 // The number of exceptions in the composer pipeline required to achieve render_service reset
@@ -286,8 +286,13 @@ void RSRenderComposer::ComposerPrepare(uint32_t& currentRate, int64_t& delayTime
     ResschedEventListener::GetInstance()->ReportFrameToRSS(screenId_);
 #endif
     unExecuteTaskNum_++;
-    if (setHardwareTaskNumCb_ != nullptr) {
-        setHardwareTaskNumCb_(unExecuteTaskNum_.load());
+    SetHardwareTaskNumCallback setHardwareTaskNumCb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        setHardwareTaskNumCb = setHardwareTaskNumCb_;
+    }
+    if (setHardwareTaskNumCb != nullptr) {
+        setHardwareTaskNumCb(unExecuteTaskNum_.load());
     }
     auto& hgmCore = OHOS::Rosen::HgmCore::Instance();
     currentRate = hgmCore.GetScreenCurrentRefreshRate(hgmCore.GetActiveScreenId());
@@ -643,8 +648,13 @@ int64_t RSRenderComposer::CalculateDelayTime(HgmCore& hgmCore, uint32_t currentR
     int64_t delayTime = 0;
     int64_t preTime = 0; // DVSyncRSPretime
 
-    if (getRealTimeOffsetOfDvsyncCb_ != nullptr) {
-        dvsyncOffset = getRealTimeOffsetOfDvsyncCb_(pipelineParam.frameTimestamp, preTime);
+    GetRealTimeOffsetOfDvsyncCallback getRealTimeOffsetOfDvsyncCb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        getRealTimeOffsetOfDvsyncCb = getRealTimeOffsetOfDvsyncCb_;
+    }
+    if (getRealTimeOffsetOfDvsyncCb != nullptr) {
+        dvsyncOffset = getRealTimeOffsetOfDvsyncCb(pipelineParam.frameTimestamp, preTime);
     }
     if (!hgmCore.GetLtpoEnabled()) {
         vsyncOffset = UNI_RENDER_VSYNC_OFFSET_DELAY_MODE;
@@ -1633,6 +1643,7 @@ void RSRenderComposer::SetVsyncManagerCallbacks(const SetHardwareTaskNumCallback
     const SetTaskEndWithTimeCallback& setTaskEndWithTimeCb,
     const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb)
 {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
     setHardwareTaskNumCb_ = setHardwareTaskNumCb;
     setTaskEndWithTimeCb_ = setTaskEndWithTimeCb;
     getRealTimeOffsetOfDvsyncCb_ = getRealTimeOffsetOfDvsyncCb;

@@ -559,18 +559,24 @@ void RSNode::FallbackAnimationsToContext()
         ROSEN_LOGE("RSNode::FallbackAnimationsToContext, rsUIContext is null!");
         return;
     }
-    std::unique_lock<std::recursive_mutex> lock(animationMutex_);
-    for (auto& [animationId, animation] : animations_) {
+    std::map<AnimationId, std::shared_ptr<RSAnimation>> toBeFallback;
+    {
+        std::unique_lock<std::recursive_mutex> lock(animationMutex_);
+        animations_.swap(toBeFallback);
+    }
+    // Move animations to context and destroy skipped animations outside the lock, since destroying
+    // them may trigger OnFinish callbacks (via AnimationCallback::~AnimationCallback), and callbacks
+    // may add/remove other animations, doing this with the lock would cause a deadlock.
+    for (auto& [animationId, animation] : toBeFallback) {
         // Skip null or infinite UI animations to destroy them:
         // - Continue prevents animation from being moved to context/root (no owner)
-        // - animations_.clear() removes the last reference, triggering destruction
+        // - toBeFallback going out of scope removes the last reference, triggering destruction
         // - This ensures infinite loop UI animations stop when node falls back
         if (!animation || (animation->GetRepeatCount() == -1 && animation->IsUiAnimation())) {
             continue;
         }
         rsUIContext_->AddAnimationInner(std::move(animation));
     }
-    animations_.clear();
 }
 
 void RSNode::AddAnimationInner(const std::shared_ptr<RSAnimation>& animation)
@@ -3135,6 +3141,10 @@ void RSNode::NotifyTransition(const std::shared_ptr<const RSTransitionEffect>& e
         ROSEN_LOGE("RSNode::NotifyTransition, rsUIContext is null!");
         return;
     }
+    if (effect == nullptr) {
+        ROSEN_LOGE("RSNode::NotifyTransition, effect is null!");
+        return;
+    }
     auto implicitAnimator = rsUIContext_->GetRSImplicitAnimator();
     if (!implicitAnimator->NeedImplicitAnimation()) {
         return;
@@ -3887,10 +3897,8 @@ void RSNode::SetOverlayNGShader(const std::shared_ptr<RSNGShaderBase>& overlaySh
 void RSNode::SetAiInvert(const Vector4f& aiInvert)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGBinarizationFilter(
-        aiInvert.x_, aiInvert.y_, aiInvert.z_, aiInvert.w_);
-    SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+    SetPropertyNG<ModifierNG::RSCompositingFilterModifier, &ModifierNG::RSCompositingFilterModifier::SetAiInvert>(
+        aiInvert);
 }
 
 void RSNode::SetGrayScale(float grayScale)
@@ -3951,17 +3959,15 @@ void RSNode::SetColorBlend(uint32_t colorValue)
 void RSNode::SetLightUpEffectDegree(float lightUpEffectDegree)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGLightUpEffectFilter(lightUpEffectDegree);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+        &ModifierNG::RSCompositingFilterModifier::SetLightUpEffectDegree>(lightUpEffectDegree);
 }
 
 void RSNode::SetDynamicDimDegree(const float dimDegree)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGDynamicDimFilter(dimDegree);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+        &ModifierNG::RSCompositingFilterModifier::SetDynamicDimDegree>(dimDegree);
 }
 
 void RSNode::SetSystemBarEffect()
@@ -4062,8 +4068,22 @@ bool RSNode::FlushCachedModifiersRecursively()
 
 bool RSNode::SetNodeState(RSNodeState state)
 {
-    nodeState_.store(state, std::memory_order_relaxed);
-    return true;
+    RSNodeState oldState = GetNodeState();
+    if (oldState == state) {
+        return true;
+    }
+    bool isValidTransition = (oldState == RSNodeState::ACTIVE && state == RSNodeState::INACTIVE) ||
+                            (oldState == RSNodeState::INACTIVE && state == RSNodeState::ACTIVE) ||
+                            (oldState == RSNodeState::LAZY_LOAD && state == RSNodeState::ACTIVE);
+
+    if (isValidTransition) {
+        nodeState_.store(state, std::memory_order_relaxed);
+        return true;
+    } else {
+        ROSEN_LOGE("RSNode::SetNodeState: invalid state transition nodeid %{public}" PRIu64
+            ", from %{public}d to %{public}d", GetId(), static_cast<int>(oldState), static_cast<int>(state));
+        return false;
+    }
 }
 
 void RSNode::AddChild(SharedPtr child, int index)
@@ -4476,7 +4496,7 @@ void RSNode::RebuildAnimationInRender()
 
 void RSNode::RebuildTree()
 {
-    if (GetNodeState() != RSNodeState::INACTIVE) {
+    if (GetNodeState() == RSNodeState::ACTIVE) {
         return;
     }
     if (isTextureExportNode_) {
@@ -4799,6 +4819,8 @@ std::string RSNode::DumpNodeState() const
             return "ACTIVE";
         case RSNodeState::INACTIVE:
             return "INACTIVE";
+        case RSNodeState::LAZY_LOAD:
+            return "LAZY_LOAD";
         default:
             return "UNKNOWN";
     }
@@ -5010,6 +5032,9 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
             SetDrawNodeType(DrawNodeType::GeometryPropertyType);
         }
         NotifyPageNodeChanged();
+        if (GetNodeState() == RSNodeState::LAZY_LOAD && modifier->IsCustom()) {
+            RebuildTree();
+        }
         modifiersNG_.emplace(modifier->GetId(), modifier);
         if (GetNodeState() != RSNodeState::ACTIVE) {
             return;

@@ -64,14 +64,46 @@ std::shared_ptr<Media::PixelMap> AniFilter::GetSrcPixelMap()
 
 DrawingError AniFilter::Render(bool forceCPU)
 {
+    // Snapshot the tag under its lock, then render without it (same as FilterNapi::Render(bool)).
+    uint32_t tagId = 0;
+    std::string tagName;
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        tagId = customTagId_;
+        tagName = customTagName_;
+    }
+    return Render(forceCPU, tagId, tagName);
+}
+
+DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
+{
     EffectImageRender imageRender;
-    const std::string& tagName = customTagName_.empty() ? GetDefaultTagName() : customTagName_;
-    return imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
-        customTagId_, tagName, &gpuMemoryStatistics_);
+    // Snapshot the filter list in one critical section and build the default tag name in the same
+    // critical section only when no custom tag is set, then render without the lock.
+    std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
+    std::string effectiveTagName = tagName;
+    {
+        std::lock_guard<std::mutex> lock(effectFilterMutex_);
+        effectFilters = effectFilters_;
+        if (effectiveTagName.empty()) {
+            effectiveTagName = GetDefaultTagNameUnlocked();
+        }
+    }
+    // Statistics are published under tagStatsMutex_ after Render, so readers never race the render writes.
+    std::string gpuMemoryStatistics;
+    auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
+        tagId, effectiveTagName, &gpuMemoryStatistics);
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        gpuMemoryStatistics_ = std::move(gpuMemoryStatistics);
+    }
+    return error;
 }
 
 void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
+    // Short critical section: render only copies a snapshot, so AddNextFilter never waits for rendering.
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
         filterTypeNames_.emplace_back(filterType);
@@ -79,6 +111,13 @@ void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const s
 }
 
 std::string AniFilter::GetDefaultTagName() const
+{
+    // AddNextFilter may run concurrently on another thread, so this read side takes the same lock.
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
+    return GetDefaultTagNameUnlocked();
+}
+
+std::string AniFilter::GetDefaultTagNameUnlocked() const
 {
     if (filterTypeNames_.empty()) {
         return "";
@@ -106,7 +145,7 @@ ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param)
         radius = static_cast<float>(param);
     }
     auto blur = EffectImageFilter::Blur(radius, tileMode);
-    aniFilter->AddNextFilter(blur, "blur");
+    aniFilter->AddNextFilter(blur, FILTER_TYPE_BLUR);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), "l:", reinterpret_cast<ani_long>(aniFilter));
@@ -120,7 +159,7 @@ ani_object AniFilter::Grayscale(ani_env* env, ani_object obj)
         return AniEffectKitUtils::CreateAniUndefined(env);
     }
     auto grayscale = EffectImageFilter::Grayscale();
-    aniFilter->AddNextFilter(grayscale, "grayscale");
+    aniFilter->AddNextFilter(grayscale, FILTER_TYPE_GRAYSCALE);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -154,8 +193,13 @@ ani_object AniFilter::CreateEffect(ani_env* env, ani_object para)
 
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(
-        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.release()));
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)aniFilter.release();
+    }
+    return result;
 }
 
 ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param, ani_enum_item enumItem)
@@ -179,7 +223,7 @@ ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param, ani_e
     Drawing::TileMode tileMode = static_cast<Drawing::TileMode>(enumIndex);
 
     auto blur = EffectImageFilter::Blur(radius, tileMode);
-    aniFilter->AddNextFilter(blur, "blur");
+    aniFilter->AddNextFilter(blur, FILTER_TYPE_BLUR);
 
     return AniEffectKitUtils::CreateAniObject(env, ANI_CLASS_FILTER.c_str(), nullptr,
         reinterpret_cast<ani_long>(aniFilter));
@@ -199,7 +243,7 @@ ani_object AniFilter::Brightness(ani_env* env, ani_object obj, ani_double param)
     }
 
     auto brightness = EffectImageFilter::Brightness(bright);
-    aniFilter->AddNextFilter(brightness, "brightness");
+    aniFilter->AddNextFilter(brightness, FILTER_TYPE_BRIGHTNESS);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -214,7 +258,7 @@ ani_object AniFilter::Invert(ani_env* env, ani_object obj)
     }
 
     auto invert = EffectImageFilter::Invert();
-    aniFilter->AddNextFilter(invert, "invert");
+    aniFilter->AddNextFilter(invert, FILTER_TYPE_INVERT);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -250,7 +294,7 @@ ani_object AniFilter::SetColorMatrix(ani_env* env, ani_object obj, ani_object ar
     colorMatrix.SetArray(matrix);
 
     auto applyColorMatrix = EffectImageFilter::ApplyColorMatrix(colorMatrix);
-    aniFilter->AddNextFilter(applyColorMatrix, "setColorMatrix");
+    aniFilter->AddNextFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -308,9 +352,11 @@ static void ParsePoint(ani_env* env, ani_object val, Drawing::PointF& point)
 {
     double x = 0.0;
     double y = 0.0;
-    if (!GetDoubleProperty(env, val, "x", x) || !GetDoubleProperty(env, val, "y", y)) {
-        EFFECT_LOG_E("ParsePoint object property parse fail");
-        return;
+    if (!GetDoubleProperty(env, val, "x", x)) {
+        x = 0.0;
+    }
+    if (!GetDoubleProperty(env, val, "y", y)) {
+        y = 0.0;
     }
     point.Set(static_cast<float>(x), static_cast<float>(y));
 }
@@ -541,7 +587,7 @@ ani_object AniFilter::Outline(ani_env* env, ani_object obj, ani_double outlineWi
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
     auto outline = EffectImageFilter::Outline(width, options);
     if (outline != nullptr) {
-        aniFilter->AddNextFilter(outline, "outline");
+        aniFilter->AddNextFilter(outline, FILTER_TYPE_OUTLINE);
     }
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -567,7 +613,7 @@ ani_object AniFilter::Halftone(ani_env* env, ani_object obj, ani_object halftone
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
     auto halftone = EffectImageFilter::Halftone(params, width, options);
     if (halftone != nullptr) {
-        aniFilter->AddNextFilter(halftone, "halftone");
+        aniFilter->AddNextFilter(halftone, FILTER_TYPE_HALFTONE);
     }
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -597,7 +643,7 @@ ani_object AniFilter::Emboss(ani_env* env, ani_object obj, ani_double outlineWid
     // the sticker is the effect chain input image, supplied by EffectImageChain on apply
     auto emboss = EffectImageFilter::StickerEmboss(params);
     if (emboss != nullptr) {
-        aniFilter->AddNextFilter(emboss, "emboss");
+        aniFilter->AddNextFilter(emboss, FILTER_TYPE_EMBOSS);
     }
 
     return AniEffectKitUtils::CreateAniObject(
@@ -630,7 +676,7 @@ ani_object AniFilter::Iridescence(ani_env* env, ani_object obj, ani_object iride
     // the sticker is the effect chain input image, supplied by EffectImageChain on apply
     auto iridescence = EffectImageFilter::StickerLaserShader(params);
     if (iridescence != nullptr) {
-        aniFilter->AddNextFilter(iridescence, "iridescence");
+        aniFilter->AddNextFilter(iridescence, FILTER_TYPE_IRIDESCENCE);
     }
 
     return AniEffectKitUtils::CreateAniObject(
@@ -665,18 +711,24 @@ ani_object AniFilter::SetGpuResourceTag(ani_env* env, ani_object obj, ani_int ta
     if (tagName != nullptr) {
         ani_size len = 0;
         if (env->String_GetUTF8Size(tagName, &len) == ANI_OK && len > 0) {
-            std::vector<char> buf(len + 1);
+            // String_GetUTF8 rejects undersized buffers (ANI_BUFFER_TO_SMALL), so cap the fetch
+            // at the parse limit with a byte-range substring fetch; overlong tails are not copied.
+            const ani_size fetchLen = std::min<ani_size>(len, MAX_CUSTOM_TAG_NAME_LEN);
+            std::vector<char> buf(fetchLen + 1);
             ani_size realLen = 0;
-            if (env->String_GetUTF8(tagName, buf.data(), len + 1, &realLen) == ANI_OK) {
+            if (env->String_GetUTF8SubString(tagName, 0, fetchLen, buf.data(), fetchLen + 1, &realLen) == ANI_OK) {
                 buf[realLen] = '\0';
                 name = std::string(buf.data(), realLen);
             } else {
-                EFFECT_LOG_E("SetGpuResourceTag String_GetUTF8 failed");
+                EFFECT_LOG_E("SetGpuResourceTag String_GetUTF8SubString failed");
             }
         }
     }
-    aniFilter->customTagId_ = static_cast<uint32_t>(tagId);
-    aniFilter->customTagName_ = name.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    {
+        std::lock_guard<std::mutex> lock(aniFilter->tagStatsMutex_);
+        aniFilter->customTagId_ = static_cast<uint32_t>(tagId);
+        aniFilter->customTagName_ = name.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    }
     return obj;
 }
 
@@ -688,9 +740,14 @@ ani_string AniFilter::GetGpuMemoryStatistics(ani_env* env, ani_object obj)
         return ani_string{};
     }
 
+    // Snapshot the statistics under the lock so a concurrent Render publish is not raced
+    std::string statistics;
+    {
+        std::lock_guard<std::mutex> lock(aniFilter->tagStatsMutex_);
+        statistics = aniFilter->gpuMemoryStatistics_;
+    }
     ani_string result{};
-    if (env->String_NewUTF8(aniFilter->gpuMemoryStatistics_.c_str(),
-        aniFilter->gpuMemoryStatistics_.size(), &result) != ANI_OK) {
+    if (env->String_NewUTF8(statistics.c_str(), statistics.size(), &result) != ANI_OK) {
         EFFECT_LOG_E("GetGpuMemoryStatistics String_NewUTF8 failed");
         return ani_string{};
     }
@@ -707,14 +764,19 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
     aniFilter->srcPixelMap_ = pixelMap;
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(
-        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.release()));
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)aniFilter.release();
+    }
+    return result;
 }
 
 ani_object AniFilter::KitTransferStaticEffect(ani_env* env, ani_class cls, ani_object obj)
 {
     void *unwrapResult = nullptr;
-    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult)) {
+    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult, &FilterNapi::NAPI_TYPE_TAG)) {
         EFFECT_LOG_E("AniFilter::KitTransferStaticEffect fail to unwrap input");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }

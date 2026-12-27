@@ -19,12 +19,14 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <event_handler.h>
 #include <refbase.h>
 #include "graphic_common.h"
 #include <screen_manager/screen_types.h>
 
 namespace OHOS {
+namespace AppExecFwk {
+class EventHandler;
+}
 namespace Rosen {
 class VSyncSampler : public RefBase {
 public:
@@ -69,6 +71,8 @@ public:
     virtual void RegUpdateFoldScreenConnectStatusLockedCallback(UpdateFoldScreenConnectStatusLockedCallback cb) = 0;
     virtual void RegSetScreenVsyncEnableByIdCallback(SetScreenVsyncEnableByIdCallback cb) = 0;
     virtual void RegGetScreenVsyncEnableByIdCallback(GetScreenVsyncEnableByIdCallback cb) = 0;
+    // used by rs fast consume
+    virtual void SetMultiTeCalibrationAllowed(bool allowed) = 0;
 protected:
     SetScreenVsyncEnabledCallback setScreenVsyncEnabledCallback_ = nullptr;
 };
@@ -116,7 +120,8 @@ public:
         UpdateFoldScreenConnectStatusLockedCallback cb) override;
     virtual void RegSetScreenVsyncEnableByIdCallback(SetScreenVsyncEnableByIdCallback cb) override;
     virtual void RegGetScreenVsyncEnableByIdCallback(GetScreenVsyncEnableByIdCallback cb) override;
-
+    // used by rs fast consume
+    virtual void SetMultiTeCalibrationAllowed(bool allowed) override;
 private:
     friend class OHOS::Rosen::VSyncSampler;
     enum : uint32_t { MAX_SAMPLES = 32 };
@@ -161,6 +166,8 @@ private:
     std::atomic<bool> enableVsyncSample_ = true;
     uint64_t vsyncEnabledScreenId_ = UINT64_MAX;
 
+    // used by rs fast consume
+    bool fastConsumeEnded_ = true;
     // Adaptive Sync
     bool isAdaptive_ = false;
     int64_t lastAdaptiveTime_ = 0;

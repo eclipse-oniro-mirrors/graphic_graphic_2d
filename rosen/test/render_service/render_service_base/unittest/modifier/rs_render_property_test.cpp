@@ -1619,6 +1619,7 @@ HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBaseDump, TestSize.Level1)
  */
 HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBasePropertyIPC, TestSize.Level1)
 {
+#ifdef ROSEN_OHOS  // Skip on non-ohos builds
     auto blender = std::make_shared<RSNGRenderHdrDarkenBlender>();
     blender->Setter<HdrDarkenBlenderHdrBrightnessRatioRenderTag>(2.0f);
     auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>>(blender, id);
@@ -1635,6 +1636,9 @@ HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBasePropertyIPC, TestSize.Level1
     EXPECT_EQ(blenderProp->Get()->GetType(), RSNGEffectType::HDR_DARKEN_BLENDER);
     auto outHdrDarken = std::static_pointer_cast<RSNGRenderHdrDarkenBlender>(blenderProp->Get());
     EXPECT_FLOAT_EQ(outHdrDarken->Getter<HdrDarkenBlenderHdrBrightnessRatioRenderTag>()->Get(), 2.0f);
+#else
+    GTEST_SKIP() << "Blender property IPC round-trip is not implemented on this platform";
+#endif // ROSEN_OHOS
 }
 
 // ----------------- SDFShape ownerId lifecycle (owner on shape object) -----------------

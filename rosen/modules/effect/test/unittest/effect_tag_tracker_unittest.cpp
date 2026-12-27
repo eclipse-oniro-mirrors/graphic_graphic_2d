@@ -78,6 +78,7 @@ public:
 private:
     int32_t* fd_;
 };
+
 } // namespace
 
 /**
@@ -295,7 +296,7 @@ HWTEST_F(EffectTagTrackerUnittest, EffectImageChainGpuResourceTag001, TestSize.L
     auto ret = image->Prepare(srcPixelMap, false);
     ASSERT_EQ(ret, DrawingError::ERR_OK);
 
-    auto* tracker = image->GetEffectTagTracker();
+    auto tracker = image->GetEffectTagTracker();
     ASSERT_NE(tracker, nullptr);
     EXPECT_EQ(tracker->GetTag().fFid, TEST_SCENE_TAG_ID);
     EXPECT_EQ(tracker->GetTag().fName, TEST_SCENE_NAME);
@@ -318,7 +319,7 @@ HWTEST_F(EffectTagTrackerUnittest, EffectImageChainDefaultTag001, TestSize.Level
 
     auto ret = image->Prepare(srcPixelMap, false);
     ASSERT_EQ(ret, DrawingError::ERR_OK);
-    auto* tracker = image->GetEffectTagTracker();
+    auto tracker = image->GetEffectTagTracker();
     ASSERT_NE(tracker, nullptr);
     EXPECT_EQ(tracker->GetTag().fFid, 0u);
     EXPECT_TRUE(tracker->GetTag().fName.empty());
@@ -350,7 +351,7 @@ HWTEST_F(EffectTagTrackerUnittest, EffectImageChainNativeBufferTag001, TestSize.
     auto ret = image->PrepareNativeBuffer(srcPixelMap, dst);
     ASSERT_EQ(ret, DrawingError::ERR_OK);
 
-    auto* tracker = image->GetEffectTagTracker();
+    auto tracker = image->GetEffectTagTracker();
     ASSERT_NE(tracker, nullptr);
     EXPECT_EQ(tracker->GetTag().fFid, 21u);
     EXPECT_EQ(tracker->GetTag().fName, "bufferScene");
@@ -382,7 +383,7 @@ HWTEST_F(EffectTagTrackerUnittest, EffectImageChainRetagPrepare001, TestSize.Lev
     auto image = std::make_shared<EffectImageChain>();
     image->SetGpuResourceTag(11, "firstScene");
     ASSERT_EQ(image->PrepareNativeBuffer(srcPixelMap, dst), DrawingError::ERR_OK);
-    auto* tracker = image->GetEffectTagTracker();
+    auto tracker = image->GetEffectTagTracker();
     ASSERT_NE(tracker, nullptr);
     EXPECT_EQ(tracker->GetTag().fFid, 11u);
 
@@ -523,6 +524,7 @@ HWTEST_F(EffectTagTrackerUnittest, FilterNullInputRender001, TestSize.Level1)
     EXPECT_EQ(emptyFilter.GetPixelMap(true), nullptr);
 
     int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
     EXPECT_FALSE(emptyFilter.RenderNativeBuffer(false, nullptr, &syncFenceFd));
 
     const int32_t width = 4;

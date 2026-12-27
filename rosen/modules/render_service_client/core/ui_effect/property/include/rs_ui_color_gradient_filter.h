@@ -38,31 +38,6 @@ public:
     void SetStrengths(const std::vector<float>& strengths);
 };
 
-class RSC_EXPORT RSNGColorGradientFilterImpl : public RSNGFilterTemplate<RSNGEffectType::COLOR_GRADIENT> {
-public:
-    RSNGColorGradientFilterImpl() = default;
-    ~RSNGColorGradientFilterImpl() = default;
-    using Base = RSNGFilterTemplate<RSNGEffectType::COLOR_GRADIENT>;
-
-    std::shared_ptr<RSNGRenderFilterBase> GetRenderEffect() override;
-
-    bool SetValue(const std::shared_ptr<RSNGFilterBase>& other, RSNode& node,
-        const std::weak_ptr<ModifierNG::RSModifier>& modifier) override;
-
-    void Attach(RSNode& node, const std::weak_ptr<ModifierNG::RSModifier>& modifier) override;
-
-    void Detach() override;
-
-private:
-    bool SetColors(std::vector<ColorGradientColorsTag> colors);
-    bool SetPositions(std::vector<ColorGradientPositionsTag> positions);
-    bool SetStrengths(std::vector<ColorGradientStrengthsTag> strengths);
-
-    std::vector<ColorGradientColorsTag> colors_;
-    std::vector<ColorGradientPositionsTag> positions_;
-    std::vector<ColorGradientStrengthsTag> strengths_;
-};
-
 } // namespace Rosen
 } // namespace OHOS
 

@@ -346,5 +346,232 @@ HWTEST_F(RSLayerContextTest, GetUniRsLayer_MultipleLayersTest, Function | SmallT
     EXPECT_NE(uniLayer, nullptr);
     EXPECT_TRUE(uniLayer->GetUniRenderFlag());
 }
+
+/**
+ * @tc.name: GetOrCreateRSLayer_NoEntry_CreatesViaFactory
+ * @tc.desc: Test GetOrCreateRSLayer creates layer via factory when no cached entry exists.
+ *           Covers FALSE branch of `iter != rsLayers_.end()` and FALSE branch of `rsLayerFactory == nullptr`.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_NoEntry_CreatesViaFactory, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 101;
+    bool factoryCalled = false;
+    auto layer = context->GetOrCreateRSLayer(layerId, [&factoryCalled](RSLayerId id) {
+        factoryCalled = true;
+        return std::shared_ptr<RSLayer>(new RSSurfaceLayer(id, nullptr));
+    });
+    EXPECT_TRUE(factoryCalled);
+    EXPECT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetRSLayerId(), layerId);
+    // created layer is cached for subsequent lookups
+    EXPECT_EQ(context->GetRSLayer(layerId), layer);
+}
+
+/**
+ * @tc.name: GetOrCreateRSLayer_CachedEntry_NullChecker_ReturnsCached
+ * @tc.desc: Test GetOrCreateRSLayer returns cached layer when entry exists, weak ptr alive and checker is null.
+ *           Covers TRUE branches of `iter != rsLayers_.end()`, `rsLayer != nullptr`,
+ *           `rsLayerTypeChecker == nullptr` (short-circuit of the checker call) and
+ *           FALSE branches of `rsLayerFactory == nullptr` / created `rsLayer == nullptr`.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_CachedEntry_NullChecker_ReturnsCached, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 102;
+    auto cached = std::make_shared<RSSurfaceLayer>(layerId, nullptr);
+    cached->SetRSLayerId(layerId);
+    context->AddRSLayer(cached);
+
+    bool factoryCalled = false;
+    auto layer = context->GetOrCreateRSLayer(layerId, [&factoryCalled](RSLayerId id) {
+        factoryCalled = true;
+        return std::shared_ptr<RSLayer>(new RSSurfaceLayer(id, nullptr));
+    });
+    EXPECT_FALSE(factoryCalled);
+    EXPECT_EQ(layer, cached);
+}
+
+/**
+ * @tc.name: GetOrCreateRSLayer_CachedEntry_CheckerTrue_ReturnsCached
+ * @tc.desc: Test GetOrCreateRSLayer returns cached layer when type checker accepts it.
+ *           Covers FALSE branch of `rsLayerTypeChecker == nullptr` and
+ *           TRUE branch of `rsLayerTypeChecker(rsLayer)`.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_CachedEntry_CheckerTrue_ReturnsCached, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 103;
+    auto cached = std::make_shared<RSSurfaceLayer>(layerId, nullptr);
+    cached->SetRSLayerId(layerId);
+    context->AddRSLayer(cached);
+
+    bool factoryCalled = false;
+    auto layer = context->GetOrCreateRSLayer(
+        layerId,
+        [&factoryCalled](RSLayerId id) {
+            factoryCalled = true;
+            return std::shared_ptr<RSLayer>(new RSSurfaceLayer(id, nullptr));
+        },
+        [](const std::shared_ptr<RSLayer>&) { return true; });
+    EXPECT_FALSE(factoryCalled);
+    EXPECT_EQ(layer, cached);
+}
+
+/**
+ * @tc.name: GetOrCreateRSLayer_CachedEntry_CheckerFalse_Recreates
+ * @tc.desc: Test GetOrCreateRSLayer recreates layer via factory and overwrites the stale
+ *           map entry when type checker rejects the cached layer.
+ *           Covers FALSE branch of `rsLayerTypeChecker(rsLayer)` (cache mismatch path).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_CachedEntry_CheckerFalse_Recreates, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 104;
+    auto cached = std::make_shared<RSSurfaceLayer>(layerId, nullptr);
+    cached->SetRSLayerId(layerId);
+    context->AddRSLayer(cached);
+
+    bool factoryCalled = false;
+    auto layer = context->GetOrCreateRSLayer(
+        layerId,
+        [&factoryCalled](RSLayerId id) {
+            factoryCalled = true;
+            return std::shared_ptr<RSLayer>(new RSSurfaceLayer(id, nullptr));
+        },
+        [](const std::shared_ptr<RSLayer>&) { return false; });
+    EXPECT_TRUE(factoryCalled);
+    EXPECT_NE(layer, nullptr);
+    EXPECT_NE(layer, cached);
+    // stale entry is overwritten so the map stays consistent with the returned layer
+    EXPECT_EQ(context->GetRSLayer(layerId), layer);
+}
+
+/**
+ * @tc.name: GetOrCreateRSLayer_ExpiredEntry_Recreates
+ * @tc.desc: Test GetOrCreateRSLayer recreates layer when the cached entry exists but its
+ *           weak_ptr has expired.
+ *           Covers TRUE branch of `iter != rsLayers_.end()` with FALSE branch of `rsLayer != nullptr`.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_ExpiredEntry_Recreates, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 105;
+    {
+        auto cached = std::make_shared<RSSurfaceLayer>(layerId, nullptr);
+        cached->SetRSLayerId(layerId);
+        context->AddRSLayer(cached);
+    } // cached layer destroyed, map entry remains but weak_ptr expired
+
+    bool factoryCalled = false;
+    auto layer = context->GetOrCreateRSLayer(layerId, [&factoryCalled](RSLayerId id) {
+        factoryCalled = true;
+        return std::shared_ptr<RSLayer>(new RSSurfaceLayer(id, nullptr));
+    });
+    EXPECT_TRUE(factoryCalled);
+    EXPECT_NE(layer, nullptr);
+    EXPECT_EQ(context->GetRSLayer(layerId), layer);
+}
+
+/**
+ * @tc.name: GetOrCreateRSLayer_NullFactory_ReturnsNull
+ * @tc.desc: Test GetOrCreateRSLayer returns nullptr and does not touch the map when the
+ *           factory is nullptr.
+ *           Covers TRUE branch of `rsLayerFactory == nullptr`.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_NullFactory_ReturnsNull, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 106;
+    auto layer = context->GetOrCreateRSLayer(layerId, nullptr);
+    EXPECT_EQ(layer, nullptr);
+    EXPECT_EQ(context->GetRSLayer(layerId), nullptr);
+}
+
+/**
+ * @tc.name: GetOrCreateRSLayer_FactoryReturnsNull_ReturnsNull
+ * @tc.desc: Test GetOrCreateRSLayer returns nullptr and does not cache anything when the
+ *           factory itself returns nullptr.
+ *           Covers TRUE branch of created `rsLayer == nullptr`.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetOrCreateRSLayer_FactoryReturnsNull_ReturnsNull, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto renderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto renderComposerAgent = std::make_shared<RSRenderComposerAgent>(renderComposer);
+    auto connect = sptr<RSRenderToComposerConnection>::MakeSptr("name", screenId, renderComposerAgent);
+    auto context = std::make_shared<RSComposerContext>(connect);
+    ASSERT_NE(context, nullptr);
+
+    RSLayerId layerId = 107;
+    RSLayerFactory nullFactory = [](RSLayerId) { return nullptr; };
+    auto layer = context->GetOrCreateRSLayer(layerId, nullFactory);
+    EXPECT_EQ(layer, nullptr);
+    EXPECT_EQ(context->GetRSLayer(layerId), nullptr);
+}
 } // namespace Rosen
 } // namespace OHOS

@@ -1541,8 +1541,8 @@ HWTEST_F(RSUifirstManagerTest, RestoreSkipSyncNode001, TestSize.Level1)
     auto node = std::make_shared<RSRenderNode>(++RSTestUtil::id);
     auto surfaceNode = RSTestUtil::CreateSurfaceNode();
     mainThread_->context_->nodeMap.RegisterRenderNode(surfaceNode);
-    std::vector<std::shared_ptr<RSRenderNode>> renderNodeVec1;
-    std::vector<std::shared_ptr<RSRenderNode>> renderNodeVec2;
+    std::vector<std::weak_ptr<RSRenderNode>> renderNodeVec1;
+    std::vector<std::weak_ptr<RSRenderNode>> renderNodeVec2;
     renderNodeVec1.push_back(node);
     renderNodeVec2.push_back(surfaceNode);
 
@@ -1588,6 +1588,43 @@ HWTEST_F(RSUifirstManagerTest, RestoreSkipSyncNode001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RestoreSkipSyncNode002
+ * @tc.desc: Test RestoreSkipSyncNode skips expired weak_ptr nodes and restores alive nodes
+ * @tc.type: FUNC
+ * @tc.require: issueIADDL3
+ */
+HWTEST_F(RSUifirstManagerTest, RestoreSkipSyncNode002, TestSize.Level1)
+{
+    uifirstManager_.pendingSyncForSkipBefore_.clear();
+    uifirstManager_.processingNodeSkipSync_.clear();
+    uifirstManager_.processingNodePartialSync_.clear();
+    uifirstManager_.processingCardNodeSkipSync_.clear();
+ 
+    // expired node: destroyed before restore, weak_ptr lock fails and it must be skipped
+    std::weak_ptr<RSRenderNode> expiredNode;
+    {
+        auto tempNode = std::make_shared<RSRenderNode>(++RSTestUtil::id);
+        expiredNode = tempNode;
+    }
+    ASSERT_TRUE(expiredNode.lock() == nullptr);
+ 
+    // alive node: skip partial sync flag must be restored
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetUifirstSkipPartialSync(true);
+    ASSERT_TRUE(surfaceNode->IsUifirstSkipPartialSync());
+ 
+    std::vector<std::weak_ptr<RSRenderNode>> renderNodeVec;
+    renderNodeVec.push_back(expiredNode);
+    renderNodeVec.push_back(surfaceNode);
+    uifirstManager_.pendingSyncForSkipBefore_.insert(std::make_pair(surfaceNode->GetId(), renderNodeVec));
+ 
+    uifirstManager_.RestoreSkipSyncNode();
+    EXPECT_EQ(uifirstManager_.pendingSyncForSkipBefore_.size(), 0);
+    EXPECT_FALSE(surfaceNode->IsUifirstSkipPartialSync());
+}
+
+/**
  * @tc.name: ClearSubthreadRes001
  * @tc.desc: Test ClearSubthreadRes
  * @tc.type: FUNC
@@ -1608,7 +1645,7 @@ HWTEST_F(RSUifirstManagerTest, ClearSubthreadRes001, TestSize.Level1)
     EXPECT_EQ(uifirstManager_.noUifirstNodeFrameCount_, 4);
 
     auto node = std::make_shared<RSRenderNode>(0);
-    std::vector<std::shared_ptr<RSRenderNode>> renderNode;
+    std::vector<std::weak_ptr<RSRenderNode>> renderNode;
     renderNode.push_back(node);
     uifirstManager_.pendingSyncForSkipBefore_.insert(std::make_pair(1, renderNode));
     uifirstManager_.ClearSubthreadRes();

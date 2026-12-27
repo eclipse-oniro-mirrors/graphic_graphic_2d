@@ -16,6 +16,7 @@
 #include "accesstoken_kit.h"
 #include "ipc_skeleton.h"
 #include "taihe/runtime.hpp"
+#include "taihe_rs_window_animation_log.h"
 #include "taihe_window_animation_utils.h"
 #include "window_animation_finished_callback_impl.h"
 
@@ -27,6 +28,10 @@ namespace Rosen {
 WindowAnimationTarget TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(
     const sptr<RSWindowAnimationTarget>& target)
 {
+    if (target == nullptr) {
+        TWA_LOGE("CreateJsWindowAnimationTarget target is null!");
+        return WindowAnimationTarget{};
+    }
     ohos::animation::windowAnimationManager::RRect jsRRect {
         .left = target->windowBounds_.rect_.left_,
         .top = target->windowBounds_.rect_.top_,

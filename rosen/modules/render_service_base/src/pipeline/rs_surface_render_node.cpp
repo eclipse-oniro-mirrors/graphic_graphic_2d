@@ -417,13 +417,28 @@ void RSSurfaceRenderNode::PrepareRenderAfterChildren(RSPaintFilterCanvas& canvas
     canvas.RestoreStatus(renderNodeSaveCount_);
 }
 
-ScreenId RSSurfaceRenderNode::GetScreenId() const
+void RSSurfaceRenderNode::FindScreenId()
 {
-    auto screenNode = std::static_pointer_cast<RSScreenRenderNode>(ancestorScreenNode_.lock());
-    if (!screenNode) {
-        return INVALID_SCREEN_ID;
+    // The results found across screen windows are inaccurate
+    if (screenId_ != INVALID_SCREEN_ID) {
+        return;
     }
-    return screenNode->GetScreenId();
+    auto nodeTemp = GetParent().lock();
+    while (nodeTemp != nullptr) {
+        if (nodeTemp->GetId() == 0) {
+            break;
+        }
+        if (nodeTemp->GetType() == RSRenderNodeType::SCREEN_NODE) {
+            auto displayNode = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(nodeTemp);
+            screenId_ = displayNode->GetScreenId();
+            auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+            if (surfaceParams != nullptr) {
+                surfaceParams->SetScreenId(screenId_);
+            }
+            break;
+        }
+        nodeTemp = nodeTemp->GetParent().lock();
+    }
 }
 
 void RSSurfaceRenderNode::CollectSurface(const std::shared_ptr<RSBaseRenderNode>& node,
@@ -549,6 +564,8 @@ void RSSurfaceRenderNode::OnTreeStateChanged()
                 context->MarkNeedPurge(ClearMemoryMoment::SCENEBOARD_SURFACE_NODE_HIDE, RSContext::PurgeType::STRONGLY);
             }
         }
+    } else if (GetSurfaceNodeType() == RSSurfaceNodeType::CURSOR_NODE) {
+        FindScreenId();
     }
 #endif
     if (IsAbilityComponent()) {
@@ -720,10 +737,15 @@ void RSSurfaceRenderNode::QuickPrepare(const std::shared_ptr<RSNodeVisitor>& vis
     visitor->QuickPrepareSurfaceRenderNode(*this, isParentPrepareInReverseOrder);
 }
 
+bool RSSurfaceRenderNode::IsFirstFrameReadyToDraw()
+{
+    return Rosen::IsFirstFrameReadyToDraw(*this);
+}
+
 bool RSSurfaceRenderNode::IsUIBufferAvailable()
 {
     return ((IsAppWindow() || IsScbScreen() || IsUIExtension()) && !IsNotifyUIBufferAvailable() &&
-            IsFirstFrameReadyToDraw(*this));
+            IsFirstFrameReadyToDraw());
 }
 
 bool RSSurfaceRenderNode::IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded)
@@ -2776,51 +2798,6 @@ void RSSurfaceRenderNode::SetOpaqueRegionBaseInfo(const RectI& screeninfo, const
     opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? GetFilterRect() : RectI();
 }
 
-// [planning] Remove this after skia is upgraded, the clipRegion is supported
-void RSSurfaceRenderNode::ResetChildrenFilterRects()
-{
-    childrenFilterNodes_.clear();
-    childrenFilterRects_.clear();
-    childrenFilterRectsCacheValid_.clear();
-}
-
-void RSSurfaceRenderNode::UpdateChildrenFilterRects(std::shared_ptr<RSRenderNode> filternode,
-    const RectI& rect, bool cacheValid)
-{
-    if (!rect.IsEmpty()) {
-        childrenFilterNodes_.emplace_back(filternode);
-        childrenFilterRects_.emplace_back(rect);
-        childrenFilterRectsCacheValid_.emplace_back(cacheValid);
-    }
-}
-
-const std::vector<RectI>& RSSurfaceRenderNode::GetChildrenNeedFilterRects() const
-{
-    return childrenFilterRects_;
-}
-
-const std::vector<bool>& RSSurfaceRenderNode::GetChildrenNeedFilterRectsCacheValid() const
-{
-    return childrenFilterRectsCacheValid_;
-}
-
-const std::vector<std::shared_ptr<RSRenderNode>>& RSSurfaceRenderNode::GetChildrenFilterNodes() const
-{
-    return childrenFilterNodes_;
-}
-
-std::vector<RectI> RSSurfaceRenderNode::GetChildrenNeedFilterRectsWithoutCacheValid()
-{
-    std::vector<RectI> childrenFilterRectsWithoutCacheValid;
-    auto maxSize = std::min(childrenFilterRects_.size(), childrenFilterRectsCacheValid_.size());
-    for (size_t i = 0; i < maxSize; i++) {
-        if (!childrenFilterRectsCacheValid_[i]) {
-            childrenFilterRectsWithoutCacheValid.emplace_back(childrenFilterRects_[i]);
-        }
-    }
-    return childrenFilterRectsWithoutCacheValid;
-};
-
 // manage abilities' nodeid info
 void RSSurfaceRenderNode::UpdateAbilityNodeIds(NodeId id, bool isAdded)
 {
@@ -3038,6 +3015,7 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
     NodeId uifirstRootNodeId, NodeId screenNodeId, NodeId logicalDisplayNodeId)
 {
     if (!onTree) {
+        screenId_ = INVALID_SCREEN_ID;
         if (occlusionParams_ != nullptr) {
             occlusionParams_->SetOcclusionHandler(nullptr);
         }
@@ -3552,6 +3530,15 @@ NodeId RSSurfaceRenderNode::GetUifirstStartingWindowId() const
 #else
     return INVALID_NODEID;
 #endif
+}
+
+void RSSurfaceRenderNode::SetUifirstContentReady(bool contentReady)
+{
+    auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (stagingSurfaceParams) {
+        stagingSurfaceParams->SetUifirstContentReady(contentReady);
+        AddToPendingSyncList();
+    }
 }
 
 void RSSurfaceRenderNode::SetUifirstDisabledByAnimationOverlap(bool disabled)
@@ -4621,14 +4608,12 @@ void RSSurfaceRenderNode::CollectMemoryInfoContainers(RSNodeMemoryInfo& info) co
 {
     // Vector/set/map members — CPU-side container element overhead only.
     info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::shared_ptr<RSSurfaceRenderNode>);
-    info.miscPtrSize += childrenFilterNodes_.size() * sizeof(std::shared_ptr<RSRenderNode>);
     info.miscPtrSize += drawingCacheNodes_.size() *
                         sizeof(std::pair<const NodeId, std::weak_ptr<RSRenderNode>>);
     info.miscPtrSize += privacyContentLayerIds_.size() * sizeof(NodeId);
     info.miscPtrSize += intersectedRoundCornerAABBs_.size() * sizeof(RectI);
     info.miscPtrSize += drmCornerRadiusInfo_.size() * sizeof(float);
     info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
-    info.miscPtrSize += childrenFilterRects_.size() * sizeof(RectI);
     info.miscPtrSize += abilityNodeIds_.size() * sizeof(NodeId);
     info.miscPtrSize += childHardwareEnabledNodes_.size() * sizeof(WeakPtr);
     info.miscPtrSize += childSubSurfaceNodes_.size() *

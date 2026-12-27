@@ -76,9 +76,9 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlots, TestSize.Level1)
     NodeId id = 1;
     RSRenderNode node(id);
     RSDrawable::Vec drawableVec;
-    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    node.GetMutableRenderProperties().SetColorNGFilter(filter);
-    ASSERT_TRUE(node.GetRenderProperties().GetColorNGFilter() != nullptr);
+    std::optional<Vector4f> aiInvert = { Vector4f() };
+    node.GetMutableRenderProperties().SetAiInvert(aiInvert);
+    ASSERT_TRUE(node.GetRenderProperties().GetAiInvert());
     ModifierNG::ModifierDirtyTypes dirtyTypesNG;
     dirtyTypesNG.set(static_cast<int>(ModifierNG::RSModifierType::SHADOW), true);
     auto dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypesNG, drawableVec);
@@ -98,8 +98,8 @@ HWTEST_F(RSDrawableTest, UpdateDirtySlots, TestSize.Level1)
     RSDrawable::Vec drawableVec;
     ModifierNG::ModifierDirtyTypes dirtyTypes;
     dirtyTypes.set();
-    auto colorFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    node.GetMutableRenderProperties().SetColorNGFilter(colorFilter);
+    std::optional<Vector4f> aiInvert = { Vector4f() };
+    node.GetMutableRenderProperties().SetAiInvert(aiInvert);
     std::unordered_set<RSDrawableSlot> dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypes, drawableVec);
     std::shared_ptr<RSShader> shader = RSShader::CreateRSShader();
     node.GetMutableRenderProperties().SetBackgroundShader(shader);
@@ -212,8 +212,9 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsFusedWithMesa, TestSize.Level1)
     ASSERT_NE(drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)], nullptr);
     auto stretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(
         drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)]);
-    ASSERT_TRUE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
-    EXPECT_TRUE(stretchDrawable->stagingSkipDraw_);
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
+    EXPECT_EQ(stretchDrawable->stagingSkipDraw_, fuzedEnabled);
 }
 
 /**
@@ -431,49 +432,49 @@ HWTEST_F(RSDrawableTest, UpdateSaveRestore002, TestSize.Level1)
     ASSERT_EQ(drawableVecStatus, 62);
 }
 
-class BufferDirtyTestNode : public RSRenderNode {
+
+class HasBufferTestNode : public RSRenderNode {
 public:
-    explicit BufferDirtyTestNode(NodeId id) : RSRenderNode(id) {}
-    bool IsBufferDirty() const override
+    explicit HasBufferTestNode(NodeId id) : RSRenderNode(id) {}
+    bool HasClientRenderBuffer() const override
     {
-        return bufferDirty_;
+        return hasBuffer_;
     }
-    bool bufferDirty_ = false;
+    bool hasBuffer_ = false;
 };
 
 /**
- * @tc.name: CalculateDrawableVecStatus_BufferDirty
- * @tc.desc: Test CalculateDrawableVecStatus sets FRAME_NOT_EMPTY when IsBufferDirty is true
+ * @tc.name: CalculateDrawableVecStatus_HasClientRenderBuffer
+ * @tc.desc: Test CalculateDrawableVecStatus sets FRAME_NOT_EMPTY when HasClientRenderBuffer is true
  * @tc.type: FUNC
  */
-HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_BufferDirty, TestSize.Level1)
+HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_HasClientRenderBuffer, TestSize.Level1)
 {
     NodeId id = 1;
-    BufferDirtyTestNode node(id);
+    HasBufferTestNode node(id);
     RSDrawable::Vec drawableVec;
     uint8_t drawableVecStatus = 0;
-    node.bufferDirty_ = true;
+    node.hasBuffer_ = true;
     RSDrawable::UpdateSaveRestore(node, drawableVec, drawableVecStatus);
     ASSERT_TRUE(drawableVecStatus & DrawableVecStatus::FRAME_NOT_EMPTY);
     ASSERT_TRUE(drawableVecStatus & DrawableVecStatus::NODE_NOT_EMPTY);
 }
 
 /**
- * @tc.name: CalculateDrawableVecStatus_BufferNotDirty
- * @tc.desc: Test CalculateDrawableVecStatus does not set FRAME_NOT_EMPTY when no content and buffer not dirty
+ * @tc.name: CalculateDrawableVecStatus_NoBuffer
+ * @tc.desc: Test CalculateDrawableVecStatus does not set FRAME_NOT_EMPTY when no content and node has no buffer
  * @tc.type: FUNC
  */
-HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_BufferNotDirty, TestSize.Level1)
+HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_NoBuffer, TestSize.Level1)
 {
     NodeId id = 1;
-    BufferDirtyTestNode node(id);
+    HasBufferTestNode node(id);
     RSDrawable::Vec drawableVec;
     uint8_t drawableVecStatus = 0;
-    node.bufferDirty_ = false;
+    node.hasBuffer_ = false;
     RSDrawable::UpdateSaveRestore(node, drawableVec, drawableVecStatus);
     ASSERT_FALSE(drawableVecStatus & DrawableVecStatus::FRAME_NOT_EMPTY);
 }
-
 /**
  * @tc.name: CalculateDirtySlotsNG_Bounds
  * @tc.desc: Test CalculateDirtySlotsNG with BOUNDS dirty type
@@ -539,6 +540,9 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_CompositingFilter, TestSize.Level
     ModifierNG::ModifierDirtyTypes dirtyTypes;
     dirtyTypes.set(static_cast<size_t>(ModifierNG::RSModifierType::COMPOSITING_FILTER));
     auto dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypes, drawableVec);
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::LIGHT_UP_EFFECT) != dirtySlots.end());
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::BINARIZATION) != dirtySlots.end());
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::DYNAMIC_DIM) != dirtySlots.end());
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::COLOR_FILTER) != dirtySlots.end());
 }
 
@@ -707,7 +711,7 @@ HWTEST_F(RSDrawableTest, RSDrawableHelperGetStructSize, TestSize.Level1)
 {
     auto drawable = std::make_shared<TestDrawableHelper>();
     ASSERT_NE(drawable, nullptr);
- 
+
     // The subclass adds no data members, so its size matches the RSDrawableHelper<int> body the override measures.
     EXPECT_EQ(drawable->GetStructSize(), sizeof(TestDrawableHelper));
     EXPECT_EQ(drawable->GetStructSize(), sizeof(RSDrawableHelper<int>));
@@ -994,18 +998,44 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
     // Missing background filter -> false.
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 
+    // Non-drawing background filter -> false without invalid downcast in FuzeDrawableSlots / RemovePixelStretch.
+    class NonDrawingTestFilter final : public RSFilter {};
+    auto nonDrawingBg = std::make_shared<NonDrawingTestFilter>();
+    properties.GetEffectProperties().SetBackgroundFilter(nonDrawingBg);
+    bgDrawable->stagingFilter_ = nonDrawingBg;
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
     // Background drawing filter without MESA -> false.
     auto nonMesaBg = std::make_shared<RSDrawingFilter>();
     properties.GetEffectProperties().SetBackgroundFilter(nonMesaBg);
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 
-    // Restore valid MESA background filter; test null and non-stretch coverage NG filters.
+    // Restore valid MESA background filter; verify fusion succeeds, then guard null and non-stretch coverage filters.
     properties.SetBackgroundBlurRadius(10.f);
     properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
-    properties.SetCoverageNGFilter(nullptr);
-    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
+    EXPECT_EQ(coverageDrawable->IsFusedSkip(), fuzedEnabled);
+    auto bgDrawingFilter = std::static_pointer_cast<RSDrawingFilter>(properties.GetBackgroundFilter());
+    ASSERT_NE(bgDrawingFilter, nullptr);
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    if (fuzedEnabled) {
+        EXPECT_NE(mesaFilter->GetPixelStretchParams(), nullptr);
+    }
 
+    // Switching coverage filter to a non-stretch NG filter unfuses MESA and restores coverage draw.
     properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    EXPECT_EQ(mesaFilter->GetPixelStretchParams(), nullptr);
+
+    // Null coverage NG filter -> false.
+    properties.SetCoverageNGFilter(nullptr);
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 }
 } // namespace OHOS::Rosen

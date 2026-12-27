@@ -438,25 +438,39 @@ void RSWindowAnimationController::CallJsFunction(const std::string& methodName, 
         WALOGE("JsController is null!");
         return;
     }
-    
-    auto jsController_get = jsController_->Get();
-    napi_ref ref = reinterpret_cast<napi_ref>(jsController_get);
-    napi_value jsControllerValue = nullptr;
-    napi_get_reference_value(env_, ref, &jsControllerValue);
-
+    auto jsControllerValue = jsController_->Get();
     if (jsControllerValue == nullptr) {
         WALOGE("jsControllerValue is null!");
         return;
     }
 
     napi_value method = nullptr;
-    napi_get_named_property(env_, jsControllerValue, methodName.c_str(), &method);
-    if (method == nullptr) {
-        WALOGE("Failed to get method from object!");
+    napi_status status = napi_get_named_property(env_, jsControllerValue, methodName.c_str(), &method);
+    if (status != napi_ok) {
+        napi_value exception = nullptr;
+        napi_get_and_clear_last_exception(env_, &exception);
+        WALOGE("Failed to get method %{public}s, status: %{public}d", methodName.c_str(), status);
+        return;
+    }
+    napi_valuetype valueType = napi_undefined;
+    status = napi_typeof(env_, method, &valueType);
+    if (status != napi_ok) {
+        napi_value exception = nullptr;
+        napi_get_and_clear_last_exception(env_, &exception);
+        WALOGE("Failed to get type of method %{public}s, status: %{public}d", methodName.c_str(), status);
+        return;
+    }
+    if (valueType != napi_function) {
+        WALOGE("Method %{public}s is not a function!", methodName.c_str());
         return;
     }
 
-    napi_call_function(env_, jsControllerValue, method, argc, argv, nullptr);
+    status = napi_call_function(env_, jsControllerValue, method, argc, argv, nullptr);
+    if (status != napi_ok) {
+        napi_value exception = nullptr;
+        napi_get_and_clear_last_exception(env_, &exception);
+        WALOGE("Failed to call %{public}s, status: %{public}d", methodName.c_str(), status);
+    }
 }
 } // namespace Rosen
 } // namespace OHOS

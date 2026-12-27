@@ -1279,15 +1279,15 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, PrepareOffscreenRenderTest004, TestSiz
     surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
     surfaceDrawable_->offscreenRotationInfo_->maxRenderSize_ = 200; // for test
     surfaceDrawable_->offscreenRotationInfo_->offscreenSurface_ = nullptr;
-    auto& uniParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
-    ASSERT_NE(uniParams, nullptr);
     auto& renderParam = surfaceDrawable_->renderParams_;
     ASSERT_NE(renderParam, nullptr);
     renderParam->SetChildHasVisibleHDRContent(true);
+    auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetIsMirrorScreen(true);
     uniParams->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     uniParams->screenInfo_.width = DEFAULT_CANVAS_SIZE;
     uniParams->screenInfo_.height = DEFAULT_CANVAS_SIZE;
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParams));
     ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
     ASSERT_TRUE(surfaceDrawable_->curCanvas_->GetSurface());
 }
@@ -2003,6 +2003,8 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DealWithSelfDrawingNodeBufferTest001, 
     ASSERT_NE(surfaceDrawable_, nullptr);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
+    CleanUpUniRenderEngine();
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
     std::shared_ptr<RSVirtualScreenParallelManager> virtualScreenParallelManager =
@@ -4981,6 +4983,141 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawTextCacheRestore011, TestSize.Le
     RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
 
     EXPECT_NO_FATAL_FAILURE(surfaceDrawable_->OnDraw(*canvas_));
+}
+
+/**
+ * @tc.name: DrawSelfDrawingNodeBuffer_VirtualThreadEngineMissing
+ * @tc.desc: Test DrawSelfDrawingNodeBuffer when GetRenderEngineByTid fails and the parallel
+ *           thread index is inside the virtual screen range (if
+ *           (IsVirtualScreenThreadIndex) is true): the function returns before any
+ *           renderEngine dereference, so a null global engine no longer crashes.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawSelfDrawingNodeBuffer_VirtualThreadEngineMissing, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    CleanUpUniRenderEngine(); // global engine is null on purpose
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    canvas.SetParallelThreadIdx(250); // virtual screen thread index, no engine registered
+    BufferDrawParam params;
+    auto virtualScreenParallelManager = std::make_shared<RSVirtualScreenParallelManager>();
+    ASSERT_NE(virtualScreenParallelManager, nullptr);
+
+    surfaceParams->rsSurfaceNodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
+    EXPECT_NO_FATAL_FAILURE(
+        surfaceDrawable_->DrawSelfDrawingNodeBuffer(canvas, *surfaceParams, params, virtualScreenParallelManager));
+}
+
+/**
+ * @tc.name: DrawSelfDrawingNodeBuffer_VirtualThreadEngineFound
+ * @tc.desc: Test DrawSelfDrawingNodeBuffer when GetRenderEngineByTid succeeds with a virtual
+ *           screen tid (if (!bRet) is false): the per-virtual-screen engine from the manager
+ *           is used and the draw runs without touching the global engine.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawSelfDrawingNodeBuffer_VirtualThreadEngineFound, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+
     CleanUpUniRenderEngine();
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    canvas.SetParallelThreadIdx(250);
+    BufferDrawParam params;
+    auto virtualScreenParallelManager = std::make_shared<RSVirtualScreenParallelManager>();
+    ASSERT_NE(virtualScreenParallelManager, nullptr);
+    virtualScreenParallelManager->tidToUniRenderEngineMap_[-250] = std::make_shared<RSUniRenderEngine>();
+
+    surfaceParams->rsSurfaceNodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
+    EXPECT_NO_FATAL_FAILURE(
+        surfaceDrawable_->DrawSelfDrawingNodeBuffer(canvas, *surfaceParams, params, virtualScreenParallelManager));
+}
+
+/**
+ * @tc.name: DealWithSelfDrawingNodeBuffer_VirtualThreadEngineMissing
+ * @tc.desc: Test DealWithSelfDrawingNodeBuffer when GetRenderEngineByTid fails and the parallel
+ *           thread index is inside the virtual screen range (if
+ *           (IsVirtualScreenThreadIndex) is true): the function skips the self drawing node
+ *           buffer handling and returns before using the global engine.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, DealWithSelfDrawingNodeBuffer_VirtualThreadEngineMissing, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    CleanUpUniRenderEngine();
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    canvas.SetParallelThreadIdx(250);
+    auto virtualScreenParallelManager = std::make_shared<RSVirtualScreenParallelManager>();
+    ASSERT_NE(virtualScreenParallelManager, nullptr);
+
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetNeedMakeImage(true);
+    surfaceParams->isInFixedRotation_ = false;
+    EXPECT_NO_FATAL_FAILURE(
+        surfaceDrawable_->DealWithSelfDrawingNodeBuffer(canvas, *surfaceParams, virtualScreenParallelManager));
+    CleanUpUniRenderEngine();
+}
+
+/**
+ * @tc.name: DrawBufferForRotationFixed_VirtualThreadEngineMissing
+ * @tc.desc: Test DrawBufferForRotationFixed when GetRenderEngineByTid fails (if (!bRet) is
+ *           true) and the parallel thread index is inside the virtual screen range (if
+ *           (IsVirtualScreenThreadIndex) is true): the function returns before
+ *           DrawSurfaceNodeWithParams, so a null global engine no longer crashes.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawBufferForRotationFixed_VirtualThreadEngineMissing, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    CleanUpUniRenderEngine();
+    auto virtualScreenParallelManager = std::make_shared<RSVirtualScreenParallelManager>();
+    ASSERT_NE(virtualScreenParallelManager, nullptr);
+
+    surfaceParams->isInFixedRotation_ = true;
+    canvas_->SetParallelThreadIdx(250);
+    EXPECT_NO_FATAL_FAILURE(
+        surfaceDrawable_->DrawBufferForRotationFixed(*canvas_, *surfaceParams, virtualScreenParallelManager));
+}
+
+/**
+ * @tc.name: DrawBufferForRotationFixed_VirtualThreadEngineFound
+ * @tc.desc: Test DrawBufferForRotationFixed when GetRenderEngineByTid succeeds with a virtual
+ *           screen tid (if (!bRet) is false): the per-virtual-screen engine from the manager
+ *           is used and the draw runs without touching the global engine.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawBufferForRotationFixed_VirtualThreadEngineFound, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    CleanUpUniRenderEngine();
+    auto virtualScreenParallelManager = std::make_shared<RSVirtualScreenParallelManager>();
+    ASSERT_NE(virtualScreenParallelManager, nullptr);
+    virtualScreenParallelManager->tidToUniRenderEngineMap_[-250] = std::make_shared<RSUniRenderEngine>();
+
+    surfaceParams->isInFixedRotation_ = true;
+    canvas_->SetParallelThreadIdx(250);
+    EXPECT_NO_FATAL_FAILURE(
+        surfaceDrawable_->DrawBufferForRotationFixed(*canvas_, *surfaceParams, virtualScreenParallelManager));
 }
 } // namespace OHOS::Rosen

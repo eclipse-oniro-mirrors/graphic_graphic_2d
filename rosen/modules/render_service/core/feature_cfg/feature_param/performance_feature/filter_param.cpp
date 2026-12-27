@@ -42,6 +42,11 @@ int FilterParam::GetSimplifiedMesaMode()
     return simplifiedMesaMode_;
 }
 
+int FilterParam::GetFilterCacheSizeThresold()
+{
+    return filterCacheSizeThreshold_;
+}
+
 void FilterParam::SetFilterCacheEnable(bool isEnable)
 {
     isFilterCacheEnable_ = isEnable;
@@ -65,5 +70,10 @@ void FilterParam::SetMesablurAllEnable(bool isEnable)
 void FilterParam::SetSimplifiedMesaMode(int mode)
 {
     simplifiedMesaMode_ = mode;
+}
+
+void FilterParam::SetFilterCacheSizeThresold(int threshold)
+{
+    filterCacheSizeThreshold_ = threshold;
 }
 } // namespace OHOS::Rosen

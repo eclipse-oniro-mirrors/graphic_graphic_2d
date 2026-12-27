@@ -1032,6 +1032,7 @@ void RsSubThreadCache::UpdateCacheSurfaceInfo(RSSurfaceRenderNodeDrawable* surfa
     cacheSurfaceInfo_.isContainShadow = surfaceParams->IsUIFirstLeashAllEnable();
     cacheSurfaceInfo_.colorSpace = targetColorGamut_;
     cacheSurfaceInfo_.processedSubSurfaceNodeIds = surfaceParams->GetAllSubSurfaceNodeIds();
+    cacheSurfaceInfo_.uifirstContentReady = surfaceParams->GetUifirstContentReady();
     if (const auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams()) {
         cacheSurfaceInfo_.vsyncId = uniParam->GetVsyncId();
         cacheSurfaceInfo_.SetCacheUifirstScale(uniParam->GetUiFirstScale());

@@ -526,14 +526,6 @@ public:
     // compositing filter
     void SetCompositingNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
     std::shared_ptr<RSNGRenderFilterBase> GetCompositingNGFilter() const;
-    void SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
-    const std::shared_ptr<RSNGRenderFilterBase>& GetColorNGFilter() const;
-
-    // coverage filter
-    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
-    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
-    std::shared_ptr<RSFilter> GetCoverageFilter() const;
-    RectI GetPixelStretchDirtyRect() const;
 
     const std::shared_ptr<RSFilter>& GetCompositingFilter() const
     {
@@ -561,6 +553,15 @@ public:
     void SetLinearGradientBlurPara(const std::shared_ptr<RSLinearGradientBlurPara>& para);
     const std::shared_ptr<RSLinearGradientBlurPara>& GetLinearGradientBlurPara() const;
     void IfLinearGradientBlurInvalid();
+
+    // coverage filter
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+    const std::shared_ptr<RSFilter>& GetCoverageFilter() const
+    {
+        return GetEffectProperties().GetCoverageFilter();
+    }
+    RectI GetPixelStretchDirtyRect() const;
 
     // foreground filter
     void SetForegroundNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
@@ -676,8 +677,19 @@ public:
     void SetHueRotate(const std::optional<float>& hueRotate);
     const std::optional<float>& GetHueRotate() const;
 
+    void SetAiInvert(const std::optional<Vector4f>& aiInvert);
+    const std::optional<Vector4f>& GetAiInvert() const;
+
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
+
+    void SetLightUpEffect(float lightUpEffectDegree);
+    float GetLightUpEffect() const;
+    bool IsLightUpEffectValid() const;
+
+    void SetDynamicDimDegree(const std::optional<float>& DimDegree);
+    const std::optional<float>& GetDynamicDimDegree() const;
+    bool IsDynamicDimValid() const;
 
     bool IsGreyCoefNeedUpdate() const
     {

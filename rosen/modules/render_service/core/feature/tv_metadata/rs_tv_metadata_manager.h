@@ -41,6 +41,7 @@ public:
     void SetUniRenderThreadParam(std::unique_ptr<RSRenderThreadParams>& renderThreadParams);
     static int32_t SendVideoRateInfo(const std::unordered_map<std::string, std::string>& videoRateInfo);
     static void SetVideoDimType(uint32_t dimType);
+    static void UpdateKeyFrameSeq(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode);
 private:
     static void ClearVideoMetadata(TvPQMetadata& metadata);
     void CollectTvMetadata(const RSSurfaceRenderParams& params,

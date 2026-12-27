@@ -155,6 +155,7 @@ ohos_unittest("vsync_distributor_test") {
   ]
 
   external_deps = [
+    "eventhandler:libeventhandler",
     "samgr:samgr_proxy",
     "googletest:gmock_main",
     "ipc:ipc_core",

@@ -172,5 +172,77 @@ HWTEST_F(RSKeyframeAnimationTest, GetType001, TestSize.Level1)
     EXPECT_EQ(keyframeAnimation->GetType(), RSAnimationType::KEYFRAME);
 }
 
+/**
+ * @tc.name: AddKeyFrameNullValue001
+ * @tc.desc: Verify AddKeyFrame rejects null value
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSKeyframeAnimationTest, AddKeyFrameNullValue001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSKeyframeAnimationTest AddKeyFrameNullValue001 start";
+    auto property = std::make_shared<RSAnimatableProperty<float>>(0.0f);
+    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
+    auto rsUIContext = std::make_shared<RSUIContext>(0, connectToRenderRemote);
+    rsUIContext->SetUITaskRunner([](const std::function<void()>& task, uint32_t delay) { task(); });
+    auto keyframeAnimation = std::make_shared<RSKeyframeAnimation>(rsUIContext, property);
+    keyframeAnimation->AddKeyFrame(0.5f, nullptr, RSAnimationTimingCurve::LINEAR);
+    EXPECT_TRUE(keyframeAnimation->keyframes_.empty());
+    auto validValue = std::make_shared<RSAnimatableProperty<float>>(1.0f);
+    keyframeAnimation->AddKeyFrame(0.5f, validValue, RSAnimationTimingCurve::LINEAR);
+    EXPECT_EQ(keyframeAnimation->keyframes_.size(), 1u);
+    GTEST_LOG_(INFO) << "RSKeyframeAnimationTest AddKeyFrameNullValue001 end";
+}
+
+/**
+ * @tc.name: AddKeyFramesNullValue001
+ * @tc.desc: Verify AddKeyFrames rejects vector containing null value
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSKeyframeAnimationTest, AddKeyFramesNullValue001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSKeyframeAnimationTest AddKeyFramesNullValue001 start";
+    auto property = std::make_shared<RSAnimatableProperty<float>>(0.0f);
+    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
+    auto rsUIContext = std::make_shared<RSUIContext>(0, connectToRenderRemote);
+    rsUIContext->SetUITaskRunner([](const std::function<void()>& task, uint32_t delay) { task(); });
+    auto keyframeAnimation = std::make_shared<RSKeyframeAnimation>(rsUIContext, property);
+    auto validValue = std::make_shared<RSAnimatableProperty<float>>(1.0f);
+    std::vector<std::tuple<float, std::shared_ptr<RSPropertyBase>, RSAnimationTimingCurve>> keyframes = {
+        {0.3f, validValue, RSAnimationTimingCurve::LINEAR},
+        {0.7f, nullptr, RSAnimationTimingCurve::LINEAR},
+    };
+    keyframeAnimation->AddKeyFrames(keyframes);
+    EXPECT_TRUE(keyframeAnimation->keyframes_.empty());
+    std::vector<std::tuple<float, std::shared_ptr<RSPropertyBase>, RSAnimationTimingCurve>> validKeyframes = {
+        {0.3f, validValue, RSAnimationTimingCurve::LINEAR},
+        {0.7f, validValue, RSAnimationTimingCurve::LINEAR},
+    };
+    keyframeAnimation->AddKeyFrames(validKeyframes);
+    EXPECT_EQ(keyframeAnimation->keyframes_.size(), 2u);
+    GTEST_LOG_(INFO) << "RSKeyframeAnimationTest AddKeyFramesNullValue001 end";
+}
+
+/**
+ * @tc.name: AddKeyFrameDurationNullValue001
+ * @tc.desc: Verify AddKeyFrame(duration) rejects null value
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSKeyframeAnimationTest, AddKeyFrameDurationNullValue001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSKeyframeAnimationTest AddKeyFrameDurationNullValue001 start";
+    auto property = std::make_shared<RSAnimatableProperty<float>>(0.0f);
+    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
+    auto rsUIContext = std::make_shared<RSUIContext>(0, connectToRenderRemote);
+    rsUIContext->SetUITaskRunner([](const std::function<void()>& task, uint32_t delay) { task(); });
+    auto keyframeAnimation = std::make_shared<RSKeyframeAnimation>(rsUIContext, property);
+    keyframeAnimation->SetDurationKeyframe(true);
+    keyframeAnimation->AddKeyFrame(0, 100, nullptr, RSAnimationTimingCurve::LINEAR);
+    EXPECT_TRUE(keyframeAnimation->durationKeyframes_.empty());
+    auto validValue = std::make_shared<RSAnimatableProperty<float>>(1.0f);
+    keyframeAnimation->AddKeyFrame(0, 100, validValue, RSAnimationTimingCurve::LINEAR);
+    EXPECT_EQ(keyframeAnimation->durationKeyframes_.size(), 1u);
+    GTEST_LOG_(INFO) << "RSKeyframeAnimationTest AddKeyFrameDurationNullValue001 end";
+}
+
 } // namespace Rosen
 } // namespace OHOS

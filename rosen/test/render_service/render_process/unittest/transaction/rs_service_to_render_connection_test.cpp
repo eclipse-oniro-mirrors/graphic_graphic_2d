@@ -19,6 +19,7 @@
 #include <iremote_broker.h>
 
 #include "irs_render_to_composer_connection.h"
+#include "common/rs_common_def.h"
 #include "parameters.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_render_engine.h"
@@ -480,5 +481,37 @@ HWTEST_F(RSServiceToRenderConnectionTest, SetHdrForceHwcEnabledTest, TestSize.Le
     std::string nodeIdStr = "test_node";
     ErrCode ret = g_rsConn->SetHdrForceHwcEnabled(nodeIdStr, true);
     EXPECT_EQ(ret, ERR_OK);
+}
+/**
+ * @tc.name: ReleaseGpuMemory_NullPipelineAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderPipelineAgent_ is null - logs and returns without crash
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionTest, ReleaseGpuMemory_NullPipelineAgent, TestSize.Level1)
+{
+    constexpr NodeId surfaceNodeId = 1000601;
+    sptr<RSRenderPipelineAgent> nullAgent = nullptr;
+    auto conn = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
+    ASSERT_NE(conn, nullptr);
+    EXPECT_NO_FATAL_FAILURE(conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_NO_FATAL_FAILURE(conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ForwardToPipelineAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderPipelineAgent_ is not null - forwards to the agent
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionTest, ReleaseGpuMemory_ForwardToPipelineAgent, TestSize.Level1)
+{
+    constexpr NodeId surfaceNodeId = 1000602;
+    ASSERT_NE(g_rsConn, nullptr);
+    EXPECT_NO_FATAL_FAILURE(g_rsConn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    WaitHandlerTask();
+    ASSERT_NE(g_rsConn_1, nullptr);
+    EXPECT_NO_FATAL_FAILURE(g_rsConn_1->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
+    WaitHandlerTask();
 }
 } // namespace OHOS::Rosen

@@ -111,5 +111,64 @@ HWTEST_F(RSTransitionEffectTest, RSTransitionEffectConstructorTest, TestSize.Lev
     EXPECT_TRUE(transitionEffect);
     GTEST_LOG_(INFO) << "RSTransitionEffectTest RSTransitionEffectConstructorTest end";
 }
+
+/**
+ * @tc.name: AsymmetricNullBoth001
+ * @tc.desc: Verify Asymmetric returns non-null when both params are null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionEffectTest, AsymmetricNullBoth001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricNullBoth001 start";
+    auto result = RSTransitionEffect::Asymmetric(nullptr, nullptr);
+    EXPECT_NE(result, nullptr);
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricNullBoth001 end";
+}
+
+/**
+ * @tc.name: AsymmetricNullIn001
+ * @tc.desc: Verify Asymmetric returns non-null when transitionIn is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionEffectTest, AsymmetricNullIn001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricNullIn001 start";
+    auto validEffect = RSTransitionEffect::Create();
+    auto result = RSTransitionEffect::Asymmetric(nullptr, validEffect);
+    EXPECT_NE(result, nullptr);
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricNullIn001 end";
+}
+
+/**
+ * @tc.name: AsymmetricNullOut001
+ * @tc.desc: Verify Asymmetric returns non-null when transitionOut is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionEffectTest, AsymmetricNullOut001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricNullOut001 start";
+    auto validEffect = RSTransitionEffect::Create();
+    auto result = RSTransitionEffect::Asymmetric(validEffect, nullptr);
+    EXPECT_NE(result, nullptr);
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricNullOut001 end";
+}
+
+/**
+ * @tc.name: AsymmetricBothValid001
+ * @tc.desc: Verify Asymmetric returns non-null with valid params and correct effects
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionEffectTest, AsymmetricBothValid001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricBothValid001 start";
+    auto effectIn = RSTransitionEffect::Create()->Opacity(0.0f);
+    auto effectOut = RSTransitionEffect::Create()->Scale({0.f, 0.f, 0.f});
+    auto result = RSTransitionEffect::Asymmetric(effectIn, effectOut);
+    EXPECT_NE(result, nullptr);
+    EXPECT_FALSE(result->transitionInEffects_.empty());
+    EXPECT_FALSE(result->transitionOutEffects_.empty());
+    GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricBothValid001 end";
+}
+
 } // namespace Rosen
 } // namespace OHOS

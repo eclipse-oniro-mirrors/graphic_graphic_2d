@@ -14,14 +14,12 @@
  */
 
 #include "rs_render_thread_client.h"
-#include <memory>
 
 #include "pipeline/rs_render_thread.h"
 #include "ui/rs_ui_director.h"
 
 namespace OHOS {
 namespace Rosen {
-constexpr uint64_t MAX_TIME_OUT_NS = 1e9;
 std::unique_ptr<RSIRenderClient> RSIRenderClient::CreateRenderThreadClient()
 {
     return std::make_unique<RSRenderThreadClient>();
@@ -34,18 +32,21 @@ void RSRenderThreadClient::CommitTransaction(std::unique_ptr<RSTransactionData>&
 
 void RSRenderThreadClient::ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task)
 {
-    std::mutex mutex;
-    std::unique_lock<std::mutex> lock(mutex);
-    auto cv = std::make_shared<std::condition_variable>();
+    if (task == nullptr) {
+        return;
+    }
     auto& renderThread = RSRenderThread::Instance();
-    renderThread.PostTask([task, cv, &renderThread]() {
-        if (task == nullptr) {
-            return;
+    if (renderThread.IsOnRenderThread()) {
+        if (renderThread.HasContext()) {
+            task->Process(renderThread.GetContext());
         }
-        task->Process(renderThread.GetContext());
-        cv->notify_all();
+        return;
+    }
+    renderThread.PostSyncTask([task, &renderThread]() {
+        if (renderThread.HasContext()) {
+            task->Process(renderThread.GetContext());
+        }
     });
-    cv->wait_for(lock, std::chrono::nanoseconds(std::min(task->GetTimeout(), MAX_TIME_OUT_NS)));
 }
 
 } // namespace Rosen

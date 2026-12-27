@@ -67,7 +67,9 @@ void RSComposerClientManager::GetAllScreenHdiOutput(std::vector<std::shared_ptr<
         clientMap = composerClientMap_;
     }
     for (const auto& [_, client] : clientMap) {
-        hdiOutputVec.push_back(client->GetOutput());
+        if (client != nullptr && client->GetOutput() != nullptr) {
+            hdiOutputVec.push_back(client->GetOutput());
+        }
     }
 }
 

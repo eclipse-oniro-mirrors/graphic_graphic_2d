@@ -2078,15 +2078,95 @@ HWTEST_F(RSUifirstManagerTest2, NotifyUIStartingWindowTest002, TestSize.Level1)
     uifirstManager.NotifyUIStartingWindow(id, waitUifirstFrame, surfaceDrawable, true);
     ASSERT_TRUE(appWindow->IsWaitUifirstFirstFrame());
 
-    // test success cancel wait uifirst frame
+    // test child drawn by subthread but completed cache content not ready, still wait uifirst
     appWindow->SetWaitUifirstFirstFrame(true);
     waitUifirstFrame = false;
     subCache.cacheCompletedSurfaceInfo_.processedNodeCount = 10;
     subCache.cacheCompletedSurfaceInfo_.processedSubSurfaceNodeIds.emplace(appWindow->GetId());
+    subCache.cacheCompletedSurfaceInfo_.uifirstContentReady = false;
+    uifirstManager.NotifyUIStartingWindow(id, waitUifirstFrame, surfaceDrawable, true);
+    ASSERT_TRUE(appWindow->IsWaitUifirstFirstFrame());
+
+    // test success cancel wait uifirst frame when completed cache content is ready
+    appWindow->SetWaitUifirstFirstFrame(true);
+    waitUifirstFrame = false;
+    subCache.cacheCompletedSurfaceInfo_.uifirstContentReady = true;
     uifirstManager.NotifyUIStartingWindow(id, waitUifirstFrame, surfaceDrawable, true);
     ASSERT_FALSE(appWindow->IsWaitUifirstFirstFrame());
 
     nodeMap.UnregisterRenderNode(id);
+}
+
+/**
+ * @tc.name: UpdateStartingWindowContentReadyTest001
+ * @tc.desc: Test UpdateStartingWindowContentReady early return and no-match branches
+ * @tc.type:FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest001, TestSize.Level1)
+{
+    RSUifirstManager uifirstManager;
+    auto leashNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(leashNode, nullptr);
+    auto* leashParams = static_cast<RSSurfaceRenderParams*>(leashNode->GetStagingRenderParams().get());
+    ASSERT_NE(leashParams, nullptr);
+
+    // no starting window -> early return
+    leashNode->SetUifirstStartingWindowId(Rosen::INVALID_NODEID);
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+
+    // has starting window but only null child -> skip null child, loop ends
+    leashNode->SetUifirstStartingWindowId(100);
+    auto nullChildren = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>();
+    nullChildren->emplace_back(nullptr);
+    leashNode->fullChildrenList_ = nullChildren;
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+
+    // non-surface child (cast to null) and non content app surface child -> loop ends without match
+    leashNode->AddChild(std::make_shared<RSCanvasRenderNode>(101));
+    auto leashChild = RSTestUtil::CreateSurfaceNode();
+    leashChild->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    leashNode->AddChild(leashChild);
+    leashNode->GenerateFullChildrenList();
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+}
+
+/**
+ * @tc.name: UpdateStartingWindowContentReadyTest002
+ * @tc.desc: Test UpdateStartingWindowContentReady stamps content app window ready state
+ * @tc.type:FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest002, TestSize.Level1)
+{
+    RSUifirstManager uifirstManager;
+    auto leashNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(leashNode, nullptr);
+    auto* leashParams = static_cast<RSSurfaceRenderParams*>(leashNode->GetStagingRenderParams().get());
+    ASSERT_NE(leashParams, nullptr);
+    leashNode->SetUifirstStartingWindowId(100);
+
+    auto appWindow = RSTestUtil::CreateSurfaceNode(
+        { .id = 201, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE,
+            .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW });
+    ASSERT_NE(appWindow, nullptr);
+    leashNode->AddChild(appWindow);
+    leashNode->GenerateFullChildrenList();
+
+    // content app window not ready to draw -> stamp false
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+
+    // content app window ready to draw -> stamp true
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(202);
+    canvasNode->GetMutableRenderProperties().SetFrame({ 10, 10, 10, 10 });
+    appWindow->AddChild(canvasNode);
+    appWindow->GenerateFullChildrenList();
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_TRUE(leashParams->GetUifirstContentReady());
 }
 
 /**
@@ -2890,5 +2970,332 @@ HWTEST_F(RSUifirstManagerTest2, IsRebuildForceDisable004, TestSize.Level1)
     ASSERT_TRUE(mainThread->IsPidRebuilding(otherPid));
     EXPECT_FALSE(RSUifirstManager::Instance().IsRebuildForceDisable(*leashNode));
     mainThread->ProcessSplitTransactionCommands();
+}
+
+/**
+ * @tc.name: IsSceneBoardWindow001
+ * @tc.desc: Test IsSceneBoardWindow when children list is nullptr, should return false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, IsSceneBoardWindow001, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    // force the defensive nullptr branch (production keeps list non-null, see RSRenderNode note)
+    surfaceNode->fullChildrenList_ = nullptr;
+    ASSERT_EQ(surfaceNode->GetChildren(), nullptr);
+    EXPECT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+    surfaceNode->fullChildrenList_ = RSRenderNode::EmptyChildrenList;
+}
+
+/**
+ * @tc.name: IsSceneBoardWindow002
+ * @tc.desc: Test IsSceneBoardWindow when children list is empty, should return false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, IsSceneBoardWindow002, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto children = surfaceNode->GetChildren();
+    ASSERT_NE(children, nullptr);
+    ASSERT_TRUE(children->empty());
+    EXPECT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+}
+
+/**
+ * @tc.name: IsSceneBoardWindow003
+ * @tc.desc: Test IsSceneBoardWindow when children contain nullptr and non-sceneboard node, should
+ *           return false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, IsSceneBoardWindow003, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto normalChild = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(normalChild, nullptr);
+    EXPECT_FALSE(normalChild->IsSceneBoard());
+    // children list contains a nullptr entry and a non-sceneboard child
+    std::vector<std::shared_ptr<RSRenderNode>> children = {nullptr, normalChild};
+    surfaceNode->fullChildrenList_ = std::make_shared<const std::vector<std::shared_ptr<RSRenderNode>>>(children);
+    EXPECT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+    surfaceNode->fullChildrenList_ = RSRenderNode::EmptyChildrenList;
+}
+
+/**
+ * @tc.name: IsSceneBoardWindow004
+ * @tc.desc: Test IsSceneBoardWindow when child node is created by SCB, should return true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, IsSceneBoardWindow004, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto scbChild = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(scbChild, nullptr);
+    scbChild->MarkSceneBoard();
+    ASSERT_TRUE(scbChild->IsSceneBoard());
+    surfaceNode->AddChild(scbChild);
+    surfaceNode->GenerateFullChildrenList();
+    EXPECT_FALSE(surfaceNode->GetChildren()->empty());
+    EXPECT_TRUE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+}
+
+/**
+ * @tc.name: IsSceneBoardWindow005
+ * @tc.desc: Test IsSceneBoardWindow when no child is created by SCB, should return false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, IsSceneBoardWindow005, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto childNode1 = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(childNode1, nullptr);
+    auto childNode2 = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(childNode2, nullptr);
+    EXPECT_FALSE(childNode1->IsSceneBoard());
+    EXPECT_FALSE(childNode2->IsSceneBoard());
+    surfaceNode->AddChild(childNode1);
+    surfaceNode->AddChild(childNode2);
+    surfaceNode->GenerateFullChildrenList();
+    EXPECT_FALSE(surfaceNode->GetChildren()->empty());
+    EXPECT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+}
+
+/**
+ * @tc.name: TraceFocusAppWindowPid001
+ * @tc.desc: Test TraceFocusAppWindowPid when node is the focused app window, trace should be emitted
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, TraceFocusAppWindowPid001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    constexpr pid_t testPid = 3456; // arbitrary pid embedded in node id
+    RSSurfaceRenderNodeConfig config;
+    config.id = MakeNodeId(testPid, 1);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_EQ(surfaceNode->GetParent().lock(), nullptr);
+    mainThread->focusNodeId_ = surfaceNode->GetId();
+    mainThread->focusLeashWindowId_ = 0;
+    // precondition: node matches focused window id, trace content uses this pid
+    ASSERT_TRUE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    ASSERT_EQ(ExtractPid(surfaceNode->GetId()), testPid);
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.TraceFocusAppWindowPid(*surfaceNode));
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+}
+
+/**
+ * @tc.name: TraceFocusAppWindowPid002
+ * @tc.desc: Test TraceFocusAppWindowPid when node has no parent and is not focused, no trace
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, TraceFocusAppWindowPid002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_EQ(surfaceNode->GetParent().lock(), nullptr);
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+    // precondition: neither focus condition can match, trace branch must not be taken
+    ASSERT_FALSE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.TraceFocusAppWindowPid(*surfaceNode));
+}
+
+/**
+ * @tc.name: TraceFocusAppWindowPid003
+ * @tc.desc: Test TraceFocusAppWindowPid when node's parent is the focused leash window, trace emitted
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, TraceFocusAppWindowPid003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto leashNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(leashNode, nullptr);
+    leashNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    leashNode->AddChild(surfaceNode);
+    auto surfaceParentPtr =
+        RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(surfaceNode->GetParent().lock());
+    ASSERT_NE(surfaceParentPtr, nullptr);
+    ASSERT_EQ(surfaceParentPtr->GetId(), leashNode->GetId());
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = leashNode->GetId();
+    // precondition: node itself is not focused, parent matches focused leash window id
+    ASSERT_FALSE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    ASSERT_TRUE(surfaceParentPtr->IsFocusedNode(mainThread->GetFocusLeashWindowId()));
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.TraceFocusAppWindowPid(*surfaceNode));
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+}
+
+/**
+ * @tc.name: TraceFocusAppWindowPid004
+ * @tc.desc: Test TraceFocusAppWindowPid when parent exists but no focus condition matches, no trace
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, TraceFocusAppWindowPid004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    constexpr NodeId otherNodeId = 864213; // id owned by neither node nor its parent
+    auto leashNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(leashNode, nullptr);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    leashNode->AddChild(surfaceNode);
+    auto surfaceParentPtr =
+        RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(surfaceNode->GetParent().lock());
+    ASSERT_NE(surfaceParentPtr, nullptr);
+    ASSERT_NE(surfaceParentPtr->GetId(), surfaceNode->GetId());
+    mainThread->focusNodeId_ = otherNodeId;
+    mainThread->focusLeashWindowId_ = otherNodeId;
+    // precondition: both focus conditions mismatch node and parent, trace branch must not be taken
+    ASSERT_FALSE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    ASSERT_FALSE(surfaceParentPtr->IsFocusedNode(mainThread->GetFocusLeashWindowId()));
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.TraceFocusAppWindowPid(*surfaceNode));
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+}
+
+/**
+ * @tc.name: UpdateUifirstNodes001
+ * @tc.desc: Test new trace branch when uifirst mode is SINGLE_WINDOW_MODE, the condition
+ *           short-circuits on the first operand and TraceFocusAppWindowPid must not run
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateUifirstNodes001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    uifirstManager_.SetFreeMultiWindowStatus(false);
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::SINGLE);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+    // precondition: first operand false, remaining operands would allow the call, so only
+    // the mode check can block TraceFocusAppWindowPid
+    ASSERT_EQ(uifirstManager_.GetUiFirstMode(), UiFirstModeType::SINGLE_WINDOW_MODE);
+    ASSERT_NE(uifirstManager_.GetUiFirstMode(), UiFirstModeType::MULTI_WINDOW_MODE);
+    ASSERT_TRUE(surfaceNode->IsAppWindow());
+    ASSERT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+    ASSERT_FALSE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.UpdateUifirstNodes(*surfaceNode, false));
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::SINGLE);
+}
+
+/**
+ * @tc.name: UpdateUifirstNodes002
+ * @tc.desc: Test new trace branch in MULTI_WINDOW_MODE when node is not an app window
+ *           (leash window), the condition short-circuits on IsAppWindow
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateUifirstNodes002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    uifirstManager_.SetFreeMultiWindowStatus(false);
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::MULTI);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+    // precondition: mode matches, node type blocks the call on the second operand
+    ASSERT_EQ(uifirstManager_.GetUiFirstMode(), UiFirstModeType::MULTI_WINDOW_MODE);
+    ASSERT_FALSE(surfaceNode->IsAppWindow());
+    ASSERT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+    ASSERT_FALSE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.UpdateUifirstNodes(*surfaceNode, false));
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::SINGLE);
+}
+
+/**
+ * @tc.name: UpdateUifirstNodes003
+ * @tc.desc: Test new trace branch in MULTI_WINDOW_MODE when node is an app window but
+ *           belongs to SCB (child created by SCB), IsSceneBoardWindow blocks the call
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateUifirstNodes003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    uifirstManager_.SetFreeMultiWindowStatus(false);
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::MULTI);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    auto scbChild = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(scbChild, nullptr);
+    scbChild->MarkSceneBoard();
+    surfaceNode->AddChild(scbChild);
+    surfaceNode->GenerateFullChildrenList();
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+    // precondition: first two operands true, third operand (SCB window) blocks the call
+    ASSERT_EQ(uifirstManager_.GetUiFirstMode(), UiFirstModeType::MULTI_WINDOW_MODE);
+    ASSERT_TRUE(surfaceNode->IsAppWindow());
+    ASSERT_TRUE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+    ASSERT_FALSE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.UpdateUifirstNodes(*surfaceNode, false));
+    EXPECT_FALSE(surfaceNode->GetChildren()->empty());
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::SINGLE);
+}
+
+/**
+ * @tc.name: UpdateUifirstNodes004
+ * @tc.desc: Test new trace branch in MULTI_WINDOW_MODE with a non-SCB app window, all
+ *           three operands are satisfied and TraceFocusAppWindowPid runs for the
+ *           focused window (trace sub-branch with pid embedded in node id)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateUifirstNodes004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    uifirstManager_.SetFreeMultiWindowStatus(false);
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::MULTI);
+    constexpr pid_t testPid = 4567; // pid embedded in node id, traced by TraceFocusAppWindowPid
+    RSSurfaceRenderNodeConfig config;
+    config.id = MakeNodeId(testPid, 1);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    mainThread->focusNodeId_ = surfaceNode->GetId();
+    mainThread->focusLeashWindowId_ = 0;
+    // precondition: all three operands true and the node is the focused one, so the
+    // trace-emitting path inside TraceFocusAppWindowPid is deterministically taken
+    ASSERT_EQ(uifirstManager_.GetUiFirstMode(), UiFirstModeType::MULTI_WINDOW_MODE);
+    ASSERT_TRUE(surfaceNode->IsAppWindow());
+    ASSERT_FALSE(uifirstManager_.IsSceneBoardWindow(*surfaceNode));
+    ASSERT_TRUE(surfaceNode->IsFocusedNode(mainThread->GetFocusNodeId()));
+    ASSERT_EQ(ExtractPid(surfaceNode->GetId()), testPid);
+    EXPECT_NO_FATAL_FAILURE(uifirstManager_.UpdateUifirstNodes(*surfaceNode, false));
+    mainThread->focusNodeId_ = 0;
+    mainThread->focusLeashWindowId_ = 0;
+    uifirstManager_.SetUiFirstType((int)UiFirstCcmType::SINGLE);
 }
 }

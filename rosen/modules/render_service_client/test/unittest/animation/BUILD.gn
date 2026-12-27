@@ -179,9 +179,11 @@ ohos_unittest("RSAnimationTest4") {
   ]
 
   external_deps = [
+    "egl:libEGL",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",
     "hilog:libhilog",
+    "opengles:libGLES",
     "window_manager:libwm",
   ]
 

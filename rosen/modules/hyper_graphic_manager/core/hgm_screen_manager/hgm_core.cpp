@@ -51,6 +51,7 @@ void HgmCore::SysModeChangeProcess(const char* key, const char* value, void* con
         auto curMode = hgmCore.GetCurrentRefreshRateMode();
         if (const auto& configData = hgmCore.GetPolicyConfigData()) {
             configData->UpdateRefreshRateForSettings(mode);
+            hgmCore.policyEnabled_.store(!configData->refreshRateForSettings_.empty());
         }
         hgmCore.SetRefreshRateMode(curMode);
         hgmCore.StoreRefreshRateModeList();
@@ -213,6 +214,7 @@ int32_t HgmCore::InitXmlConfig()
     if (mPolicyConfigData_ != nullptr) {
         mPolicyConfigVisitor_ = std::make_shared<PolicyConfigVisitorImpl>(*mPolicyConfigData_);
         hgmAbilityEnabled_ = mPolicyConfigData_->hgmAbilityEnabled_;
+        policyEnabled_.store(!mPolicyConfigData_->refreshRateForSettings_.empty());
     }
     return EXEC_SUCCESS;
 }
@@ -259,7 +261,8 @@ void HgmCore::SetASConfig(const PolicyConfigData::ScreenSetting& curScreenSettin
 
 bool HgmCore::IsEnabled() const
 {
-    return mPolicyConfigData_ != nullptr && !mPolicyConfigData_->refreshRateForSettings_.empty();
+    // may be called on the composer thread.
+    return policyEnabled_.load();
 }
 
 ScreenId HgmCore::GetActiveScreenId() const
@@ -326,7 +329,7 @@ void HgmCore::SetLtpoConfig()
         "alignRate: %{public}d, pipelineOffsetPulseNum: %{public}d, vBlankIdleCorrectSwitch: %{public}d, "
         "lowRateToHighQuickSwitch: %{public}d, pluseNum_: %{public}d, isDelayMode_: %{public}d",
         ltpoEnabled_, maxTE_, maxTE144_, alignRate_, pipelineOffsetPulseNum_, vBlankIdleCorrectSwitch_.load(),
-        lowRateToHighQuickSwitch_.load(), pluseNum_, isDelayMode_);
+        lowRateToHighQuickSwitch_.load(), pluseNum_, isDelayMode_.load());
 }
 
 void HgmCore::SetScreenConstraintConfig(const PolicyConfigData::ScreenSetting& curScreenSetting)
@@ -358,9 +361,9 @@ void HgmCore::SetPerformanceConfig(const PolicyConfigData::ScreenSetting& curScr
     }
     if (auto iter = curScreenSetting.performanceConfig.find("piplineDelayModeEnable");
         iter != curScreenSetting.performanceConfig.end()) {
-        isDelayMode_ = iter->second != "0";
+        isDelayMode_.store(iter->second != "0");
     } else {
-        isDelayMode_ = true;
+        isDelayMode_.store(true);
         HGM_LOGW("failed to find piplineDelayModeEnable_ strategy for LTPO");
     }
     if (auto iter = curScreenSetting.performanceConfig.find("rsPhaseOffset");

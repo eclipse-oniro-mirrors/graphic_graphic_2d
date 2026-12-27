@@ -1107,8 +1107,7 @@ void RSMultiScreenUtil::DrawVirtualMirrorRebuild(
     }
     bool isSamplingOn = mirrorSourceScreenProperty.GetIsSamplingOn();
     processer->CanvasClipRegionForUniscaleMode(drawable.visibleClipRectMatrix_, isSamplingOn);
-    // Set whitelist rect to meta data before concat matrix
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
+    RSSpecialLayerUtils::ProcessWhiteListRect(
         *curCanvas, uniParam, screenParams->GetScreenProperty(), *mirrorSourceDisplayParams, drawable.scaleManager_);
     curCanvas->ConcatMatrix(mirrorSourceDisplayParams->GetMatrix());
     drawable.PrepareOffscreenRender(*mirrorSourceDisplayDrawable, false, false,

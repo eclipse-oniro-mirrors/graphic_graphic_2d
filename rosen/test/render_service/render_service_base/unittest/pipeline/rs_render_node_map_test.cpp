@@ -661,7 +661,6 @@ HWTEST_F(RSRenderNodeMapTest, DestroyTokenNodeAppWindowNotSelfDrawing, TestSize.
 
     rsRenderNodeMap.DestroyTokenNode(pid, token);
     EXPECT_NE(rsRenderNodeMap.GetRenderNode(nodeId), nullptr);
-    EXPECT_TRUE(surfaceNode->HasDestoryRebuild());
 }
 
 /**

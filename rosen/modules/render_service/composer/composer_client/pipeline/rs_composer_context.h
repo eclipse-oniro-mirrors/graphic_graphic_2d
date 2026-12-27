@@ -31,6 +31,8 @@ using OnReleaseLayerBuffersCB = std::function<void(std::unordered_map<RSLayerId,
     std::vector<std::tuple<RSLayerId, sptr<SurfaceBuffer>, sptr<SyncFence>>>& releaseBufferFenceVec,
     uint64_t screenId)>;
 using OnLayerStateChangedCB = std::function<void(uint64_t, LayerStateChange, uint64_t)>;
+using RSLayerFactory = std::function<std::shared_ptr<RSLayer>(RSLayerId)>;
+using RSLayerTypeChecker = std::function<bool(const std::shared_ptr<RSLayer>&)>;
 
 class RSC_EXPORT RSComposerContext : public std::enable_shared_from_this<RSComposerContext> {
 public:
@@ -49,6 +51,10 @@ protected:
     void AddRSLayer(const std::shared_ptr<RSLayer>& rsLayer);
     void RemoveRSLayer(RSLayerId layerId);
     std::shared_ptr<RSLayer> GetRSLayer(RSLayerId rsLayerId) const;
+    // Get cached layer or create via rsLayerFactory atomically under rsLayerMutex_ to avoid
+    // the gap between GetRSLayer and AddRSLayer; rsLayerTypeChecker validates cached layer type.
+    std::shared_ptr<RSLayer> GetOrCreateRSLayer(RSLayerId rsLayerId, const RSLayerFactory& rsLayerFactory,
+        const RSLayerTypeChecker& rsLayerTypeChecker = nullptr);
 
     bool CommitLayers(ComposerInfo& composerInfo);
     void ReleaseLayerBuffers(uint64_t screenId,

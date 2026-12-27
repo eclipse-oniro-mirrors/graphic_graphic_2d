@@ -1197,5 +1197,174 @@ HWTEST_F(RSSpringModelTest, SqrtRRect001, TestSize.Level1)
         EXPECT_FLOAT_EQ(negResult.radius_[i].y_, 7.0f);
     }
 }
+
+/**
+ * @tc.name: EstimateDurationNullCoeffScale001
+ * @tc.desc: Verify EstimateDuration returns 0 when coeffScale_ is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNullCoeffScale001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScale001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffScale_ = nullptr;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScale001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNullInitialOffset001
+ * @tc.desc: Verify EstimateDuration returns 0 when initialOffset_ is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNullInitialOffset001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullInitialOffset001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->initialOffset_ = nullptr;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullInitialOffset001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationUninitialized001
+ * @tc.desc: Verify EstimateDuration returns 0 for uninitialized model
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationUninitialized001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationUninitialized001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->dampingRatio_ = 0.0f;
+    model->response_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationUninitialized001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNormalUnderDamped001
+ * @tc.desc: Verify EstimateDuration returns positive for valid under-damped model
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNormalUnderDamped001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalUnderDamped001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_GT(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalUnderDamped001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNormalCriticalDamped001
+ * @tc.desc: Verify EstimateDuration returns positive for valid critically-damped model
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNormalCriticalDamped001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalCriticalDamped001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 1.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_GT(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalCriticalDamped001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNormalOverDamped001
+ * @tc.desc: Verify EstimateDuration returns positive for valid over-damped model
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNormalOverDamped001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalOverDamped001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_GT(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalOverDamped001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNullCoeffScaleAlt001
+ * @tc.desc: Verify over-damped returns 0 when coeffScaleAlt_ is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNullCoeffScaleAlt001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScaleAlt001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffScaleAlt_ = nullptr;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScaleAlt001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationInvalidResponse001
+ * @tc.desc: Verify EstimateDuration returns 0 when response_ <= 0 but dampingRatio_ > 0
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationInvalidResponse001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationInvalidResponse001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->response_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationInvalidResponse001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationOverDampedCoeffDecayZero001
+ * @tc.desc: Verify over-damped returns 0 when coeffDecay_ equals zero
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationOverDampedCoeffDecayZero001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayZero001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffDecay_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayZero001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationOverDampedCoeffDecayAltZero001
+ * @tc.desc: Verify over-damped returns 0 when coeffDecayAlt_ equals zero
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationOverDampedCoeffDecayAltZero001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayAltZero001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffDecayAlt_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayAltZero001 end";
+}
+
 } // namespace Rosen
 } // namespace OHOS

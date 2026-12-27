@@ -603,6 +603,15 @@ constexpr size_t FILL_ENTRIES_FOR_BOOL_FAIL =
 constexpr size_t FILL_ENTRIES_FOR_FENCE_FAIL =
     (PARCEL_MAX_CAPACITY - PARCEL_HEADER_SIZE - 2 * NONNULL_FENCE_ENTRY_SIZE - NULL_FENCE_ENTRY_SIZE) /
     NULL_FENCE_ENTRY_SIZE;
+// A null-fence entry now consumes 16 bytes (WriteUint64 + WriteBool + invalid fence int32),
+// a timestamp entry consumes 24 bytes; 1 timestamp entry + N null-fence entries leave exactly
+// 12 bytes so the triggering entry's WriteUint64/WriteBool succeed but the invalid fence
+// WriteInt32 fails (0 bytes remain).
+constexpr size_t NULL_FENCE_ENTRY_WITH_INVALID_FENCE_SIZE = 16;
+constexpr size_t TIMESTAMP_ENTRY_SIZE = 24;
+constexpr size_t FILL_ENTRIES_FOR_INVALID_FENCE_WRITE_FAIL =
+    (PARCEL_MAX_CAPACITY - PARCEL_HEADER_SIZE - TIMESTAMP_ENTRY_SIZE - NULL_FENCE_ENTRY_SIZE) /
+    NULL_FENCE_ENTRY_WITH_INVALID_FENCE_SIZE;
 
 class FakeSuccessReplyRemote : public IRemoteObject {
 public:
@@ -741,6 +750,109 @@ HWTEST_F(RSComposerToRenderConnectionProxyTest, Proxy_ReleaseLayerBuffers_FenceW
     // fence WriteToMessageParcel fails (0 bytes remain) -> true branch
     info.releaseBufferFenceVec.push_back(
         std::tuple(static_cast<RSLayerId>(77777u), nullptr, dummyFence));
+
+    int32_t r = proxy.ReleaseLayerBuffers(info);
+    EXPECT_EQ(r, -1);
+}
+/**
+ * Function: Proxy_ReleaseLayerBuffers_FenceNullptr_WritesInvalidFence_TrueBranch
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. add one entry with nullptr fence
+ *                  2. verify proxy writes an invalid fence so the stub reads a non-null
+ *                     fence and subsequent fields stay aligned (else-if fence == nullptr true branch)
+ */
+HWTEST_F(RSComposerToRenderConnectionProxyTest, Proxy_ReleaseLayerBuffers_FenceNullptr_WritesInvalidFence_TrueBranch,
+    TestSize.Level1)
+{
+    sptr<RSComposerToRenderConnection> stub = sptr<RSComposerToRenderConnection>::MakeSptr();
+    ReleaseLayerBuffersInfo capturedInfo;
+    bool cbCalled = false;
+    stub->RegisterReleaseLayerBuffersCB([&](ReleaseLayerBuffersInfo& info) {
+        capturedInfo = info;
+        cbCalled = true;
+    });
+    RSComposerToRenderConnectionProxy proxy(stub->AsObject());
+
+    ReleaseLayerBuffersInfo info;
+    info.screenId = 15u;
+    info.releaseBufferFenceVec.push_back(std::tuple(static_cast<RSLayerId>(41u), nullptr, nullptr));
+    info.lastSwapBufferTime = 555;
+
+    int32_t r = proxy.ReleaseLayerBuffers(info);
+    EXPECT_EQ(r, COMPOSITOR_ERROR_OK);
+    EXPECT_TRUE(cbCalled);
+    ASSERT_EQ(capturedInfo.releaseBufferFenceVec.size(), 1u);
+    sptr<SyncFence> receivedFence = std::get<2>(capturedInfo.releaseBufferFenceVec[0]);
+    EXPECT_NE(receivedFence, nullptr);
+    EXPECT_EQ(receivedFence->Get(), -1);
+    EXPECT_EQ(capturedInfo.lastSwapBufferTime, 555);
+}
+
+/**
+ * Function: Proxy_ReleaseLayerBuffers_FenceNotNull_FenceWritten_FalseBranch
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. add one entry with a non-null fence
+ *                  2. verify the fence write succeeds through the first arm and the stub
+ *                     receives the fence (else-if fence == nullptr false branch)
+ */
+HWTEST_F(RSComposerToRenderConnectionProxyTest, Proxy_ReleaseLayerBuffers_FenceNotNull_FenceWritten_FalseBranch,
+    TestSize.Level1)
+{
+    sptr<RSComposerToRenderConnection> stub = sptr<RSComposerToRenderConnection>::MakeSptr();
+    ReleaseLayerBuffersInfo capturedInfo;
+    bool cbCalled = false;
+    stub->RegisterReleaseLayerBuffersCB([&](ReleaseLayerBuffersInfo& info) {
+        capturedInfo = info;
+        cbCalled = true;
+    });
+    RSComposerToRenderConnectionProxy proxy(stub->AsObject());
+
+    ReleaseLayerBuffersInfo info;
+    info.screenId = 16u;
+    sptr<SyncFence> fence = sptr<SyncFence>::MakeSptr(-1);
+    info.releaseBufferFenceVec.push_back(std::tuple(static_cast<RSLayerId>(42u), nullptr, fence));
+    info.lastSwapBufferTime = 666;
+
+    int32_t r = proxy.ReleaseLayerBuffers(info);
+    EXPECT_EQ(r, COMPOSITOR_ERROR_OK);
+    EXPECT_TRUE(cbCalled);
+    ASSERT_EQ(capturedInfo.releaseBufferFenceVec.size(), 1u);
+    sptr<SyncFence> receivedFence = std::get<2>(capturedInfo.releaseBufferFenceVec[0]);
+    EXPECT_NE(receivedFence, nullptr);
+    EXPECT_EQ(receivedFence->Get(), -1);
+    EXPECT_EQ(capturedInfo.lastSwapBufferTime, 666);
+}
+
+/**
+ * Function: Proxy_ReleaseLayerBuffers_InvalidFenceWriteFail_TrueBranch
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. fill parcel with 1 timestamp entry and null-fence entries so exactly
+ *                     12 bytes remain before the triggering entry
+ *                  2. triggering entry has null fence: WriteUint64(8)+WriteBool(4) succeed,
+ *                     invalid fence WriteInt32 fails (0 bytes remain)
+ *                  3. verify proxy returns -1 (nested !fence->WriteToMessageParcel true branch)
+ */
+HWTEST_F(
+    RSComposerToRenderConnectionProxyTest, Proxy_ReleaseLayerBuffers_InvalidFenceWriteFail_TrueBranch, TestSize.Level1)
+{
+    sptr<RSComposerToRenderConnection> stub = sptr<RSComposerToRenderConnection>::MakeSptr();
+    RSComposerToRenderConnectionProxy proxy(stub->AsObject());
+
+    ReleaseLayerBuffersInfo info;
+    info.screenId = 17u;
+    GraphicPresentTimestamp ts { GRAPHIC_DISPLAY_PTS_TIMESTAMP, 111 };
+    info.timestampVec.push_back(std::tuple(static_cast<RSLayerId>(0u), true, ts));
+    for (size_t i = 0; i < FILL_ENTRIES_FOR_INVALID_FENCE_WRITE_FAIL; ++i) {
+        info.releaseBufferFenceVec.push_back(std::tuple(static_cast<RSLayerId>(i), nullptr, nullptr));
+    }
+    // Triggering entry: null fence -> invalid fence write fails with 0 bytes remaining
+    info.releaseBufferFenceVec.push_back(std::tuple(static_cast<RSLayerId>(66666u), nullptr, nullptr));
 
     int32_t r = proxy.ReleaseLayerBuffers(info);
     EXPECT_EQ(r, -1);

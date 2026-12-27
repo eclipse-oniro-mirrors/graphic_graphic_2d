@@ -162,9 +162,9 @@ HWTEST_F(RSInterfacesTest, TakeSurfaceCaptureSoloNodeList001, TestSize.Level1)
 {
     std::shared_ptr<RSNode> node = nullptr;
     RSInterfaces& instance = RSInterfaces::GetInstance();
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> res =
-        instance.TakeSurfaceCaptureSoloNodeList(node);
-    EXPECT_TRUE(res.size() == 0);
+    auto res = instance.TakeSurfaceCaptureSoloNodeList(node);
+    EXPECT_TRUE(res.pixelMapIdPairVector.empty());
+    EXPECT_EQ(res.errorCode, CaptureError::CAPTURE_OK);
 }
 
 /**
@@ -1331,5 +1331,20 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenCursorMode001, TestSize.Level1)
     const std::vector<NodeType> cursorList = {static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE)};
     ASSERT_EQ(instance.SetVirtualScreenTypeBlackList(screenId, cursorList), SUCCESS_RET);
     ASSERT_EQ(instance.SetVirtualScreenTypeWhiteList(screenId, cursorList), SUCCESS_RET);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: test results of GetRenderServiceGLMemory
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    RSInterfaces& instance = RSInterfaces::GetInstance();
+    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+    int32_t renderPid = getpid();
+    uint64_t glMemory = instance.GetRenderServiceGLMemory(renderPid);
+    EXPECT_EQ(glMemory, 0u);
 }
 } // namespace OHOS::Rosen
