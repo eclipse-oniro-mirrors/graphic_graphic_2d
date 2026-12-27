@@ -45,9 +45,10 @@ Drawing::Rect GetLayerClipRect(const RSLayerPtr& layer, const ComposerScreenInfo
     float clipTop = static_cast<float>(dstRect.y);
     float clipRight = static_cast<float>(dstRect.w) + clipLeft;
     float clipBottom = static_cast<float>(dstRect.h) + clipTop;
-    if (composerScreenInfo.skipRogPostScale && !layer->GetRotationFixed()) {
-        float rogWidthRatio = composerScreenInfo.GetRogWidthRatio();
-        float rogHeightRatio = composerScreenInfo.GetRogHeightRatio();
+    float rogWidthRatio = composerScreenInfo.GetRogWidthRatio();
+    float rogHeightRatio = composerScreenInfo.GetRogHeightRatio();
+    if (composerScreenInfo.skipRogPostScale && !layer->GetRotationFixed() &&
+        rogWidthRatio > 0 && rogHeightRatio > 0) {
         clipLeft /= rogWidthRatio;
         clipTop /= rogHeightRatio;
         clipRight /= rogWidthRatio;
