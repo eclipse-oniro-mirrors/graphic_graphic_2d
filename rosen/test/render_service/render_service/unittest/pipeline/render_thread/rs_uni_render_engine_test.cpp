@@ -1103,7 +1103,6 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogClip_NullBufferColorLayers001, Tes
     screenInfo.phyHeight = 100;
     screenInfo.skipRogPostScale = true;
 
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
-        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
 } // namespace OHOS::Rosen
