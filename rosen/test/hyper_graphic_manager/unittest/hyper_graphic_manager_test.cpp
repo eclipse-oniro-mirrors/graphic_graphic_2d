@@ -314,6 +314,11 @@ HWTEST_F(HyperGraphicManagerTest, IsInit, Function | SmallTest | Level0)
     PART("CaseDescription") {
         STEP("1. check if IsInit() is true") {
             bool enabled = instance.IsEnabled();
+            // policyEnabled_ atomically mirrors whether the settings config exists and is non-empty
+            auto configData = instance.GetPolicyConfigData();
+            bool expectEnabled = configData != nullptr && !configData->refreshRateForSettings_.empty();
+            STEP_ASSERT_EQ(instance.policyEnabled_.load(), expectEnabled);
+            STEP_ASSERT_EQ(enabled, expectEnabled);
             if (!enabled) {
                 return;
             }

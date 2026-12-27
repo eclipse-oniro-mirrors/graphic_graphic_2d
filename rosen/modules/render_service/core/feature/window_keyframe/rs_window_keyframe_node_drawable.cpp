@@ -79,15 +79,15 @@ void RSWindowKeyFrameNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 void RSWindowKeyFrameNodeDrawable::DrawLinkedNodeOffscreenBuffer(
     RSPaintFilterCanvas& canvas, const Drawing::Rect& bounds)
 {
-    Drawing::Brush paint;
-    paint.SetAntiAlias(true);
-    canvas.AttachBrush(paint);
     if (UNLIKELY(bounds.IsEmpty() || preCachedOffscreenImg_ == nullptr)) {
         RS_LOGE("RSWindowKeyFrameNodeDrawable::DrawLinkedNodeOffscreenBuffer preCachedOffscreenImg size is invalid");
         SetDrawSkipType(DrawSkipType::SHOULD_NOT_PAINT);
         return;
     }
 
+    Drawing::Brush paint;
+    paint.SetAntiAlias(true);
+    canvas.AttachBrush(paint);
     // keep aspect ratio for scale
     Drawing::Rect srcRect;
     srcRect.left_ = 0;
