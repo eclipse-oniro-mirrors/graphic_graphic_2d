@@ -310,7 +310,7 @@ void RSDisplayNode::SetWindowRecordConfig(const RSWindowRecordConfig& config)
 void RSDisplayNode::OnBoundsSizeChanged()
 {
     auto bounds = GetStagingProperties().GetBounds();
-    ROSEN_LOGI("RSDisplayNode::%{public}s, screenId:[%{public}" PRIu64 "], displayNodeId:[%{public}" PRIu64 "], "
+    ROSEN_LOGD("RSDisplayNode::%{public}s, screenId:[%{public}" PRIu64 "], displayNodeId:[%{public}" PRIu64 "], "
                "bounds:[%{public}.2f, %{public}.2f, %{public}.2f, %{public}.2f]",
                __func__, screenId_, GetId(), bounds.x_, bounds.y_, bounds.z_, bounds.w_);
 }
