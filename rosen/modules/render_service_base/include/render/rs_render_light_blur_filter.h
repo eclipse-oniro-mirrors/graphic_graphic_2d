@@ -17,8 +17,6 @@
 
 #include "common/rs_macros.h"
 #include "render/rs_render_filter_base.h"
-#include <array>
-#include <memory>
 namespace OHOS {
 namespace Rosen {
 struct LightBlurParameter {

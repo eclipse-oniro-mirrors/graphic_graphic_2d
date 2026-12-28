@@ -199,10 +199,8 @@ std::shared_ptr<Drawing::Image> RSLightBlurShaderFilter::GetDownSample4xAndMixIm
         return nullptr;
     }
 
-    std::shared_ptr<Drawing::Image> twoFrameBeforeImage;
-    std::shared_ptr<Drawing::Image> oneFrameBeforeImage;
-    twoFrameBeforeImage = lightBlurResultCache_[0];
-    oneFrameBeforeImage = lightBlurResultCache_[1];
+    auto twoFrameBeforeImage = lightBlurResultCache_[0];
+    auto oneFrameBeforeImage = lightBlurResultCache_[1];
     if (twoFrameBeforeImage == nullptr || oneFrameBeforeImage == nullptr) {
         return nullptr;
     }
@@ -320,9 +318,8 @@ void RSLightBlurShaderFilter::UpdateLightBlurResultCache(const std::shared_ptr<D
 
 bool RSLightBlurShaderFilter::NeedClearLightBlurResultCache(Drawing::Canvas& canvas) const
 {
-    auto gpuContext = canvas.GetGPUContext().get();
-    return (lightBlurResultCache_[0] != nullptr && !lightBlurResultCache_[0]->IsValid(gpuContext)) ||
-        (lightBlurResultCache_[1] != nullptr && !lightBlurResultCache_[1]->IsValid(gpuContext));
+    return (lightBlurResultCache_[0] != nullptr && !lightBlurResultCache_[0]->IsValid(canvas.GetGPUContext().get())) ||
+        (lightBlurResultCache_[1] != nullptr && !lightBlurResultCache_[1]->IsValid(canvas.GetGPUContext().get()));
 }
 
 void RSLightBlurShaderFilter::ClearLightBlurResultCache()

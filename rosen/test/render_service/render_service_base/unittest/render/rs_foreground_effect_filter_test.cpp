@@ -814,25 +814,23 @@ HWTEST_F(RSForegroundEffectFilterTest, MakeImageWithNullCanvas, TestSize.Level1)
 }
 
 /**
- * @tc.name: ConstructorWithNaNRadiusTest
- * @tc.desc: Verify constructor handles NaN blurRadius gracefully
+ * @tc.name: ConstructorWithInvalidRadiusTest
+ * @tc.desc: Verify constructor handles NaN and infinite blurRadius gracefully
  * @tc.type: FUNC
  */
-HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithNaNRadiusTest, TestSize.Level1)
+HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithInvalidRadiusTest, TestSize.Level1)
 {
-    auto filter = std::make_shared<RSForegroundEffectFilter>(std::nanf(""));
-    EXPECT_EQ(filter->GetRadius(), 0.0f);
-}
+    constexpr float inf = std::numeric_limits<float>::infinity();
 
-/**
- * @tc.name: ConstructorWithInfRadiusTest
- * @tc.desc: Verify constructor handles infinite blurRadius gracefully
- * @tc.type: FUNC
- */
-HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithInfRadiusTest, TestSize.Level1)
-{
-    auto filter = std::make_shared<RSForegroundEffectFilter>(std::numeric_limits<float>::infinity());
-    EXPECT_EQ(filter->GetRadius(), 0.0f);
+    auto nanFilter = std::make_shared<RSForegroundEffectFilter>(std::nanf(""));
+    EXPECT_EQ(nanFilter->GetRadius(), 0.0f);
+    EXPECT_FALSE(nanFilter->IsValid());
+    EXPECT_FALSE(nanFilter->GetDescription().empty());
+
+    auto infFilter = std::make_shared<RSForegroundEffectFilter>(inf);
+    EXPECT_EQ(infFilter->GetRadius(), 0.0f);
+    EXPECT_FALSE(infFilter->IsValid());
+    EXPECT_FALSE(infFilter->GetDescription().empty());
 }
 } // namespace Rosen
 } // namespace OHOS
