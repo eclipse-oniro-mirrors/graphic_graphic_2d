@@ -201,11 +201,8 @@ std::shared_ptr<Drawing::Image> RSLightBlurShaderFilter::GetDownSample4xAndMixIm
 
     std::shared_ptr<Drawing::Image> twoFrameBeforeImage;
     std::shared_ptr<Drawing::Image> oneFrameBeforeImage;
-    {
-        std::lock_guard<std::mutex> lock(cacheMutex_);
-        twoFrameBeforeImage = lightBlurResultCache_[0];
-        oneFrameBeforeImage = lightBlurResultCache_[1];
-    }
+    twoFrameBeforeImage = lightBlurResultCache_[0];
+    oneFrameBeforeImage = lightBlurResultCache_[1];
     if (twoFrameBeforeImage == nullptr || oneFrameBeforeImage == nullptr) {
         return nullptr;
     }
@@ -258,11 +255,8 @@ void RSLightBlurShaderFilter::ApplyLightBlur(Drawing::Canvas& canvas,
     }
 
     bool hasDownSample4xShader = InitDownSample4xShader();
-    bool canDownSample4xAndMixImage = InitDownSample4xAndMixShader();
-    if (canDownSample4xAndMixImage) {
-        std::lock_guard<std::mutex> lock(cacheMutex_);
-        canDownSample4xAndMixImage = lightBlurResultCache_[0] != nullptr && lightBlurResultCache_[1] != nullptr;
-    }
+    bool canDownSample4xAndMixImage = InitDownSample4xAndMixShader() &&
+        lightBlurResultCache_[0] != nullptr && lightBlurResultCache_[1] != nullptr;
 
     auto curImage = image;
     for (int i = 0; i < MAX_DOWN_SAMPLE_NUM; ++i) {
@@ -315,7 +309,6 @@ void RSLightBlurShaderFilter::DrawImageOnCanvas(Drawing::Canvas& canvas,
 
 void RSLightBlurShaderFilter::UpdateLightBlurResultCache(const std::shared_ptr<Drawing::Image>& image)
 {
-    std::lock_guard<std::mutex> lock(cacheMutex_);
     if (lightBlurResultCache_[1] == nullptr) {
         lightBlurResultCache_[0] = image;
         lightBlurResultCache_[1] = image;
@@ -327,21 +320,13 @@ void RSLightBlurShaderFilter::UpdateLightBlurResultCache(const std::shared_ptr<D
 
 bool RSLightBlurShaderFilter::NeedClearLightBlurResultCache(Drawing::Canvas& canvas) const
 {
-    std::shared_ptr<Drawing::Image> twoFrameBeforeImage;
-    std::shared_ptr<Drawing::Image> oneFrameBeforeImage;
-    {
-        std::lock_guard<std::mutex> lock(cacheMutex_);
-        twoFrameBeforeImage = lightBlurResultCache_[0];
-        oneFrameBeforeImage = lightBlurResultCache_[1];
-    }
     auto gpuContext = canvas.GetGPUContext().get();
-    return (twoFrameBeforeImage != nullptr && !twoFrameBeforeImage->IsValid(gpuContext)) ||
-        (oneFrameBeforeImage != nullptr && !oneFrameBeforeImage->IsValid(gpuContext));
+    return (lightBlurResultCache_[0] != nullptr && !lightBlurResultCache_[0]->IsValid(gpuContext)) ||
+        (lightBlurResultCache_[1] != nullptr && !lightBlurResultCache_[1]->IsValid(gpuContext));
 }
 
 void RSLightBlurShaderFilter::ClearLightBlurResultCache()
 {
-    std::lock_guard<std::mutex> lock(cacheMutex_);
     lightBlurResultCache_[0] = nullptr;
     lightBlurResultCache_[1] = nullptr;
 }

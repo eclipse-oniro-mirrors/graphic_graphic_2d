@@ -1240,4 +1240,36 @@ HWTEST_F(RSDrawingFilterTest, RSDrawingFilterGetMemorySizeNullShaderFilter, Test
     filter.imageFilter_ = std::make_shared<Drawing::ImageFilter>();
     EXPECT_EQ(filter.GetMemorySize(), expected);
 }
+
+/**
+ * @tc.name: InsertShaderFilterNull
+ * @tc.desc: InsertShaderFilter rejects nullptr and leaves shaderFilters_ empty.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawingFilterTest, InsertShaderFilterNull, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    filter.InsertShaderFilter(nullptr);
+    EXPECT_EQ(filter.shaderFilters_.size(), 0u);
+
+    auto shader = std::make_shared<RSRenderFilterParaBase>();
+    filter.InsertShaderFilter(shader);
+    filter.InsertShaderFilter(nullptr);
+    EXPECT_EQ(filter.shaderFilters_.size(), 1u);
+}
+
+/**
+ * @tc.name: GenerateAndUpdateGEVisualEffectWithNullShaderFilter
+ * @tc.desc: GenerateAndUpdateGEVisualEffect skips null entries without crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawingFilterTest, GenerateAndUpdateGEVisualEffectWithNullShaderFilter, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    auto shader = std::make_shared<RSRenderFilterParaBase>();
+    filter.shaderFilters_.push_back(shader);
+    filter.shaderFilters_.push_back(nullptr);
+    filter.GenerateAndUpdateGEVisualEffect();
+    EXPECT_NE(filter.visualEffectContainer_, nullptr);
+}
 } // namespace OHOS::Rosen

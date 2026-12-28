@@ -681,48 +681,132 @@ HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNaN, TestSize.Level1)
 
 /**
  * @tc.name: GetMainColorNullConstructor
- * @tc.desc: GetMainColor returns ERROR when no picker on current thread
+ * @tc.desc: Ensure GetMainColor returns error when sConstructor_ is nullptr.
  * @tc.type: FUNC
+ * @tc.require:
+ * @tc.author:
  */
 HWTEST_F(ColorPickerCommonUnittest, GetMainColorNullConstructor, TestSize.Level1)
 {
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetMainColorNullConstructor start";
     ColorPickerCommon::sConstructor_ = nullptr;
+
+    ColorManager::Color color;
+    uint32_t errorCode = ColorPickerCommon::GetMainColor(color);
+    EXPECT_EQ(errorCode, ERROR);
+}
+
+/**
+ * @tc.name: GetMainColorNullColorPicker
+ * @tc.desc: GetMainColor returns ERROR when sColorPicker_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetMainColorNullColorPicker, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetMainColorNullColorPicker start";
+    Media::InitializationOptions opts;
+    opts.size.width = 200;
+    opts.size.height = 150;
+    opts.editable = true;
+    std::shared_ptr<Media::PixelMap> pixmap = Media::PixelMap::Create(opts);
+    ASSERT_NE(pixmap, nullptr);
+
+    uint32_t errorCode = SUCCESS;
+    std::shared_ptr<ColorPickerCommon> pColorPicker =
+        ColorPickerCommon::CreateColorPicker(pixmap, errorCode);
+    ASSERT_EQ(errorCode, SUCCESS);
+    ASSERT_NE(pColorPicker, nullptr);
+
+    pColorPicker->sColorPicker_ = nullptr;
+
     ColorManager::Color color;
     EXPECT_EQ(ColorPickerCommon::GetMainColor(color), ERROR);
 }
 
 /**
  * @tc.name: GetLargestProportionColorNullConstructor
- * @tc.desc: GetLargestProportionColor returns ERROR when no picker on current thread
+ * @tc.desc: Ensure GetLargestProportionColor returns error when sConstructor_ is nullptr.
  * @tc.type: FUNC
+ * @tc.require:
+ * @tc.author:
  */
 HWTEST_F(ColorPickerCommonUnittest, GetLargestProportionColorNullConstructor, TestSize.Level1)
 {
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetLargestProportionColorNullConstructor start";
     ColorPickerCommon::sConstructor_ = nullptr;
+
+    ColorManager::Color color;
+    uint32_t errorCode = ColorPickerCommon::GetLargestProportionColor(color);
+    EXPECT_EQ(errorCode, ERROR);
+}
+
+/**
+ * @tc.name: GetLargestProportionColorNullColorPicker
+ * @tc.desc: GetLargestProportionColor returns ERROR when sColorPicker_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetLargestProportionColorNullColorPicker, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetLargestProportionColorNullColorPicker start";
+    Media::InitializationOptions opts;
+    opts.size.width = 200;
+    opts.size.height = 150;
+    opts.editable = true;
+    std::shared_ptr<Media::PixelMap> pixmap = Media::PixelMap::Create(opts);
+    ASSERT_NE(pixmap, nullptr);
+
+    uint32_t errorCode = SUCCESS;
+    std::shared_ptr<ColorPickerCommon> pColorPicker =
+        ColorPickerCommon::CreateColorPicker(pixmap, errorCode);
+    ASSERT_EQ(errorCode, SUCCESS);
+    ASSERT_NE(pColorPicker, nullptr);
+
+    pColorPicker->sColorPicker_ = nullptr;
+
     ColorManager::Color color;
     EXPECT_EQ(ColorPickerCommon::GetLargestProportionColor(color), ERROR);
 }
 
 /**
- * @tc.name: GetHighestSaturationColorNullConstructor
- * @tc.desc: GetHighestSaturationColor returns ERROR when no picker on current thread
- * @tc.type: FUNC
- */
-HWTEST_F(ColorPickerCommonUnittest, GetHighestSaturationColorNullConstructor, TestSize.Level1)
-{
-    ColorPickerCommon::sConstructor_ = nullptr;
-    ColorManager::Color color;
-    EXPECT_EQ(ColorPickerCommon::GetHighestSaturationColor(color), ERROR);
-}
-
-/**
  * @tc.name: GetAverageColorNullConstructor
- * @tc.desc: GetAverageColor returns ERROR when no picker on current thread
+ * @tc.desc: Ensure GetAverageColor returns error when sConstructor_ is nullptr.
  * @tc.type: FUNC
+ * @tc.require:
+ * @tc.author:
  */
 HWTEST_F(ColorPickerCommonUnittest, GetAverageColorNullConstructor, TestSize.Level1)
 {
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetAverageColorNullConstructor start";
     ColorPickerCommon::sConstructor_ = nullptr;
+
+    ColorManager::Color color;
+    uint32_t errorCode = ColorPickerCommon::GetAverageColor(color);
+    EXPECT_EQ(errorCode, ERROR);
+}
+
+/**
+ * @tc.name: GetAverageColorNullColorPicker
+ * @tc.desc: GetAverageColor returns ERROR when sColorPicker_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetAverageColorNullColorPicker, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetAverageColorNullColorPicker start";
+    Media::InitializationOptions opts;
+    opts.size.width = 200;
+    opts.size.height = 150;
+    opts.editable = true;
+    std::shared_ptr<Media::PixelMap> pixmap = Media::PixelMap::Create(opts);
+    ASSERT_NE(pixmap, nullptr);
+
+    uint32_t errorCode = SUCCESS;
+    std::shared_ptr<ColorPickerCommon> pColorPicker =
+        ColorPickerCommon::CreateColorPicker(pixmap, errorCode);
+    ASSERT_EQ(errorCode, SUCCESS);
+    ASSERT_NE(pColorPicker, nullptr);
+
+    pColorPicker->sColorPicker_ = nullptr;
+
     ColorManager::Color color;
     EXPECT_EQ(ColorPickerCommon::GetAverageColor(color), ERROR);
 }

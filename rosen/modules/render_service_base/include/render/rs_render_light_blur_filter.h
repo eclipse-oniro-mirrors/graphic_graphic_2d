@@ -19,7 +19,6 @@
 #include "render/rs_render_filter_base.h"
 #include <array>
 #include <memory>
-#include <mutex>
 namespace OHOS {
 namespace Rosen {
 struct LightBlurParameter {
@@ -56,8 +55,8 @@ private:
 
     int radius_ {0};
     // save light blur result, if current is the nth light blur, first is the (n-2) result, second is n-1.
+    // Accessed only on the render thread; no mutex needed.
     std::array<std::shared_ptr<Drawing::Image>, 2> lightBlurResultCache_ = {nullptr, nullptr};
-    mutable std::mutex cacheMutex_;
 };
 }
 }

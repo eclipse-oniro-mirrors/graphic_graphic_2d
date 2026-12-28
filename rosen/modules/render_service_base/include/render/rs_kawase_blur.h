@@ -83,7 +83,6 @@ private:
     // To avoid downscaling artifacts, interpolate the blurred fbo with the full composited image, up to this radius
     static constexpr float kMaxCrossFadeRadius = 10.0f;
     static constexpr bool supportLargeRadius = true;
-    static constexpr float BLUR_RADIUS_LIMIT = 10000.0f; // semantic upper bound of blurRadius_
 
     std::shared_ptr<Drawing::RuntimeEffect> blurEffect_;
     std::shared_ptr<Drawing::RuntimeEffect> mixEffect_;

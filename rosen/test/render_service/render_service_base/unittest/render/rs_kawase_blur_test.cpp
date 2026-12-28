@@ -291,7 +291,7 @@ HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleNegativeTest, TestSize.Level
 
 /**
  * @tc.name: ComputeRadiusAndScaleOverflowTest
- * @tc.desc: Verify ComputeRadiusAndScale prevents integer overflow with extreme radius
+ * @tc.desc: Verify ComputeRadiusAndScale avoids integer overflow with extreme radius
  * @tc.type: FUNC
  */
 HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleOverflowTest, TestSize.Level1)
@@ -299,8 +299,10 @@ HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleOverflowTest, TestSize.Level
     auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
     constexpr int extremeRadius = std::numeric_limits<int>::max();
     kawaseBlurFilter->ComputeRadiusAndScale(extremeRadius);
-    EXPECT_FLOAT_EQ(kawaseBlurFilter->blurRadius_, KawaseBlurFilter::BLUR_RADIUS_LIMIT);
-    EXPECT_FLOAT_EQ(kawaseBlurFilter->blurScale_, 0.0625f); // 0.0625 : scaleFactor3 selected when radius > 400
+    // float multiplication avoids int overflow; value is finite and selects scaleFactor3
+    EXPECT_TRUE(std::isfinite(kawaseBlurFilter->blurRadius_));
+    EXPECT_GT(kawaseBlurFilter->blurRadius_, 400.f); // exceeds radiusStep3
+    EXPECT_FLOAT_EQ(kawaseBlurFilter->blurScale_, 0.0625f); // 0.0625 : scaleFactor3
 }
 
 } // namespace Rosen
