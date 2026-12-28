@@ -332,6 +332,75 @@ HWTEST_F(RSImageTest, DrawImageRepeatRectTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: DrawImageRepeatRectLoopTimeUpperLimitTest
+ * @tc.desc: Verify DrawImageRepeatRect returns early without drawing when loopTime reaches
+ *           REPEAT_LOOP_TIME_MAXIMUM (5,000,000): dst_ must stay untouched (default empty rect)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeUpperLimitTest, TestSize.Level1)
+{
+    // dst 1x1, frame 5000001x1, REPEAT_X: loopTime = 5,000,001 >= 5,000,000,
+    // single-axis so the legacy offscreen shortcut does not apply
+    auto image = std::make_shared<RSImage>();
+    Drawing::SamplingOptions samplingOptions;
+    Drawing::Canvas canvas;
+    image->image_ = std::make_shared<Drawing::Image>();
+    image->imageRepeat_ = ImageRepeat::REPEAT_X;
+    image->dstRect_ = RectF(0, 0, 1, 1);
+    image->frameRect_ = RectF(0, 0, 5000001, 1);
+    image->DrawImageRepeatRect(samplingOptions, canvas);
+    // early return happens before the draw loop, dst_ keeps default empty rect
+    EXPECT_EQ(image->dst_.GetLeft(), 0);
+    EXPECT_EQ(image->dst_.GetTop(), 0);
+    EXPECT_EQ(image->dst_.GetWidth(), 0);
+    EXPECT_EQ(image->dst_.GetHeight(), 0);
+}
+
+/**
+ * @tc.name: DrawImageRepeatRectLoopTimeExactLimitTest
+ * @tc.desc: Verify the upper limit branch uses >=: loopTime exactly 5,000,000 also returns early
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeExactLimitTest, TestSize.Level1)
+{
+    // dst 1x1, frame 5000000x1, REPEAT_X: loopTime = 5,000,000 (exact boundary, >= triggers)
+    auto image = std::make_shared<RSImage>();
+    Drawing::SamplingOptions samplingOptions;
+    Drawing::Canvas canvas;
+    image->image_ = std::make_shared<Drawing::Image>();
+    image->imageRepeat_ = ImageRepeat::REPEAT_X;
+    image->dstRect_ = RectF(0, 0, 1, 1);
+    image->frameRect_ = RectF(0, 0, 5000000, 1);
+    image->DrawImageRepeatRect(samplingOptions, canvas);
+    EXPECT_EQ(image->dst_.GetWidth(), 0);
+    EXPECT_EQ(image->dst_.GetHeight(), 0);
+}
+
+/**
+ * @tc.name: DrawImageRepeatRectLoopTimeBelowLimitTest
+ * @tc.desc: Contrast case: loopTime far below the upper limit, draw loop executes normally
+ *           and dst_ is set by the last iteration
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeBelowLimitTest, TestSize.Level1)
+{
+    // dst 1x1, frame 100x1, REPEAT_X: loopTime = 100 * 1 = 100 < 5,000,000
+    auto image = std::make_shared<RSImage>();
+    Drawing::SamplingOptions samplingOptions;
+    Drawing::Canvas canvas;
+    image->image_ = std::make_shared<Drawing::Image>();
+    image->imageRepeat_ = ImageRepeat::REPEAT_X;
+    image->dstRect_ = RectF(0, 0, 1, 1);
+    image->frameRect_ = RectF(0, 0, 100, 1);
+    image->DrawImageRepeatRect(samplingOptions, canvas);
+    // last iteration i = 99: dst_ = Rect(99, 0, 100, 1)
+    EXPECT_EQ(image->dst_.GetLeft(), 99);
+    EXPECT_EQ(image->dst_.GetTop(), 0);
+    EXPECT_EQ(image->dst_.GetWidth(), 1);
+    EXPECT_EQ(image->dst_.GetHeight(), 1);
+}
+
+/**
  * @tc.name: SetCompressDataTest001
  * @tc.desc: Verify function SetCompressData
  * @tc.type:FUNC

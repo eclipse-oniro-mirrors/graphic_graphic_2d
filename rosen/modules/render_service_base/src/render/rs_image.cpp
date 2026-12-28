@@ -44,6 +44,7 @@ constexpr int32_t CORNER_SIZE = 4;
 constexpr float CENTER_ALIGNED_FACTOR = 2.f;
 constexpr int32_t DEGREE_NINETY = 90;
 constexpr int32_t REPEAT_LOOP_TIME_LIMIT = 5000;
+constexpr int32_t REPEAT_LOOP_TIME_MAXIMUM = 5000000;
 #ifdef USE_VIDEO_PROCESSING_ENGINE
 constexpr int32_t CM_COMPONENT_EDR = static_cast<int32_t>(HDI::Display::Graphic::Common::V2_2::CM_COMPONENT_EDR);
 constexpr float DEFAULT_SDR_NITS = 203.0f;
@@ -617,6 +618,12 @@ void RSImage::DrawImageRepeatRect(const Drawing::SamplingOptions& samplingOption
     bool hdrImageDraw = HDRConvert(samplingOptions, canvas);
     src_ = RSPropertiesPainter::Rect2DrawingRect(srcRect_);
     uint64_t loopTime = (maxX - minX) * (maxY - minY);
+    if (loopTime > REPEAT_LOOP_TIME_MAXIMUM) {
+        RS_LOGE("RSImage draw repeat at the upper limit, looptime:%{public}" PRIu64
+                ", dstRect_:%{public}s, frameRect_:%{public}s, uniqueId_:%{public}" PRIu64,
+ 	            loopTime, dstRect_.ToString().c_str(), frameRect_.ToString().c_str(), uniqueId_);
+        return;
+    }
     bool isNeedOffscreen = (maxX - minX >= 1) &&  loopTime > REPEAT_LOOP_TIME_LIMIT;
     if (!hdrImageDraw && imageRepeat_ == ImageRepeat::REPEAT && isNeedOffscreen) {
         RS_LOGE("RSImage draw repeat too many times, looptime:%{public}" PRIu64
