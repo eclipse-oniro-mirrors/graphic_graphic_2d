@@ -41,7 +41,9 @@ HWTEST_F(RSKeyframeAnimationTest, RebuildInRender001, TestSize.Level1)
     rsUIContext->SetUITaskRunner([](const std::function<void()>& task, uint32_t delay) { task(); });
     auto keyframeAnimation = std::make_shared<RSKeyframeAnimation>(rsUIContext, property);
     keyframeAnimation->SetRebuildParam({0.5f, false});
+    EXPECT_FLOAT_EQ(keyframeAnimation->GetRebuildParam().fraction, 0.5f);
     keyframeAnimation->RebuildInRender();
+    EXPECT_FALSE(keyframeAnimation->IsRunning());
     GTEST_LOG_(INFO) << "RSKeyframeAnimationTest RebuildInRender001 end";
 }
 

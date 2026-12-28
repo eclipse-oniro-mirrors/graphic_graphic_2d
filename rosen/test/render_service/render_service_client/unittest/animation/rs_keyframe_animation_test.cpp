@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 #include "animation/rs_keyframe_animation.h"
 #include <sys/types.h>
 #include <unistd.h>
@@ -81,5 +82,23 @@ HWTEST_F(RSKeyframeAnimationTest, AddKeyFrameTest002, Level1)
     rsKeyframeAnimation.AddKeyFrame(40, 50, value, timingCurve);
 
     EXPECT_EQ(rsKeyframeAnimation.durationKeyframes_.size(), 4);
+}
+
+/**
+ * @tc.name: AddKeyFrameNaNTest
+ * @tc.desc: Verify AddKeyFrame rejects NaN and infinity fraction
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSKeyframeAnimationTest, AddKeyFrameNaNTest, Level1)
+{
+    auto value = std::make_shared<RSProperty<float>>();
+    auto rsUIContext = CreateRSUIContext();
+    RSKeyframeAnimation rsKeyframeAnimation(rsUIContext, value);
+    RSAnimationTimingCurve timingCurve;
+    rsKeyframeAnimation.AddKeyFrame(std::numeric_limits<float>::quiet_NaN(), value, timingCurve);
+    rsKeyframeAnimation.AddKeyFrame(std::numeric_limits<float>::infinity(), value, timingCurve);
+    rsKeyframeAnimation.AddKeyFrame(-0.1f, value, timingCurve);
+    rsKeyframeAnimation.AddKeyFrame(1.1f, value, timingCurve);
+    EXPECT_TRUE(rsKeyframeAnimation.keyframes_.empty());
 }
 } // namespace OHOS::Rosen

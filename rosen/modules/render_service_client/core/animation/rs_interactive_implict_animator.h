@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "animation/rs_animation.h"
@@ -91,7 +92,7 @@ public:
 
     bool IsGroupAnimator() const { return isGroupAnimator_; }
     int GetRepeatCount() const { return timingProtocol_.GetRepeatCount(); }
-    const std::vector<std::pair<std::weak_ptr<RSAnimation>, NodeId>>& GetAnimations() const { return animations_; }
+    std::vector<std::pair<std::weak_ptr<RSAnimation>, NodeId>> GetAnimations() const;
 
     void SetFinishCallBack(const std::function<void()>& finishCallback);
 
@@ -132,6 +133,7 @@ private:
     RSAnimationTimingCurve timingCurve_;
 
     std::vector<std::pair<std::weak_ptr<RSAnimation>, NodeId>> animations_;
+    mutable std::mutex animationsMutex_;
     std::function<void()> finishCallback_;
     std::weak_ptr<InteractiveAnimatorFinishCallback> animatorCallback_;
     AnimationId fractionAnimationId_ { 0 };
