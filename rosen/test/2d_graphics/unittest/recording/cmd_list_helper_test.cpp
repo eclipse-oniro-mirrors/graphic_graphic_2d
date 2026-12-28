@@ -169,6 +169,48 @@ HWTEST_F(CmdListHelperTest, GetBitmapFromCmdList002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetBitmapFromCmdList003
+ * @tc.desc: Test GetBitmapFromCmdList with invalid colorType (out of valid range).
+ * @tc.type: FUNC
+ * @tc.require: 27206
+ */
+HWTEST_F(CmdListHelperTest, GetBitmapFromCmdList003, TestSize.Level1)
+{
+    auto cmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    Bitmap bitmap;
+    BitmapFormat format = { ColorType::COLORTYPE_ALPHA_8, AlphaType::ALPHATYPE_PREMUL };
+    bitmap.Build(100, 100, format);
+    ImageHandle handle = CmdListHelper::AddBitmapToCmdList(*cmdList, bitmap);
+    EXPECT_NE(handle.size, 0);
+
+    // inject an invalid colorType beyond COLORTYPE_RGBA_1010108
+    handle.colorType = static_cast<ColorType>(static_cast<int>(COLORTYPE_RGBA_1010108) + 1);
+    auto result = CmdListHelper::GetBitmapFromCmdList(*cmdList, handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: GetBitmapFromCmdList004
+ * @tc.desc: Test GetBitmapFromCmdList with invalid alphaType (out of valid range).
+ * @tc.type: FUNC
+ * @tc.require: 27206
+ */
+HWTEST_F(CmdListHelperTest, GetBitmapFromCmdList004, TestSize.Level1)
+{
+    auto cmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    Bitmap bitmap;
+    BitmapFormat format = { ColorType::COLORTYPE_ALPHA_8, AlphaType::ALPHATYPE_PREMUL };
+    bitmap.Build(100, 100, format);
+    ImageHandle handle = CmdListHelper::AddBitmapToCmdList(*cmdList, bitmap);
+    EXPECT_NE(handle.size, 0);
+
+    // inject an invalid alphaType beyond ALPHATYPE_UNPREMUL
+    handle.alphaType = static_cast<AlphaType>(static_cast<int>(ALPHATYPE_UNPREMUL) + 1);
+    auto result = CmdListHelper::GetBitmapFromCmdList(*cmdList, handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
  * @tc.name: GetPictureFromCmdList001
  * @tc.desc: Test the GetPictureFromCmdList function.
  * @tc.type: FUNC
@@ -2096,6 +2138,66 @@ HWTEST_F(CmdListHelperTest, ValidateLattice009, TestSize.Level1)
     lattice.fColors = std::vector<Color>(1);
     EXPECT_TRUE(CmdListHelper::ValidateLattice(lattice));
 }
+
+/**
+ * @tc.name: ValidateLattice010
+ * @tc.desc: Test ValidateLattice with FIXEDCOLOR rect type and non-empty fColors (valid).
+ * @tc.type: FUNC
+ * @tc.require: 27206
+ */
+HWTEST_F(CmdListHelperTest, ValidateLattice010, TestSize.Level1)
+{
+    Lattice lattice;
+    lattice.fXCount = 2;
+    lattice.fYCount = 2;
+    lattice.fXDivs = {10, 20};
+    lattice.fYDivs = {10, 20};
+    // (fXCount+1)*(fYCount+1) = 9, mark the first rect as FIXEDCOLOR with a matching color
+    lattice.fRectTypes = std::vector<Lattice::RectType>(9, Lattice::RectType::DEFAULT);
+    lattice.fRectTypes[0] = Lattice::RectType::FIXEDCOLOR;
+    lattice.fColors = std::vector<Color>(9);
+    EXPECT_TRUE(CmdListHelper::ValidateLattice(lattice));
+}
+
+/**
+ * @tc.name: ValidateLattice011
+ * @tc.desc: Test ValidateLattice with FIXEDCOLOR rect type but empty fColors (invalid).
+ * @tc.type: FUNC
+ * @tc.require: 27206
+ */
+HWTEST_F(CmdListHelperTest, ValidateLattice011, TestSize.Level1)
+{
+    Lattice lattice;
+    lattice.fXCount = 2;
+    lattice.fYCount = 2;
+    lattice.fXDivs = {10, 20};
+    lattice.fYDivs = {10, 20};
+    lattice.fRectTypes = std::vector<Lattice::RectType>(9, Lattice::RectType::DEFAULT);
+    lattice.fRectTypes[0] = Lattice::RectType::FIXEDCOLOR;
+    // fColors is empty while a FIXEDCOLOR rect type is present
+    EXPECT_FALSE(CmdListHelper::ValidateLattice(lattice));
+}
+
+/**
+ * @tc.name: ValidateLattice012
+ * @tc.desc: Test ValidateLattice with invalid RectType enum value (out of valid range).
+ * @tc.type: FUNC
+ * @tc.require: 27206
+ */
+HWTEST_F(CmdListHelperTest, ValidateLattice012, TestSize.Level1)
+{
+    Lattice lattice;
+    lattice.fXCount = 2;
+    lattice.fYCount = 2;
+    lattice.fXDivs = {10, 20};
+    lattice.fYDivs = {10, 20};
+    lattice.fRectTypes = std::vector<Lattice::RectType>(9, Lattice::RectType::DEFAULT);
+    // inject an invalid RectType value (3) beyond FIXEDCOLOR(2)
+    lattice.fRectTypes[0] = static_cast<Lattice::RectType>(3);
+    lattice.fColors = std::vector<Color>(9);
+    EXPECT_FALSE(CmdListHelper::ValidateLattice(lattice));
+}
+
 /**
  * @tc.name: GetShaderEffectFromCmdListInvalidType001
  * @tc.desc: Test GetShaderEffectFromCmdList type validation with type=0 (NO_TYPE, valid min).
