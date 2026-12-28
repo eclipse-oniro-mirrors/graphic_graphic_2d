@@ -619,8 +619,7 @@ void RSImage::DrawImageRepeatRect(const Drawing::SamplingOptions& samplingOption
     src_ = RSPropertiesPainter::Rect2DrawingRect(srcRect_);
     uint64_t repeatX = static_cast<uint64_t>(maxX) - static_cast<uint64_t>(minX) + 1;
     uint64_t repeatY = static_cast<uint64_t>(maxY) - static_cast<uint64_t>(minY) + 1;
-    if ( repeatX >= REPEAT_LOOP_TIME_MAXIMUM || 
-        repeatY >= REPEAT_LOOP_TIME_MAXIMUM ) {
+    if (repeatX >= REPEAT_LOOP_TIME_MAXIMUM || repeatY >= REPEAT_LOOP_TIME_MAXIMUM) {
         RS_LOGE("RSImage draw repeat at the upper limit, repeatX:%{public}" PRIu64
                 ", repeatY:%{public}" PRIu64 ", dstRect_:%{public}s, frameRect_:%{public}s,"
                 " uniqueId_:%{public}" PRIu64,
