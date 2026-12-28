@@ -334,16 +334,17 @@ HWTEST_F(RSColorExtractTest, GetNFeatureColorsTest, TestSize.Level1)
 {
     extract->GetNFeatureColors(0);
     EXPECT_EQ(extract->colorValLen_, 0);
-    Drawing::ImageInfo imageInfo(
-        1, 1, Drawing::ColorType::COLORTYPE_UNKNOWN,
-        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
-    int addr = 1;
-    size_t rowBytes = 1;
-    pixmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
-    auto extract2 = std::make_shared<RSColorExtract>(pixmap);
-    extract2->GetNFeatureColors(0);
+    Drawing::ImageInfo imageInfo(2, 1, Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_PREMUL, nullptr);
+    uint32_t pixels[] = { 0xFF000000u, 0xFFFFFFFFu };
+    auto image = std::make_shared<Drawing::Pixmap>(imageInfo, pixels, sizeof(pixels));
+    auto extract2 = std::make_shared<RSColorExtract>(image);
 
-    // Verify a non-empty image returns one representative color for a zero request.
+    // The constructor has already extracted both distinct colors with the default request.
+    ASSERT_EQ(extract2->featureColors_.size(), 2u);
+
+    // A zero request must recompute one representative color instead of keeping the old result.
+    extract2->GetNFeatureColors(0);
     EXPECT_EQ(extract2->featureColors_.size(), 1u);
 
     extract2->GetNFeatureColors(1);
