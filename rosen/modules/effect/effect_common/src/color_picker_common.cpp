@@ -150,7 +150,6 @@ uint32_t ColorPickerCommon::GetAverageColor(ColorManager::Color& color)
 bool ColorPickerCommon::IsBlackOrWhiteOrGrayColor(uint32_t color, uint32_t& errorCode)
 {
     bool rst = false;
-    errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
     if (thisColorPicker != nullptr) {
         thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
