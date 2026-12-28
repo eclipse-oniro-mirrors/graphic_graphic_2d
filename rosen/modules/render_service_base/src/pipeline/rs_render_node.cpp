@@ -2791,10 +2791,16 @@ void RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationChanged
             dirtySlots_.count(RSDrawableSlot::BACKGROUND_IMAGE) ||
             dirtySlots_.count(RSDrawableSlot::MATERIAL_FILTER) ||
             dirtySlots_.count(RSDrawableSlot::MATERIAL_SHADER);
+
+    auto materialFilterRelatedDirty = dirtySlots_.count(RSDrawableSlot::MASK) ||
+        dirtySlots_.count(RSDrawableSlot::TRANSITION) ||
+        dirtySlots_.count(RSDrawableSlot::COLOR_PICKER) ||
+        dirtySlots_.count(RSDrawableSlot::SPATIAL_EFFECT);
+
     const auto& properties = GetRenderProperties();
 
     RSCacheFilterParaArray filterCacheHandles {
-        RSCacheFilterPara{properties.GetMaterialFilter() != nullptr && rotationClear,
+        RSCacheFilterPara{properties.GetMaterialFilter() != nullptr && (rotationClear || materialFilterRelatedDirty),
             RSDrawableSlot::MATERIAL_FILTER},
         RSCacheFilterPara{properties.GetBackgroundFilter() != nullptr && (rotationClear || bgDirty),
             RSDrawableSlot::BACKGROUND_FILTER},
