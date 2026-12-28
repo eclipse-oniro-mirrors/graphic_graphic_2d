@@ -4988,6 +4988,12 @@ HWTEST_F(RSUniHwcVisitorTest, DisableSolidLayerByDstRectNEBounds003, TestSize.Le
     surfaceNode->SetDstRect({-50, -50, 300, 300});
     rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
     EXPECT_TRUE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
+
+    // dstRect bottom is short by exactly 1px, other edges strictly equal: exempted, solidLayer keeps enabled
+    stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
+    surfaceNode->SetDstRect({0, 0, 200, 199});
+    rsUniHwcVisitor->DisableSolidLayerByDstRectNEBounds(*surfaceNode);
+    EXPECT_TRUE(stagingSurfaceParams->GetIsHwcEnabledBySolidLayer());
 }
 
 /**
