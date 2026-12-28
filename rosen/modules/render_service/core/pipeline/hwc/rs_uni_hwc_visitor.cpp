@@ -155,15 +155,6 @@ void RSUniHwcVisitor::UpdateHwcNodeByTransform(RSSurfaceRenderNode& node, const 
         return;
     }
 
-    // Temporarily Special Customized Bugfix For Alipay.Scan before Api18
-    if (node.GetName().find("com.alipay.scan") != std::string::npos) {
-        RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " disabled by renderfit"
-            ", isFrameGravityNewVersionEnabled:%d", node.GetName().c_str(), node.GetId(),
-            node.GetFrameGravityNewVersionEnabled());
-        node.SetHardwareForcedDisabledState(true);
-    }
-    // Bugfix End
-
     const uint32_t apiCompatibleVersion = node.GetApiCompatibleVersion();
     auto surfaceParams = static_cast<RSSurfaceRenderParams *>(node.GetStagingRenderParams().get());
     (node.IsRosenWeb() || surfaceParams->GetIsHwcEnabledBySolidLayer() ||
@@ -421,12 +412,22 @@ void RSUniHwcVisitor::DisableSolidLayerByDstRectNEBounds(RSSurfaceRenderNode& no
         return;
     }
     // Disable solidLayer when dstRect (self-drawing area) is smaller than boundsRect (hole area)
-    if (!node.GetRenderProperties().GetBoundsGeometry()->GetAbsRect().IsInsideOf(node.GetDstRect())) {
-        node.SetHardwareForcedDisabledState(true);
+    const auto& dstRect = node.GetDstRect();
+    const auto& boundsRect = node.GetRenderProperties().GetBoundsGeometry()->GetAbsRect();
+    if (!boundsRect.IsInsideOf(dstRect)) {
+        // Exempt 1px bottom shortfall: left/top/right strictly equal, bottom off by exactly 1 pixel, still go DSS
+        bool bottomOffByOne = (dstRect.left_ == boundsRect.left_) && (dstRect.top_ == boundsRect.top_) &&
+            (dstRect.GetRight() == boundsRect.GetRight()) && (dstRect.GetBottom() + 1 == boundsRect.GetBottom());
+        if (bottomOffByOne) {
+            return;
+        }
         stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(false);
         DecreaseSolidLayerHwcEnableCount();
-        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: disabled by dstRect smaller than boundsRect, name: %{public}s",
-            node.GetName().c_str());
+        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: disabled by dstRect smaller than boundsRect, name: %{public}s, "
+            "dstRect [%{public}d, %{public}d, %{public}d, %{public}d], "
+            "bounds [%{public}d, %{public}d, %{public}d, %{public}d]",
+            node.GetName().c_str(), dstRect.left_, dstRect.top_, dstRect.GetWidth(), dstRect.GetHeight(),
+            boundsRect.left_, boundsRect.top_, boundsRect.GetWidth(), boundsRect.GetHeight());
         RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " disabled by solidLayer and "
             "dstRect smaller than boundsRect", node.GetName().c_str(), node.GetId());
     }
