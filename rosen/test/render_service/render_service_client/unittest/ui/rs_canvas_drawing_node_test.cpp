@@ -19,6 +19,8 @@
 #include "modifier_render_thread/rs_canvas_modifiers_draw_agent.h"
 #include "image/gpu_context.h"
 #include "platform/drawing/rs_surface.h"
+#include "platform/ohos/backend/rs_surface_ohos_vulkan.h"
+#include "iconsumer_surface.h"
 #endif
 #include "modifier_ng/rs_render_modifier_ng.h"
 #include "ui/rs_canvas_drawing_node.h"
@@ -629,6 +631,29 @@ public:
     int setRenderContextCount_ = 0;
 };
 
+// RSSurfaceOhosVulkan-derived surface for the case that really runs DetachDrawable: it unconditionally casts
+// producerSurface_ to RSSurfaceOhosVulkan, which is only legal on such a derivative.
+// SetRenderContext is still counted so the rebind on the target thread can be asserted.
+class TestSurfaceOhosVulkanForSetContext : public RSSurfaceOhosVulkan {
+public:
+    explicit TestSurfaceOhosVulkanForSetContext(const sptr<Surface>& producer) : RSSurfaceOhosVulkan(producer) {}
+
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override
+    {
+        RSSurfaceOhosVulkan::SetRenderContext(context);
+        setRenderContextCount_++;
+    }
+
+    int setRenderContextCount_ = 0;
+};
+
+std::shared_ptr<TestSurfaceOhosVulkanForSetContext> CreateSetContextTestProducerSurface()
+{
+    sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("SetContextTestSurface");
+    sptr<IBufferProducer> bp = cSurface->GetProducer();
+    return std::make_shared<TestSurfaceOhosVulkanForSetContext>(Surface::CreateSurfaceAsProducer(bp));
+}
+
 /**
  * @tc.name: RenderInClientTest001
  * @tc.desc: Test RenderInClient with null drawCmdList
@@ -1065,7 +1090,8 @@ HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_003_NullNewContext, TestSize.Le
 
 /**
  * @tc.name: SetRSUIContext_004_MigratesDrawableToNewContext
- * @tc.desc: Test SetRSUIContext moves the drawable from old context agent to the new one
+ * @tc.desc: Test SetRSUIContext moves the drawable from old context agent to the new one, with a
+ *           RSSurfaceOhosVulkan-derived producer surface as required by DetachDrawable
  * @tc.type: FUNC
  */
 HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_004_MigratesDrawableToNewContext, TestSize.Level1)
@@ -1079,8 +1105,10 @@ HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_004_MigratesDrawableToNewContex
     ASSERT_NE(node, nullptr);
     auto oldAgent = oldContext->GetCanvasModifiersDrawAgent(true);
     ASSERT_NE(oldAgent, nullptr);
-    // seed a drawable for this node on the old context's draw, as a real draw thread would
-    auto stub = std::make_shared<RSSurfaceStubForTest>();
+    // seed a drawable for this node on the old context's draw, as a real draw thread would;
+    // the producer surface must derive from RSSurfaceOhosVulkan because DetachDrawable casts it to that type
+    auto stub = CreateSetContextTestProducerSurface();
+    ASSERT_NE(stub, nullptr);
     auto& drawable = oldAgent->canvasModifiersDraw_->drawableMap_[node->GetId()];
     drawable.nodeId_ = node->GetId();
     drawable.hasDrawn_ = false;
