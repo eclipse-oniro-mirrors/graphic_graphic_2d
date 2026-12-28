@@ -421,6 +421,7 @@ void RSUniHwcVisitor::DisableSolidLayerByDstRectNEBounds(RSSurfaceRenderNode& no
         if (bottomOffByOne) {
             return;
         }
+        node.SetHardwareForcedDisabledState(true);
         stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(false);
         DecreaseSolidLayerHwcEnableCount();
         RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: disabled by dstRect smaller than boundsRect, name: %{public}s, "
