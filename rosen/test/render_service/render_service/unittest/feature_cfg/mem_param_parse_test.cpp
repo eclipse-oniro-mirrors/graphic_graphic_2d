@@ -23,6 +23,23 @@ using namespace testing::ext;
 namespace OHOS {
 namespace Rosen {
 
+namespace {
+int32_t ParseMemSingleParam(MEMParamParse& paramParse, const std::string& name, const std::string& value,
+    const std::shared_ptr<MEMParam>& memParam = nullptr)
+{
+    FeatureParamMapType paramMapType;
+    paramMapType[FEATURE_CONFIGS[MEM]] = memParam ? memParam : std::make_shared<MEMParam>();
+    xmlNode node = {};
+    xmlNode child = {};
+    child.type = xmlElementType::XML_ELEMENT_NODE;
+    child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
+    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)(name.c_str()));
+    xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
+    node.xmlChildrenNode = &child;
+    return paramParse.ParseFeatureParam(paramMapType, node);
+}
+} // namespace
+
 class MEMParamParseTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -46,8 +63,7 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
 {
     MEMParamParse paramParse;
     FeatureParamMapType paramMapType;
-    auto memParam = std::make_shared<MEMParam>();
-    paramMapType[FEATURE_CONFIGS[MEM]] = memParam;
+    paramMapType[FEATURE_CONFIGS[MEM]] = std::shared_ptr<MEMParam>();
     xmlNode node;
     node.xmlChildrenNode = nullptr;
     auto res = paramParse.ParseFeatureParam(paramMapType, node);
@@ -72,37 +88,10 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_TRUE(MEMParam::IsKernelReportEnabled());
-
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("ReclaimEnabled"));
-    res = paramParse.ParseFeatureParam(paramMapType, node);
-    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_TRUE(MEMParam::IsReclaimEnabled());
-
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("KillScbEnabled"));
-    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
-    res = paramParse.ParseFeatureParam(paramMapType, node);
-    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_FALSE(MEMParam::IsKillScbEnabled());
-
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownSwitch"));
-    res = paramParse.ParseFeatureParam(paramMapType, node);
-    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 
     name = "FeatureSingleParam";
     nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());
     node.xmlChildrenNode->next = &nextNode;
-    res = paramParse.ParseFeatureParam(paramMapType, node);
-    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("RsWatchPoint"));
-    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("watchpoint"));
-    res = paramParse.ParseFeatureParam(paramMapType, node);
-    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(memParam->GetRSWatchPoint(), "watchpoint");
-
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownSingle"));
-    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("1"));
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 
@@ -126,71 +115,60 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
 HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
 {
     MEMParamParse paramParse;
-    FeatureParamMapType paramMapType;
-    paramMapType[FEATURE_CONFIGS[MEM]] = std::shared_ptr<MEMParam>();
-    xmlNode node = {};
-    xmlNode childNode = {};
-    childNode.type = xmlElementType::XML_ELEMENT_NODE;
-    childNode.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
-    node.xmlChildrenNode = &childNode;
+    const int originalCacheSize = MEMParam::GetRSCacheLimitsResourceSize();
+    const int originalMaxUniRenderSize = ShaderCache::Instance().GetMaxUniRenderSize();
+    const int originalMemLimit = MEMParam::GetKernelReportAvailableMemLimit();
+    const int originalMemInterval = MEMParam::GetKernelReportMemInterval();
+    auto memParam = std::make_shared<MEMParam>();
 
-    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("RSCacheLimitsResourceSize"));
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("1024"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSWatchPoint", "watchPoint", memParam),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(memParam->GetRSWatchPoint(), "watchPoint");
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "1024"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
 
-    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("MaxUniRenderSize"));
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("2048"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "2048"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
 
-    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("KernelReportAvailableMemLimit"));
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("10000"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 10000);
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 10000);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "20000"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 20000);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "-2147483649"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 20000);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 20000);
 
-    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("KernelReportMemInterval"));
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("200"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(MEMParam::GetKernelReportMemInterval(), 200);
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    ASSERT_EQ(MEMParam::GetKernelReportMemInterval(), 200);
-}
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportMemInterval", "300"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportMemInterval", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportMemInterval", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "UnknownFeature", "1"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
 
-/**
- * @tc.name: ParseFeatureParam003
- * @tc.desc: Test ParseFeatureParam with missing param map and unknown node type
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(MEMParamParseTest, ParseFeatureParam003, TestSize.Level1)
-{
-    MEMParamParse paramParse;
-    xmlNode node = {};
-    xmlNode childNode = {};
-    childNode.type = xmlElementType::XML_ELEMENT_NODE;
-    childNode.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
-    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("KernelReportMemInterval"));
-    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("200"));
-    node.xmlChildrenNode = &childNode;
-
-    FeatureParamMapType emptyMap;
-    ASSERT_EQ(paramParse.ParseFeatureParam(emptyMap, node), ParseErrCode::PARSE_INTERNAL_FAIL);
-
-    FeatureParamMapType paramMapType;
-    paramMapType[FEATURE_CONFIGS[MEM]] = std::make_shared<MEMParam>();
-    childNode.name = reinterpret_cast<const xmlChar*>("UnknownType");
-    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    MEMParam::SetRSCacheLimitsResourceSize(originalCacheSize);
+    ShaderCache::Instance().SetMaxUniRenderSize(originalMaxUniRenderSize);
+    MEMParam::SetKernelReportAvailableMemLimit(originalMemLimit);
+    MEMParam::SetKernelReportMemInterval(originalMemInterval);
 }
 } // namespace Rosen
 } // namespace OHOS

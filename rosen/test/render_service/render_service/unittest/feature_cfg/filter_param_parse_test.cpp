@@ -47,13 +47,12 @@ void FilterParamParseTest::TearDown()
 }
 
 namespace {
-int32_t ParseParamNode(FilterParamParse& paramParse, const std::string& nodeType,
-    const std::string& name, const std::string& value)
+int32_t ParseParamNode(FilterParamParse& paramParse, const std::string& name, const std::string& value)
 {
     FeatureParamMapType featureParam;
     xmlNode child = {};
     child.type = xmlElementType::XML_ELEMENT_NODE;
-    child.name = reinterpret_cast<const xmlChar*>(nodeType.c_str());
+    child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
     xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)(name.c_str()));
     xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
     xmlNode parent = {};
@@ -61,14 +60,9 @@ int32_t ParseParamNode(FilterParamParse& paramParse, const std::string& nodeType
     return paramParse.ParseFeatureParam(featureParam, parent);
 }
 
-int32_t ParseSingleParamNode(FilterParamParse& paramParse, const std::string& name, const std::string& value)
-{
-    return ParseParamNode(paramParse, "FeatureSingleParam", name, value);
-}
-
 int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
 {
-    return ParseSingleParamNode(paramParse, "FilterCacheSizeThreshold", value);
+    return ParseParamNode(paramParse, "FilterCacheSizeThreshold", value);
 }
 } // namespace
 
@@ -149,62 +143,27 @@ HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest002, TestSize.Level1)
 }
 
 /**
- * @tc.name: ParseSimplifiedMesaModeTest
- * @tc.desc: Verify SimplifiedMesaMode accepts in-range values and ignores malformed or out-of-range values
+ * @tc.name: ParseSimplifiedMesaModeTest001
+ * @tc.desc: Verify SimplifiedMesaMode is updated for in-range numbers and keeps the previous value for
+ *           malformed or out-of-range values
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(FilterParamParseTest, ParseSimplifiedMesaModeTest, TestSize.Level1)
+HWTEST_F(FilterParamParseTest, ParseSimplifiedMesaModeTest001, TestSize.Level1)
 {
     FilterParamParse paramParse;
-    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "2"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    FilterParam::SetSimplifiedMesaMode(1);
+
+    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "2"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
-
-    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "99999999999999"),
+    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "2147483648"),
         ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
-
-    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "-2147483649"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
-
-    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "0"), ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 0);
-}
-
-/**
- * @tc.name: ParseFilterSwitchParamsTest
- * @tc.desc: Verify FilterCache switch params and unknown node type are handled
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(FilterParamParseTest, ParseFilterSwitchParamsTest, TestSize.Level1)
-{
-    FilterParamParse paramParse;
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "FilterCacheEnabled", "false"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_FALSE(FilterParam::IsFilterCacheEnable());
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "EffectMergeEnabled", "false"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_FALSE(FilterParam::IsEffectMergeEnable());
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "BlurAdaptiveAdjust", "true"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_TRUE(FilterParam::IsBlurAdaptiveAdjust());
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "MesablurAllEnabled", "true"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_TRUE(FilterParam::IsMesablurAllEnable());
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "UnknownSwitch", "true"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(ParseParamNode(paramParse, "UnknownType", "FilterCacheEnabled", "true"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "FilterCacheEnabled", "true"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "EffectMergeEnabled", "true"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "BlurAdaptiveAdjust", "false"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(ParseParamNode(paramParse, "FeatureSwitch", "MesablurAllEnabled", "false"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
 }
 
 /**

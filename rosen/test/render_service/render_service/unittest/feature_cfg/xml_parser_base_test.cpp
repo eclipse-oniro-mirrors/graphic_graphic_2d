@@ -69,7 +69,7 @@ HWTEST_F(XmlParserBaseTest, LoadGraphicConfiguration, Function | SmallTest | Lev
 
 /**
  * @tc.name: IsNumber
- * @tc.desc: Verify IsNumber handles valid numbers and malformed strings
+ * @tc.desc: Verify IsNumber accepts well-formed numeric strings within the length limit and rejects malformed ones
  * @tc.type: FUNC
  */
 HWTEST_F(XmlParserBaseTest, IsNumber, Function | SmallTest | Level1)
@@ -83,32 +83,60 @@ HWTEST_F(XmlParserBaseTest, IsNumber, Function | SmallTest | Level1)
     EXPECT_TRUE(XMLParserBase::IsNumber("-123"));
     EXPECT_TRUE(XMLParserBase::IsNumber(std::to_string(MAX_INT32)));
     EXPECT_TRUE(XMLParserBase::IsNumber(std::to_string(MIN_INT32)));
+    // IsNumber only validates the format; the int32 range is checked by ParseInt.
+    EXPECT_TRUE(XMLParserBase::IsNumber("2147483648"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("-2147483649"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("99999999999999"));
     EXPECT_FALSE(XMLParserBase::IsNumber(""));
     EXPECT_FALSE(XMLParserBase::IsNumber("-"));
     EXPECT_FALSE(XMLParserBase::IsNumber("-1a"));
     EXPECT_FALSE(XMLParserBase::IsNumber("123abc"));
-    EXPECT_TRUE(XMLParserBase::IsNumber("2147483648"));
-    EXPECT_TRUE(XMLParserBase::IsNumber("-2147483649"));
-    EXPECT_TRUE(XMLParserBase::IsNumber("99999999999999"));
     EXPECT_FALSE(XMLParserBase::IsNumber(std::string(MAX_LENGTH, '1')));
 }
 
 /**
  * @tc.name: ParseInt32
- * @tc.desc: Verify ParseInt32 parses valid int32 values and rejects invalid or out-of-range strings
+ * @tc.desc: Verify ParseInt32 parses in-range int32 values and rejects malformed or out-of-range strings
  * @tc.type: FUNC
  */
 HWTEST_F(XmlParserBaseTest, ParseInt32, Function | SmallTest | Level1)
 {
+    constexpr int32_t MAX_INT32 = 2147483647;
+    constexpr int32_t MIN_INT32 = -2147483648;
+    constexpr size_t MAX_LENGTH = 21;
+    constexpr int32_t PREVIOUS_VALUE = 123;
     int32_t value = 0;
+
+    EXPECT_TRUE(XMLParserBase::ParseInt32("0", value));
+    EXPECT_EQ(value, 0);
     EXPECT_TRUE(XMLParserBase::ParseInt32("123", value));
     EXPECT_EQ(value, 123);
     EXPECT_TRUE(XMLParserBase::ParseInt32("-123", value));
     EXPECT_EQ(value, -123);
-    EXPECT_FALSE(XMLParserBase::ParseInt32("abc", value));
+    EXPECT_TRUE(XMLParserBase::ParseInt32(std::to_string(MAX_INT32), value));
+    EXPECT_EQ(value, MAX_INT32);
+    EXPECT_TRUE(XMLParserBase::ParseInt32(std::to_string(MIN_INT32), value));
+    EXPECT_EQ(value, MIN_INT32);
+
+    value = PREVIOUS_VALUE;
+    EXPECT_FALSE(XMLParserBase::ParseInt32("", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
+    EXPECT_FALSE(XMLParserBase::ParseInt32("-", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
+    EXPECT_FALSE(XMLParserBase::ParseInt32("-1a", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
+    EXPECT_FALSE(XMLParserBase::ParseInt32("123abc", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("2147483648", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("-2147483649", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
+    EXPECT_FALSE(XMLParserBase::ParseInt32("99999999999999", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("99999999999999999999", value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
+    EXPECT_FALSE(XMLParserBase::ParseInt32(std::string(MAX_LENGTH, '1'), value));
+    EXPECT_EQ(value, PREVIOUS_VALUE);
 }
 
 /**
