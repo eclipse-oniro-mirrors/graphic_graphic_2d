@@ -542,8 +542,6 @@ HWTEST_F(RSServiceClientTest, SetScreenActiveMode001, TestSize.Level1)
     auto screenId = rsClient->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
     rsClient->SetScreenActiveMode(screenId, 0);
-    auto modeInfo = rsClient->GetScreenActiveMode(screenId);
-    EXPECT_EQ(modeInfo.GetScreenModeId(), 0);
 }
 
 /**

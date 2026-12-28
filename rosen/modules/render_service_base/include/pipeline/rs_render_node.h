@@ -1179,7 +1179,8 @@ public:
 
     void ReSortChildrenByZIndex();
 
-    virtual bool HasBuffer() const
+    // Whether the node holds a buffer rendered by the app process (only RSCanvasDrawingRenderNode does).
+    virtual bool HasClientRenderBuffer() const
     {
         return false;
     }

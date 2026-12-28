@@ -188,6 +188,9 @@ void RSDisplaySoloist::SetSubFrameRateLinkerEnable(bool enabled)
 bool RSDisplaySoloist::JudgeWhetherSkip(TimestampType timestamp)
 {
     int32_t vsyncRate = GetVSyncRate();
+    if (vsyncRate <= 0) {
+        return false;
+    }
     drawFPS_ = FindMatchedRefreshRate(vsyncRate, frameRateRange_.preferred_);
     if (drawFPS_ < frameRateRange_.min_ || drawFPS_ > frameRateRange_.max_) {
         drawFPS_ = SearchMatchedRate(frameRateRange_, vsyncRate);
@@ -199,6 +202,9 @@ bool RSDisplaySoloist::JudgeWhetherSkip(TimestampType timestamp)
 
     int32_t currRate = vsyncRate / drawFPS_;
     int64_t currVsyncPeriod = GetVSyncPeriod();
+    if (currVsyncPeriod <= 0) {
+        return false;
+    }
     timestamp_ = timestamp;
     targetTimestamp_ = timestamp + currRate * currVsyncPeriod;
 
@@ -222,7 +228,7 @@ bool RSDisplaySoloist::JudgeWhetherSkip(TimestampType timestamp)
 
 bool RSDisplaySoloist::IsCommonDivisor(int32_t expectedRate, int32_t vsyncRate)
 {
-    if (expectedRate == 0 || vsyncRate == 0) {
+    if (expectedRate <= 0 || vsyncRate <= 0) {
         return false;
     }
 
@@ -354,6 +360,9 @@ int32_t RSDisplaySoloist::GetVSyncRate()
     if (vsyncPeriod == 0 && !useExclusiveThread_) {
         RSDisplaySoloistManager& soloistManager = RSDisplaySoloistManager::GetInstance();
         vsyncPeriod = soloistManager.GetVSyncPeriod();
+    }
+    if (vsyncPeriod <= 0) {
+        return 0;
     }
     int32_t approximateRate = static_cast<int32_t>(std::ceil(SECOND_IN_NANO / vsyncPeriod));
     std::call_once(COMPUTE_FACTORS_FLAG, [this] () { FindAllRefreshRateFactors(); });

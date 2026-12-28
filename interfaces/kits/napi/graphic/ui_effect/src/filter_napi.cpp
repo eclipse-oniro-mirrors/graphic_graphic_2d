@@ -267,7 +267,7 @@ napi_value FilterNapi::SetBlur(napi_env env, napi_callback_info info)
         }
     }
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, _this, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, _this, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetBlur napi_unwrap fail"));
     std::shared_ptr<FilterBlurPara> para = std::make_shared<FilterBlurPara>();
@@ -353,7 +353,7 @@ napi_value FilterNapi::SetPixelStretch(napi_env env, napi_callback_info info)
     }
     para->SetTileMode(tileMode);
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetPixelStretch napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -412,7 +412,7 @@ napi_value FilterNapi::SetBezierWarp(napi_env env, napi_callback_info info)
         FILTER_LOG_E("FilterNapi SetBezierWarp coordinates fail"));
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetBezierWarp napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -470,7 +470,7 @@ napi_value FilterNapi::SetContentLight(napi_env env, napi_callback_info info)
     para->SetLightIntensity(lightIntensity);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetContentLight napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -532,7 +532,7 @@ napi_value FilterNapi::SetHeatDistortion(napi_env env, napi_callback_info info)
     para->SetProgress(progress);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetHeatDistortion napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -599,7 +599,7 @@ napi_value FilterNapi::SetBlurBubblesRise(napi_env env, napi_callback_info info)
     para->SetMaskImage(maskImage);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetBlurBubblesRise napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -704,7 +704,7 @@ napi_value FilterNapi::SetRadiusGradientBlurPara(napi_env env, napi_callback_inf
     para->SetDirection(direction);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetRadiusGradientBlurPara napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -788,7 +788,7 @@ napi_value FilterNapi::SetWaterRipple(napi_env env, napi_callback_info info)
     para->SetRippleMode(rippleMode);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetWaterRipple napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -823,7 +823,7 @@ napi_value FilterNapi::SetFlyOut(napi_env env, napi_callback_info info)
     para->SetFlyMode(flyMode);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetWaterRipple napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -915,7 +915,7 @@ napi_value FilterNapi::SetColorGradient(napi_env env, napi_callback_info info)
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetColorGradient napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -955,7 +955,7 @@ napi_value FilterNapi::SetSpinBlur(napi_env env, napi_callback_info info)
     para->SetSamples(samples);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetSpinBlur napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -991,7 +991,7 @@ napi_value FilterNapi::SetHaloBloom(napi_env env, napi_callback_info info)
     para->SetGlowExposure(glowExposure);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetHaloBloom napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -1020,7 +1020,7 @@ napi_value FilterNapi::SetDistort(napi_env env, napi_callback_info info)
         }
     }
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetDistort napi_unwrap fail"));
     std::shared_ptr<DistortPara> para = std::make_shared<DistortPara>();
@@ -1058,7 +1058,7 @@ napi_value FilterNapi::SetDisplacementDistort(napi_env env, napi_callback_info i
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetDisplacementDistort unwrap filterObj fail"));
     filterObj->AddPara(para);
@@ -1105,7 +1105,7 @@ napi_value FilterNapi::SetEdgeLight(napi_env env, napi_callback_info info)
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetEdgeLight unwrap filterObj fail"));
     filterObj->AddPara(para);
@@ -1158,7 +1158,7 @@ napi_value FilterNapi::SetMaskDirectionLight(napi_env env, napi_callback_info in
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, thisVar,
         FILTER_LOG_E("FilterNapi SetMaskDirectionLight unwrap filterObj fail"));
     filterObj->AddPara(para);
@@ -1207,7 +1207,7 @@ napi_value FilterNapi::SetHDRBrightnessRatio(napi_env env, napi_callback_info in
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetHDRBrightnessRatio filterObj is nullptr"));
 
@@ -1259,7 +1259,7 @@ napi_value FilterNapi::SetMaskTransition(napi_env env, napi_callback_info info)
     para->SetInverse(inverse);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetMaskTransition napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -1332,7 +1332,7 @@ napi_value FilterNapi::SetMaskDispersion(napi_env env, napi_callback_info info)
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetMaskDispersion unwrap filterObj fail"));
     filterObj->AddPara(para);
@@ -1369,7 +1369,7 @@ napi_value FilterNapi::SetVariableRadiusBlur(napi_env env, napi_callback_info in
     para->SetMask(mask->GetMaskPara());
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetVariableRadiusBlur napi_unwrap fail"));
     filterObj->AddPara(para);
@@ -1421,7 +1421,7 @@ napi_value FilterNapi::SetMotionBlur(napi_env env, napi_callback_info info)
     para->SetSampleCount(sampleCount);
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi::SetMotionBlur napi_unwrap fail"));
 
@@ -1485,7 +1485,7 @@ napi_value FilterNapi::SetMapColorByBrightness(napi_env env, napi_callback_info 
     }
 
     Filter* filterObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&filterObj));
+    status = napi_unwrap_s(env, thisVar, &FILTER_TYPE_TAG, reinterpret_cast<void**>(&filterObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && filterObj != nullptr, nullptr,
         FILTER_LOG_E("FilterNapi SetMapColorByBrightness napi_unwrap fail"));
 

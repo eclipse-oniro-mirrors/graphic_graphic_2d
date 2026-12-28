@@ -610,7 +610,7 @@ bool RefBase::OnAttemptPromoted(const void*)
     return true;
 }
 
-#ifdef OHOS_PLATFORM
+#ifndef EMULATOR_PLATFORM
 bool RefBase::CanPromote()
 {
     return true;

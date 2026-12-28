@@ -191,6 +191,9 @@ public:
     // set thermal frame rate limit, 0 means no limit
     void SetThermalFrameRateLimit(uint32_t frameRate);
 
+    // used by rs fast consume
+    void TriggerRsFastConsumeRequest();
+
     // used by VRate
     std::vector<uint64_t> GetSurfaceNodeLinkerIds(uint64_t windowNodeId);
     std::vector<uint64_t> GetVsyncNameLinkerIds(uint32_t pid, const std::string &name);

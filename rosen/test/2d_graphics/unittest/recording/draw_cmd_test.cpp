@@ -2340,6 +2340,27 @@ HWTEST_F(DrawCmdTest, ClipAdaptiveRoundRectUnmarshalling006, TestSize.Level1)
     auto result = ClipAdaptiveRoundRectOpItem::Unmarshalling(*drawCmdList, &handle);
     EXPECT_EQ(result, nullptr);
 }
+
+/**
+ * @tc.name: DrawImageRectOpItemUnmarshalling001
+ * @tc.desc: Test DrawImageRectOpItem::Unmarshalling with invalid SrcRectConstraint.
+ * @tc.type: FUNC
+ * @tc.require: 27206
+ */
+HWTEST_F(DrawCmdTest, DrawImageRectOpItemUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+
+    // inject an invalid SrcRectConstraint beyond FAST_SRC_RECT_CONSTRAINT
+    DrawImageRectOpItem::ConstructorHandle handle{imageHandle, Rect(), Rect(), SamplingOptions(),
+        static_cast<SrcRectConstraint>(static_cast<int>(SrcRectConstraint::FAST_SRC_RECT_CONSTRAINT) + 1),
+        paintHandle};
+    auto result = DrawImageRectOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS

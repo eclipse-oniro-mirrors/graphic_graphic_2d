@@ -15,7 +15,9 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <climits>
 #include <map>
+#include <securec.h>
 #include <vector>
 #include "mock_dlsym.h"
 
@@ -27,6 +29,9 @@ namespace Rosen {
 bool g_handleEventFuncNull = false;
 bool g_preValidateFuncNull = false;
 bool g_dlopenNull = false;
+
+bool g_realpathNull = false;
+bool g_realpathUntrusted = false;
 
 bool g_pluginLoadSymbolNull = false;
 bool g_pluginUpdateSymbolNull = false;
@@ -82,6 +87,21 @@ int32_t MockPreValidateFunc(uint32_t,
 int32_t MockInitFunc()
 {
     return 0;
+}
+
+// Interposes the libc realpath symbol, so the lowercase name is mandatory.
+// NOLINTNEXTLINE(readability-identifier-naming)
+extern "C" char *realpath(const char *path, char *resolved)
+{
+    if (g_realpathNull) {
+        return nullptr;
+    }
+    const char* resolvedPath = g_realpathUntrusted ? "/data/libiao_rs_plugin.so" : path;
+    // resolved is PATH_MAX-sized per the realpath contract; strcpy_s keeps the copy bounded.
+    if (strcpy_s(resolved, PATH_MAX, resolvedPath) != EOK) {
+        return nullptr;
+    }
+    return resolved;
 }
 
 extern "C" void *dlopen(const char *filename, int flag)

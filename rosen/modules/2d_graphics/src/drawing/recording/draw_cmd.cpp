@@ -1742,6 +1742,12 @@ std::shared_ptr<DrawOpItem> DrawImageRectOpItem::Unmarshalling(const DrawCmdList
             static_cast<int>(constructorHandle->sampling.GetMipmapMode()));
         return nullptr;
     }
+    if (constructorHandle->constraint < SrcRectConstraint::STRICT_SRC_RECT_CONSTRAINT ||
+        constructorHandle->constraint > SrcRectConstraint::FAST_SRC_RECT_CONSTRAINT) {
+        LOGD("DrawImageRectOpItem Unmarshalling invalid SrcRectConstraint: %{public}d",
+            static_cast<int>(constructorHandle->constraint));
+        return nullptr;
+    }
     return std::make_shared<DrawImageRectOpItem>(cmdList, constructorHandle);
 }
 

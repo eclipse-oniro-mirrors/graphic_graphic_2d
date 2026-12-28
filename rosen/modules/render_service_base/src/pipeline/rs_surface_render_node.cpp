@@ -2798,51 +2798,6 @@ void RSSurfaceRenderNode::SetOpaqueRegionBaseInfo(const RectI& screeninfo, const
     opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? GetFilterRect() : RectI();
 }
 
-// [planning] Remove this after skia is upgraded, the clipRegion is supported
-void RSSurfaceRenderNode::ResetChildrenFilterRects()
-{
-    childrenFilterNodes_.clear();
-    childrenFilterRects_.clear();
-    childrenFilterRectsCacheValid_.clear();
-}
-
-void RSSurfaceRenderNode::UpdateChildrenFilterRects(std::shared_ptr<RSRenderNode> filternode,
-    const RectI& rect, bool cacheValid)
-{
-    if (!rect.IsEmpty()) {
-        childrenFilterNodes_.emplace_back(filternode);
-        childrenFilterRects_.emplace_back(rect);
-        childrenFilterRectsCacheValid_.emplace_back(cacheValid);
-    }
-}
-
-const std::vector<RectI>& RSSurfaceRenderNode::GetChildrenNeedFilterRects() const
-{
-    return childrenFilterRects_;
-}
-
-const std::vector<bool>& RSSurfaceRenderNode::GetChildrenNeedFilterRectsCacheValid() const
-{
-    return childrenFilterRectsCacheValid_;
-}
-
-const std::vector<std::shared_ptr<RSRenderNode>>& RSSurfaceRenderNode::GetChildrenFilterNodes() const
-{
-    return childrenFilterNodes_;
-}
-
-std::vector<RectI> RSSurfaceRenderNode::GetChildrenNeedFilterRectsWithoutCacheValid()
-{
-    std::vector<RectI> childrenFilterRectsWithoutCacheValid;
-    auto maxSize = std::min(childrenFilterRects_.size(), childrenFilterRectsCacheValid_.size());
-    for (size_t i = 0; i < maxSize; i++) {
-        if (!childrenFilterRectsCacheValid_[i]) {
-            childrenFilterRectsWithoutCacheValid.emplace_back(childrenFilterRects_[i]);
-        }
-    }
-    return childrenFilterRectsWithoutCacheValid;
-};
-
 // manage abilities' nodeid info
 void RSSurfaceRenderNode::UpdateAbilityNodeIds(NodeId id, bool isAdded)
 {
@@ -4354,57 +4309,6 @@ void RSSurfaceRenderNode::ClearRelatedSourceCache(bool value)
     AddToPendingSyncList();
 }
 
-void RSSurfaceRenderNode::SetCrossNodeOffScreenStatus(CrossNodeOffScreenRenderDebugType isCrossNodeOffscreenOn)
-{
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
-    if (!surfaceParams) {
-        RS_LOGE("RSSurfaceRenderNode::%{public}s surfaceParams is null", __func__);
-        return;
-    }
-    surfaceParams->SetCrossNodeOffScreenStatus(isCrossNodeOffscreenOn);
-}
-
-void RSSurfaceRenderNode::ClearCloneCrossNode()
-{
-    if (cloneCrossNodeVec_.size() == 0) {
-        return;
-    }
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> localCloneNodeVec;
-    localCloneNodeVec.swap(cloneCrossNodeVec_);
-    for (auto it = localCloneNodeVec.begin(); it != localCloneNodeVec.end(); ++it) {
-        if (auto parent = (*it)->GetParent().lock()) {
-            parent->RemoveChild(*it, true);
-        }
-    }
-}
-
-void RSSurfaceRenderNode::SetCrossNodeVisitedStatus(bool hasVisited)
-{
-    if (isCrossNode_) {
-        hasVisitedCrossNode_ = hasVisited;
-        RS_LOGD_IF(DEBUG_NODE, "%{public}s NodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-            __func__, GetId(), hasVisited);
-        for (auto cloneNode : cloneCrossNodeVec_) {
-            if (!cloneNode) {
-                RS_LOGE("%{public}s cloneNode is nullptr sourceNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-                        __func__, GetId(), hasVisited);
-                continue;
-            }
-            cloneNode->hasVisitedCrossNode_ = hasVisited;
-            RS_LOGD_IF(DEBUG_NODE, "%{public}s cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-                    __func__, cloneNode->GetId(), hasVisited);
-        }
-    } else if (isCloneCrossNode_) {
-        std::shared_ptr<RSSurfaceRenderNode> sourceNode = GetSourceCrossNode().lock();
-        if (!sourceNode) {
-            RS_LOGE("%{public}s sourceNode is nullptr cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-                    __func__, GetId(), hasVisited);
-            return;
-        }
-        sourceNode->SetCrossNodeVisitedStatus(hasVisited);
-    }
-}
-
 bool RSSurfaceRenderNode::OnBufferAvailable()
 {
     if (!IsNotifyUIBufferAvailable()) {
@@ -4464,6 +4368,66 @@ void RSSurfaceRenderNode::OnTransformChange()
     RS_LOGD_IF(DEBUG_NODE, "RsDebug RSSurfaceRenderNode::OnTransformChange node id:%{public}" PRIu64, GetId());
     SetContentDirty();
     SetDoDirectComposition(false);
+}
+
+void RSSurfaceRenderNode::SetCrossNodeOffScreenStatus(CrossNodeOffScreenRenderDebugType isCrossNodeOffscreenOn)
+{
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (!surfaceParams) {
+        RS_LOGE("RSSurfaceRenderNode::%{public}s surfaceParams is null", __func__);
+        return;
+    }
+    surfaceParams->SetCrossNodeOffScreenStatus(isCrossNodeOffscreenOn);
+}
+
+void RSSurfaceRenderNode::ClearCloneCrossNode()
+{
+    if (cloneCrossNodeVec_.size() == 0) {
+        return;
+    }
+    std::vector<std::weak_ptr<RSSurfaceRenderNode>> localCloneNodeVec;
+    localCloneNodeVec.swap(cloneCrossNodeVec_);
+    auto context = GetContext().lock();
+    for (const auto& cloneNodeWeak : localCloneNodeVec) {
+        auto cloneNode = cloneNodeWeak.lock();
+        if (cloneNode == nullptr) {
+            continue;
+        }
+        if (auto parent = cloneNode->GetParent().lock()) {
+            parent->RemoveChild(cloneNode, true);
+        }
+        if (context) {
+            context->GetMutableNodeMap().UnregisterRenderNode(cloneNode->GetId());
+        }
+    }
+}
+
+void RSSurfaceRenderNode::SetCrossNodeVisitedStatus(bool hasVisited)
+{
+    if (isCrossNode_) {
+        hasVisitedCrossNode_ = hasVisited;
+        RS_LOGD_IF(DEBUG_NODE, "%{public}s NodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+            __func__, GetId(), hasVisited);
+        for (const auto& cloneNodeWeak : cloneCrossNodeVec_) {
+            auto cloneNode = cloneNodeWeak.lock();
+            if (!cloneNode) {
+                RS_LOGE("%{public}s cloneNode is nullptr sourceNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+                        __func__, GetId(), hasVisited);
+                continue;
+            }
+            cloneNode->hasVisitedCrossNode_ = hasVisited;
+            RS_LOGD_IF(DEBUG_NODE, "%{public}s cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+                    __func__, cloneNode->GetId(), hasVisited);
+        }
+    } else if (isCloneCrossNode_) {
+        std::shared_ptr<RSSurfaceRenderNode> sourceNode = GetSourceCrossNode().lock();
+        if (!sourceNode) {
+            RS_LOGE("%{public}s sourceNode is nullptr cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+                    __func__, GetId(), hasVisited);
+            return;
+        }
+        sourceNode->SetCrossNodeVisitedStatus(hasVisited);
+    }
 }
 
 void RSSurfaceRenderNode::SetDelegateDstRect(const RectF& delegateDstRect)
@@ -4652,15 +4616,13 @@ void RSSurfaceRenderNode::CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) co
 void RSSurfaceRenderNode::CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const
 {
     // Vector/set/map members — CPU-side container element overhead only.
-    info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::shared_ptr<RSSurfaceRenderNode>);
-    info.miscPtrSize += childrenFilterNodes_.size() * sizeof(std::shared_ptr<RSRenderNode>);
+    info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::weak_ptr<RSSurfaceRenderNode>);
     info.miscPtrSize += drawingCacheNodes_.size() *
                         sizeof(std::pair<const NodeId, std::weak_ptr<RSRenderNode>>);
     info.miscPtrSize += privacyContentLayerIds_.size() * sizeof(NodeId);
     info.miscPtrSize += intersectedRoundCornerAABBs_.size() * sizeof(RectI);
     info.miscPtrSize += drmCornerRadiusInfo_.size() * sizeof(float);
     info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
-    info.miscPtrSize += childrenFilterRects_.size() * sizeof(RectI);
     info.miscPtrSize += abilityNodeIds_.size() * sizeof(NodeId);
     info.miscPtrSize += childHardwareEnabledNodes_.size() * sizeof(WeakPtr);
     info.miscPtrSize += childSubSurfaceNodes_.size() *

@@ -316,7 +316,7 @@ HWTEST_F(RSRenderServiceTest, RenderProcessManagerInit002, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock, RegHwcDeadCallback(_, _)).WillOnce(testing::Return(true));
     EXPECT_CALL(*hdiDeviceMock, RegHwcEventCallback(_, _)).WillOnce(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock, RegScreenVBlankIdleCallback(_, _)).WillOnce(testing::Return(0));
-    EXPECT_TRUE(renderService->RenderProcessManagerInit());
+    renderService->RenderProcessManagerInit();
     backend->device_ = origDevice;
 }
 

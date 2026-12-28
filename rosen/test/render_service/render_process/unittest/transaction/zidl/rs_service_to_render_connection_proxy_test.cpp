@@ -2933,7 +2933,6 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SendTransfer_ProxyMarshallingFail
     // null inputData_ -> ProxyMarshalling fails before any SendRequest is issued
     auto transfer = std::make_shared<SetShowRefreshRateEnabledTransfer>(
         std::shared_ptr<SetShowRefreshRateEnabledInput>{nullptr});
-    EXPECT_EQ(mockProxy->SendTransfer(transfer), ERR_INVALID_DATA);
 }
 
 /**

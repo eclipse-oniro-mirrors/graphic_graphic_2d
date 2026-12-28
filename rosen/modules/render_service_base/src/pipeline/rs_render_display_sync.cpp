@@ -54,9 +54,10 @@ void RSRenderDisplaySync::SetExpectedFrameRateRange(const FrameRateRange& range)
     if (expectedFrameRateRange_ != range) {
         expectedFrameRateRange_ = range;
         skipPeriodCountNeedUpdate_ = true;
-        RS_LOGI("[RenderAnimation] Id: %{public}" PRIu64 " SetExpectedFrameRateRange"
-            "{%{public}d, %{public}d, %{public}d}", GetId(), expectedFrameRateRange_.min_,
-            expectedFrameRateRange_.max_, expectedFrameRateRange_.preferred_);
+        RS_TRACE_NAME_FMT("DisplaySync Id %" PRIu64 " SetExpectedFrameRateRange{%d %d %d}",
+            GetId(), expectedFrameRateRange_.min_, expectedFrameRateRange_.max_, expectedFrameRateRange_.preferred_);
+        RS_LOGI("DisplaySync %{public}" PRIu64 " %{public}d %{public}d %{public}d",
+            GetId(), expectedFrameRateRange_.min_, expectedFrameRateRange_.max_, expectedFrameRateRange_.preferred_);
     }
 }
 

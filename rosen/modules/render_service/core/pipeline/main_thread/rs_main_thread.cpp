@@ -57,6 +57,7 @@
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
 #include "feature/opinc/rs_opinc_manager.h"
+#include "feature/layer/rs_layer_cache_manager.h"
 #include "feature/power_off_render_skip/rs_power_off_render_controller.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
@@ -831,6 +832,9 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
     RSColorPickerThread::Instance().RegisterNotifyClientCallback(
         std::bind(&RSMainThread::SendColorPickerCallback, this, std::placeholders::_1, std::placeholders::_2));
     RSEffectUtils::Init();
+#ifdef SUBTREE_PARALLEL_ENABLE
+    RSLayerCacheManager::Init();
+#endif
     rsVsyncManagerAgent_ = rsVsyncManagerAgent;
     if (isUniRender_) {
         unmarshalBarrierTask_ = [this]() {
@@ -1698,7 +1702,7 @@ bool RSMainThread::NeedConsumeMultiCommand(int32_t& dvsyncPid)
     return false;
 }
 
-bool RSMainThread::NeedConsumeDVSyncCommand(uint32_t& endIndex,
+bool RSMainThread::NeedConsumeDVSyncCommand(uint64_t& endIndex,
     std::vector<std::unique_ptr<RSTransactionData>>& transactionVec)
 {
     uint64_t lastTime = 0;
@@ -1763,7 +1767,7 @@ void RSMainThread::CheckAndUpdateTransactionIndex(std::shared_ptr<TransactionDat
         auto& lastIndex = rsTransactionElem.second.first;
         auto& transactionVec = rsTransactionElem.second.second;
         auto iter = transactionVec.begin();
-        uint32_t endIndex = 0;
+        uint64_t endIndex = 0;
         bool isDVSyncConsume = false;
         if (needConsume && pid == dvsyncPid) {
             isDVSyncConsume = NeedConsumeDVSyncCommand(endIndex, transactionVec);
@@ -1845,7 +1849,8 @@ void RSMainThread::ProcessCommandForUniRender()
         for (auto& rsTransactionElem : *transactionDataEffective) {
             for (auto& rsTransaction : rsTransactionElem.second) {
                 if (rsTransaction) {
-                    RS_TRACE_NAME_FMT("[pid:%d, index:%d]", rsTransactionElem.first, rsTransaction->GetIndex());
+                    RS_TRACE_NAME_FMT("[pid:%d, index:%" PRIu64 "]", rsTransactionElem.first,
+                        rsTransaction->GetIndex());
                 }
                 // If this transaction is marked as requiring synchronization and the SyncId for synchronization is not
                 // 0, or if there have been previous transactions of this process considered as synchronous, then all
@@ -2248,6 +2253,9 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
                     }
                     surfaceNode->UpdateBufferInfo(buffer, bufferOwnerCount, surfaceHandler->GetDamageRegion(),
                         surfaceHandler->GetAcquireFence(), preBuffer, preBufferOwnerCount);
+#ifdef RS_ENABLE_TV_PQ_METADATA
+                    RSTvMetadataManager::UpdateKeyFrameSeq(surfaceNode);
+#endif
                     auto scalingModeChanged = surfaceHandler->CheckScalingModeChanged();
                     if (surfaceHandler->GetBufferSizeChanged() || surfaceHandler->GetBufferTransformTypeChanged() ||
                         scalingModeChanged) {

@@ -681,7 +681,7 @@ private:
         RSSurfaceRenderNode& surfaceNode, RSSurfaceHandler& surfaceHandler, RSProcessor& processor);
     void UpdateDirectCompositionByAnimate(bool animateNeedRequestNextVsync);
     bool NeedConsumeMultiCommand(int32_t& dvsyncPid);
-    bool NeedConsumeDVSyncCommand(uint32_t& endIndex,
+    bool NeedConsumeDVSyncCommand(uint64_t& endIndex,
         std::vector<std::unique_ptr<RSTransactionData>>& transactionVec);
     bool IfStatusBarDirtyOnly();
     void CleanRenderNodes(pid_t remotePid) noexcept;

@@ -244,8 +244,27 @@ public:
      */
     void SetIsCrossNode(bool isCrossNode);
 
-    // PC extend screen use this
+    /**
+     * @brief Adds a clone of a source surface node for PC extended-screen rendering.
+     *
+     * The current node becomes the parent of the new clone node. The source node itself is not added to
+     * the current node.
+     *
+     * @param child Source RSSurfaceNode to clone. It must not be null.
+     * @param index Position in the current node's child list where the clone is inserted. A negative or
+     * out-of-range value appends the clone to the end.
+     * @param autoClearCloneNode Whether to clear clones automatically when the source node leaves the tree.
+     */
     void AddCrossScreenChild(SharedPtr child, int index, bool autoClearCloneNode = false);
+
+    /**
+     * @brief Removes a source surface node's clone from the current node.
+     *
+     * Only the clone whose parent is the current node is removed. The source node and clones under other
+     * parents are not affected.
+     *
+     * @param child Source RSSurfaceNode whose clone is to be removed. It must not be null.
+     */
     void RemoveCrossScreenChild(SharedPtr child);
 
     /**

@@ -2579,6 +2579,62 @@ HWTEST_F(VSyncDistributorTest, PostEventEagainRetryTest001, Function | MediumTes
     EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
 }
 
+/*
+* Function: TriggerRsFastConsumeRequestTest001
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test TriggerRsFastConsumeRequest with a null entry in connections_
+*/
+HWTEST_F(VSyncDistributorTest, TriggerRsFastConsumeRequestTest001, Function | MediumTest| Level3)
+{
+    vsyncDistributor->connections_.clear();
+    // a null entry covers the null-continue branch in the loop
+    vsyncDistributor->connections_.push_back(nullptr);
+    int64_t before = vsyncDistributor->lastNotifyTime_;
+    vsyncDistributor->TriggerRsFastConsumeRequest();
+    ASSERT_NE(vsyncDistributor->lastNotifyTime_, before); // lastNotifyTime_ refreshed to Now()
+    vsyncDistributor->connections_.clear();
+}
+
+/*
+* Function: TriggerRsFastConsumeRequestTest002
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test TriggerRsFastConsumeRequest resets negative rate_ to 0
+*/
+HWTEST_F(VSyncDistributorTest, TriggerRsFastConsumeRequestTest002, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_EQ(vsyncDistributor->AddConnection(conn), VSYNC_ERROR_OK);
+    conn->rate_ = -1; // negative, should be reset to 0
+    conn->triggerThisTime_ = false;
+    vsyncDistributor->TriggerRsFastConsumeRequest();
+    ASSERT_EQ(conn->rate_, 0);
+    ASSERT_EQ(conn->triggerThisTime_, true);
+    ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+}
+
+/*
+* Function: TriggerRsFastConsumeRequestTest003
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test TriggerRsFastConsumeRequest keeps non-negative rate_ unchanged
+*/
+HWTEST_F(VSyncDistributorTest, TriggerRsFastConsumeRequestTest003, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_EQ(vsyncDistributor->AddConnection(conn), VSYNC_ERROR_OK);
+    conn->rate_ = 2; // non-negative, should stay unchanged
+    conn->triggerThisTime_ = false;
+    vsyncDistributor->TriggerRsFastConsumeRequest();
+    ASSERT_EQ(conn->rate_, 2);
+    ASSERT_EQ(conn->triggerThisTime_, true);
+    ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+}
+
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

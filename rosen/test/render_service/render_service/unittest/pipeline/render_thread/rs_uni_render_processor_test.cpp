@@ -42,6 +42,135 @@ using namespace testing::ext;
 namespace OHOS::Rosen {
 namespace {
 constexpr Rect DEFAULT_RECT = {0, 0, 200, 200};
+
+sptr<SurfaceBuffer> CreateTestSurfaceBuffer()
+{
+    BufferRequestConfig cfg { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    if (buffer == nullptr || buffer->Alloc(cfg) != GSERROR_OK) {
+        return nullptr;
+    }
+    return buffer;
+}
+
+std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> CreateTestBufferOwnerCount(const sptr<SurfaceBuffer>& buffer)
+{
+    auto ownerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    ownerCount->bufferId_ = buffer != nullptr ? buffer->GetBufferId() : 0;
+    return ownerCount;
+}
+
+void InitTestLayerInfo(RSSurfaceRenderParams& params)
+{
+    RSLayerInfo layerInfo;
+    layerInfo.layerType = GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC;
+    layerInfo.dstRect = { 0, 0, 100, 100 };
+    layerInfo.srcRect = { 0, 0, 100, 100 };
+    layerInfo.zOrder = 1;
+    layerInfo.alpha = 1.0f;
+    params.SetLayerInfo(layerInfo);
+    params.SetHwcGlobalPositionEnabled(false);
+}
+
+std::shared_ptr<ProcessOfflineResult> CreateTestOfflineResult(
+    const sptr<SurfaceBuffer>& buffer, const sptr<IConsumerSurface>& consumer)
+{
+    auto offlineResult = std::make_shared<ProcessOfflineResult>();
+    offlineResult->buffer = buffer;
+    offlineResult->consumer = consumer;
+    offlineResult->damageRect = { 0, 0, 50, 50 };
+    offlineResult->bufferRect = { 0, 0, 100, 100 };
+    offlineResult->taskSuccess = true;
+    return offlineResult;
+}
+
+RSLayerPtr InvokeOfflineGetLayerInfoForOriginalInfoTest(RSUniRenderProcessor& processor, NodeId nodeId,
+    const sptr<SurfaceBuffer>& paramsBuffer, const sptr<SurfaceBuffer>& layerBuffer,
+    const std::shared_ptr<RSSurfaceHandler::BufferOwnerCount>& paramsOwnerCount,
+    const sptr<SurfaceBuffer>& prevOriginal, bool trackPrevOriginal, bool trackLayerBuffer)
+{
+    processor.composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto consumer = IConsumerSurface::Create("offline-orig-test");
+    auto offlineBuffer = CreateTestSurfaceBuffer();
+    auto offlinePreBuffer = CreateTestSurfaceBuffer();
+    if (consumer == nullptr || offlineBuffer == nullptr || offlinePreBuffer == nullptr) {
+        return nullptr;
+    }
+    RSSurfaceRenderParams params(nodeId);
+    InitTestLayerInfo(params);
+    params.SetBuffer(paramsBuffer, paramsOwnerCount, DEFAULT_RECT);
+    params.SetPreBuffer(layerBuffer, nullptr);
+    auto offlineResult = CreateTestOfflineResult(offlineBuffer, consumer);
+
+    RSLayerPtr layer =
+        processor.GetLayerInfo(params, offlineBuffer, offlinePreBuffer, consumer, nullptr, offlineResult);
+    if (layer == nullptr) {
+        return nullptr;
+    }
+    HpaeOriginalInfo prevInfo;
+    prevInfo.originalBuffer = prevOriginal;
+    layer->SetHpaeOriginalInfo(prevInfo);
+    layer->SetBuffer(layerBuffer, nullptr);
+    if (trackPrevOriginal && prevOriginal != nullptr) {
+        layer->SetBufferOwnerCount(CreateTestBufferOwnerCount(prevOriginal), true);
+    }
+    if (trackLayerBuffer && layerBuffer != nullptr) {
+        layer->SetBufferOwnerCount(CreateTestBufferOwnerCount(layerBuffer), true);
+    }
+    // Restore the params state cleared by the first GetLayerInfo call before the second call.
+    params.SetBuffer(paramsBuffer, paramsOwnerCount, DEFAULT_RECT);
+    params.SetPreBuffer(layerBuffer, nullptr);
+    return processor.GetLayerInfo(params, offlineBuffer, offlinePreBuffer, consumer, nullptr, offlineResult);
+}
+
+RSLayerPtr InvokeNonOfflineGetLayerInfo(RSUniRenderProcessor& processor, NodeId nodeId,
+    const sptr<SurfaceBuffer>& buffer, const sptr<SurfaceBuffer>& preBuffer, const sptr<IConsumerSurface>& consumer)
+{
+    RSSurfaceRenderParams params(nodeId);
+    InitTestLayerInfo(params);
+    params.SetBuffer(buffer, nullptr, DEFAULT_RECT);
+    sptr<SurfaceBuffer> layerBuffer = buffer;
+    sptr<SurfaceBuffer> layerPreBuffer = preBuffer;
+    return processor.GetLayerInfo(params, layerBuffer, layerPreBuffer, consumer, nullptr);
+}
+
+RSLayerPtr CreateOfflineLayerForPreBufferTest(
+    RSUniRenderProcessor& processor, NodeId nodeId, const sptr<IConsumerSurface>& consumer)
+{
+    RSSurfaceRenderParams params(nodeId);
+    InitTestLayerInfo(params);
+    auto appBuffer = CreateTestSurfaceBuffer();
+    auto offlineBuffer = CreateTestSurfaceBuffer();
+    auto offlinePreBuffer = CreateTestSurfaceBuffer();
+    if (appBuffer == nullptr || offlineBuffer == nullptr || offlinePreBuffer == nullptr) {
+        return nullptr;
+    }
+    params.SetBuffer(appBuffer, nullptr, DEFAULT_RECT);
+    auto offlineResult = CreateTestOfflineResult(offlineBuffer, consumer);
+    return processor.GetLayerInfo(params, offlineBuffer, offlinePreBuffer, consumer, nullptr, offlineResult);
+}
+
+RSLayerPtr InvokeOfflineToOnlineWithHoldOriginal(RSUniRenderProcessor& processor, NodeId nodeId,
+    const sptr<SurfaceBuffer>& holdOriginal, bool trackHoldOriginal, const sptr<SurfaceBuffer>& currentBuffer)
+{
+    processor.composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto consumer = IConsumerSurface::Create("offline-pre-frame-" + std::to_string(nodeId));
+    if (consumer == nullptr) {
+        return nullptr;
+    }
+    auto offlineLayer = CreateOfflineLayerForPreBufferTest(processor, nodeId, consumer);
+    if (offlineLayer == nullptr) {
+        return nullptr;
+    }
+    auto hpaeInfo = offlineLayer->GetHpaeOriginalInfo();
+    hpaeInfo.originalBuffer = holdOriginal;
+    offlineLayer->SetHpaeOriginalInfo(hpaeInfo);
+    if (trackHoldOriginal && holdOriginal != nullptr) {
+        offlineLayer->SetBufferOwnerCount(CreateTestBufferOwnerCount(holdOriginal), true);
+    }
+    return InvokeNonOfflineGetLayerInfo(processor, nodeId, currentBuffer, nullptr, consumer);
+}
 }
 class RSUniRenderProcessorTest : public testing::Test {
 public:
@@ -3484,5 +3613,176 @@ HWTEST_F(RSUniRenderProcessorTest, ConfigureSolidColorLayer001, Function | Small
     EXPECT_EQ(layerColor.g, 0);   // -5 saturates instead of wrapping to 251
     EXPECT_EQ(layerColor.b, 128); // in-range value passes through unchanged
     EXPECT_EQ(layerColor.a, 255); // 1000 saturates
+}
+
+/**
+ * @tc.name: SetDeviceOfflineOriginalInfo_PreOriginalBufferBranchesTest001
+ * @tc.desc: Cover branches that choose originalPreBuffer from the previous original buffer.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, SetDeviceOfflineOriginalInfo_PreOriginalBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // Previous original buffer differs from the current buffer and is still tracked: use it as originalPreBuffer.
+    auto paramsBuffer = CreateTestSurfaceBuffer();
+    auto preBuffer = CreateTestSurfaceBuffer();
+    auto prevOriginal = CreateTestSurfaceBuffer();
+    ASSERT_NE(paramsBuffer, nullptr);
+    ASSERT_NE(preBuffer, nullptr);
+    ASSERT_NE(prevOriginal, nullptr);
+    auto layer = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 100, paramsBuffer, preBuffer, nullptr, prevOriginal, true, false);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalPreBuffer, prevOriginal);
+
+    // Previous original buffer equals the current buffer: clear originalPreBuffer.
+    auto layerSameAsCurrent = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 101, paramsBuffer, preBuffer, nullptr, paramsBuffer, true, false);
+    ASSERT_NE(layerSameAsCurrent, nullptr);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+
+    // Previous original buffer is no longer tracked by the layer: clear originalPreBuffer.
+    auto layerUntracked = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 102, paramsBuffer, preBuffer, nullptr, prevOriginal, false, false);
+    ASSERT_NE(layerUntracked, nullptr);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+}
+
+/**
+ * @tc.name: SetDeviceOfflineOriginalInfo_LayerBufferBranchesTest001
+ * @tc.desc: Cover branches that choose originalPreBuffer from layerBuffer when no previous original buffer exists.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, SetDeviceOfflineOriginalInfo_LayerBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // No previous original buffer, layerBuffer is valid, differs from current buffer and is tracked.
+    auto paramsBuffer = CreateTestSurfaceBuffer();
+    auto layerBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(paramsBuffer, nullptr);
+    ASSERT_NE(layerBuffer, nullptr);
+    auto paramsOwnerCount = CreateTestBufferOwnerCount(paramsBuffer);
+    auto layer = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 110, paramsBuffer, layerBuffer, paramsOwnerCount, nullptr, false, true);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalPreBuffer, layerBuffer);
+    EXPECT_EQ(layer->GetOriginalBufferOwnerCount(), paramsOwnerCount);
+
+    // No previous original buffer and no layerBuffer.
+    sptr<SurfaceBuffer> nullLayerBuffer = nullptr;
+    auto layerNullBuffer = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 111, paramsBuffer, nullLayerBuffer, nullptr, nullptr, false, false);
+    ASSERT_NE(layerNullBuffer, nullptr);
+    EXPECT_EQ(layerNullBuffer->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerNullBuffer->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+
+    // layerBuffer equals the current buffer: reject it even when tracked.
+    auto layerSameAsCurrent = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 112, paramsBuffer, paramsBuffer, nullptr, nullptr, false, true);
+    ASSERT_NE(layerSameAsCurrent, nullptr);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+
+    // layerBuffer differs from the current buffer but its owner count is not tracked.
+    auto layerUntracked = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 113, paramsBuffer, layerBuffer, nullptr, nullptr, false, false);
+    ASSERT_NE(layerUntracked, nullptr);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+}
+
+/**
+ * @tc.name: GetLayerInfo_PreFrameOfflineHoldOriginalBufferBranchesTest001
+ * @tc.desc: Cover preBuffer selection branches from the held original buffer after a device offline frame.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_PreFrameOfflineHoldOriginalBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // Previous frame was offline; held original buffer is tracked and differs from current buffer: use it.
+    auto holdOriginalBuffer = CreateTestSurfaceBuffer();
+    auto newBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(holdOriginalBuffer, nullptr);
+    ASSERT_NE(newBuffer, nullptr);
+    auto result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 120, holdOriginalBuffer, true, newBuffer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), holdOriginalBuffer);
+
+    // Previous frame was offline; held original buffer equals the current buffer: clear it.
+    auto sameBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(sameBuffer, nullptr);
+    result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 121, sameBuffer, true, sameBuffer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+
+    // Previous frame was offline and no original buffer was held: clear it.
+    auto newBufferNullHold = CreateTestSurfaceBuffer();
+    ASSERT_NE(newBufferNullHold, nullptr);
+    result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 122, nullptr, false, newBufferNullHold);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+
+    // Previous frame was offline; held original buffer is not tracked by the layer: clear it.
+    auto untrackedBuffer = CreateTestSurfaceBuffer();
+    auto newBufferUntracked = CreateTestSurfaceBuffer();
+    ASSERT_NE(untrackedBuffer, nullptr);
+    ASSERT_NE(newBufferUntracked, nullptr);
+    result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 123, untrackedBuffer, false, newBufferUntracked);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+}
+
+/**
+ * @tc.name: GetLayerInfo_PreFrameOfflineFalsePreBufferBranchesTest001
+ * @tc.desc: Cover preBuffer selection branches when the previous frame was not device offline.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_PreFrameOfflineFalsePreBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // Previous frame was not offline; previous layer buffer is tracked and differs: use layerBuffer.
+    renderProcessor->composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto consumer = IConsumerSurface::Create("online-pre-frame");
+    ASSERT_NE(consumer, nullptr);
+    auto firstBuffer = CreateTestSurfaceBuffer();
+    auto secondBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(firstBuffer, nullptr);
+    ASSERT_NE(secondBuffer, nullptr);
+    auto layer = InvokeNonOfflineGetLayerInfo(*renderProcessor, 130, firstBuffer, nullptr, consumer);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_FALSE(layer->GetUseDeviceOffline());
+    layer->SetBufferOwnerCount(CreateTestBufferOwnerCount(firstBuffer), true);
+    auto result = InvokeNonOfflineGetLayerInfo(*renderProcessor, 130, secondBuffer, nullptr, consumer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), firstBuffer);
+
+    // Previous frame was not offline; layer buffer equals the current buffer: clear it.
+    renderProcessor->composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto layerSame = InvokeNonOfflineGetLayerInfo(*renderProcessor, 131, firstBuffer, nullptr, consumer);
+    ASSERT_NE(layerSame, nullptr);
+    layerSame->SetBufferOwnerCount(CreateTestBufferOwnerCount(firstBuffer), true);
+    result = InvokeNonOfflineGetLayerInfo(*renderProcessor, 131, firstBuffer, nullptr, consumer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+
+    // Previous frame was not offline; previous layer buffer is not tracked: clear it.
+    renderProcessor->composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto layerUntracked = InvokeNonOfflineGetLayerInfo(*renderProcessor, 132, firstBuffer, nullptr, consumer);
+    ASSERT_NE(layerUntracked, nullptr);
+    result = InvokeNonOfflineGetLayerInfo(*renderProcessor, 132, secondBuffer, nullptr, consumer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
 }
 }
