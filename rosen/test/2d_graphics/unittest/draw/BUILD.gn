@@ -36,13 +36,18 @@ ohos_unittest("2d_graphics_draw_test") {
   defines = []
   if (rs_enable_gpu) {
     defines = [ "RS_ENABLE_GPU" ]
-    defines += [ "RS_ENABLE_GL" ]
   }
 
-  # enable HM-specific test content guarded in the test sources;
-  # only the HM trunk build has graphic_2d_ext deployed
+  # Zone-flavored defines, isolated by the graphic_2d_ext probe:
+  # - HM trunk (probe hit): RS_ENABLE_GL unconditional + HM test content enabled
+  # - community (probe miss): RS_ENABLE_GL only with rs_enable_gpu
   if (path_exists("//foundation/graphic/graphic_2d_ext/graphic_2d_ext_config.gni")) {
+    defines += [ "RS_ENABLE_GL" ]
+    # enable HM-specific test content guarded in the test sources;
+    # only the HM trunk build has graphic_2d_ext deployed
     defines += [ "ENABLE_HM_SYSTEM_TEST" ]
+  } else if (rs_enable_gpu) {
+    defines += [ "RS_ENABLE_GL" ]
   }
 
   include_dirs = [
