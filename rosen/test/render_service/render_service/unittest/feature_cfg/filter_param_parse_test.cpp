@@ -38,6 +38,7 @@ void FilterParamParseTest::TearDown()
 {
     // XML parsing writes FilterParam and FilterCCMInit dispatches to the controller singleton,
     // both are process-global state and must be restored for the following test cases.
+    FilterParam::SetSimplifiedMesaMode(0);
     FilterParam::SetFilterCacheSizeThresold(0);
     RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(0);
     auto& controller = RSFilterCacheMemoryController::Instance();

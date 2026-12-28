@@ -25,7 +25,7 @@ namespace Rosen {
 
 namespace {
 int32_t ParseMemSingleParam(MEMParamParse& paramParse, const std::string& name, const std::string& value,
-    const std::shared_ptr<MEMParam>& memParam = nullptr)
+    std::shared_ptr<MEMParam> memParam = nullptr)
 {
     FeatureParamMapType paramMapType;
     paramMapType[FEATURE_CONFIGS[MEM]] = memParam ? memParam : std::make_shared<MEMParam>();
@@ -121,7 +121,7 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
     const int originalMemInterval = MEMParam::GetKernelReportMemInterval();
     auto memParam = std::make_shared<MEMParam>();
 
-    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSWatchPoint", "watchPoint", memParam),
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RsWatchPoint", "watchPoint", memParam),
         ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(memParam->GetRSWatchPoint(), "watchPoint");
     EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "1024"),
