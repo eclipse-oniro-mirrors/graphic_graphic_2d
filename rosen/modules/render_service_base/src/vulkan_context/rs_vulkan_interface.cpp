@@ -698,8 +698,10 @@ VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForUnprotectedRedraw(V
 {
     auto vkInterface = RsVulkanContext::Get(RenderEngineType::UNPROTECTED_REDRAW).GetRsVulkanInterface();
     std::lock_guard<std::mutex> lock(vkInterface->graphicsQueueMutex_);
-    RS_LOGD_IF(DEBUG_IPC, "%{public}s hardware queue, interfaceType: %{public}d", __func__, 2);
-    RS_OPTIONAL_TRACE_NAME_FMT("%s hardware queue, interfaceType: %d", __func__, 2);
+    RS_LOGD_IF(DEBUG_IPC, "%{public}s hardware queue, interfaceType: %{public}d",
+        __func__, static_cast<int>(RenderEngineType::UNPROTECTED_REDRAW));
+    RS_OPTIONAL_TRACE_NAME_FMT("%s hardware queue, interfaceType: %d",
+        __func__, static_cast<int>(RenderEngineType::UNPROTECTED_REDRAW));
     return vkInterface->vkQueueSubmit(queue, submitCount, pSubmits, fence);
 }
 
