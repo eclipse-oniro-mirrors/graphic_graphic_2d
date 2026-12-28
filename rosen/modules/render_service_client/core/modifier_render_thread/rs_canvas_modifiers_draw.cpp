@@ -817,8 +817,10 @@ std::shared_ptr<RSCanvasModifiersDrawable> RSCanvasModifiersDraw::DetachDrawable
             }
         }
     }
-    if (drawable->bufferDirty_) {
-        std::static_pointer_cast<RSSurfaceOhosVulkan>(drawable->producerSurface_)->CancelBufferForCurrentFrame();
+    // Cached drawing surfaces belong to this thread's GPU context; drop them so the target instance
+    // recreates them with its own context.
+    if (drawable->producerSurface_ != nullptr) {
+        std::static_pointer_cast<RSSurfaceOhosVulkan>(drawable->producerSurface_)->ClearCachedBuffers();
     }
     drawable->drawingSurface_ = nullptr;
     drawable->bufferRequested_ = false;
