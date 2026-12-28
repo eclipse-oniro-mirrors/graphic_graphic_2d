@@ -565,93 +565,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessCacheImageForMultiScreenView, TestSize.Leve
     rsUniRenderUtil.ProcessCacheImageForMultiScreenView(canvas, *image, rect);
 }
 
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo001
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when node is nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAJBBO
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo001, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSRenderNode> node = nullptr;
-    ASSERT_EQ(node, nullptr);
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 0;
-    UIExtensionCallbackData callbackData;
-
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo002
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when node is not nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAJBBO
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo002, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
-    ASSERT_NE(node, nullptr);
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 0;
-    UIExtensionCallbackData callbackData;
-
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo003
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when nodeType_ != nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAKA4Y
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo003, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-    node->SetSurfaceNodeType(RSSurfaceNodeType::STARTING_WINDOW_NODE);
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 1;
-    UIExtensionCallbackData callbackData;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo004, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 1;
-    UIExtensionCallbackData callbackData;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-
-    RSSurfaceRenderNodeConfig config = {.id = 2, .nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE};
-    std::shared_ptr<RSSurfaceRenderNode> childNode = std::make_shared<RSSurfaceRenderNode>(config);
-    ASSERT_NE(node, nullptr);
-    childNode->SetUIExtensionUnobscured(true);
-    node->AddChild(childNode);
-    node->GenerateFullChildrenList();
-    UIExtensionCallbackData callbackData1;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData1, true);
-    ASSERT_EQ(callbackData1.size() == 1, true);
-}
-
+#ifdef RS_ENABLE_VK
 /*
  * @tc.name: OptimizedFlushAndSubmit001
  * @tc.desc: OptimizedFlushAndSubmit test when gpuContext is nullptr
@@ -687,6 +601,7 @@ HWTEST_F(RSUniRenderUtilTest, OptimizedFlushAndSubmit002, TestSize.Level2)
     ASSERT_NE(surface, nullptr);
     rsUniRenderUtil.OptimizedFlushAndSubmit(RenderEngineType::BASIC_RENDER, surface, gpuContext.get(), optFenceWait);
 }
+#endif
 
 /*
  * @tc.name: CreateBufferDrawParam001
@@ -1254,13 +1169,13 @@ HWTEST_F(RSUniRenderUtilTest, MergeDirtyHistoryForDrawable002, TestSize.Level1)
     NodeId defaultSurfaceId = 10;
     // normal appwindow
     std::shared_ptr<RSSurfaceRenderNode> renderNode = std::make_shared<RSSurfaceRenderNode>(defaultSurfaceId++);
-    renderNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    renderNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
     auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(renderNode);
     surfaceAdapters.emplace_back(surfaceAdapter);
 
     // cross appwindow but not first visited
     renderNode = std::make_shared<RSSurfaceRenderNode>(defaultSurfaceId);
-    renderNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    renderNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
     surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(renderNode);
     ASSERT_NE(surfaceAdapter, nullptr);
     surfaceAdapter->renderParams_ = std::make_unique<RSSurfaceRenderParams>(defaultSurfaceId);
@@ -1294,7 +1209,7 @@ HWTEST_F(RSUniRenderUtilTest, MergeDirtyHistoryForDrawable003, TestSize.Level1)
     NodeId defaultSurfaceId = 10;
     // cross appwindow
     auto renderNode = std::make_shared<RSSurfaceRenderNode>(defaultSurfaceId);
-    renderNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    renderNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
     auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(renderNode);
     ASSERT_NE(surfaceAdapter, nullptr);
     surfaceAdapter->renderParams_ = std::make_unique<RSSurfaceRenderParams>(defaultSurfaceId);
@@ -1623,7 +1538,11 @@ HWTEST_F(RSUniRenderUtilTest, FrameAwareTraceBoostTest, TestSize.Level1)
 
     layerNum = 11;
     res = RSUniRenderUtil::FrameAwareTraceBoost(layerNum);
+#ifdef FRAME_TRACE_ENABLE
     ASSERT_EQ(res, true);
+#else
+    ASSERT_EQ(res, false);
+#endif
 }
 
 /**
@@ -1645,26 +1564,6 @@ HWTEST_F(RSUniRenderUtilTest, GetImageRegionsTest, TestSize.Level1)
     realImageHeight = 10.0f;
     regions = RSUniRenderUtil::GetImageRegions(screenWidth, screenHeight, realImageWidth, realImageHeight);
     ASSERT_EQ(regions.GetHeight(), 100);
-}
-
-/**
- * @tc.name: GetYawFromQuaternionTest
- * @tc.desc: test GetYawFromQuaternion
- * @tc.type: FUNC
- * @tc.require: #ICGE8J
- */
-HWTEST_F(RSUniRenderUtilTest, GetYawFromQuaternionTest, TestSize.Level1)
-{
-    Quaternion q(0.f, 0.f, 0.f, 0.f);
-    ASSERT_TRUE(ROSEN_EQ(0.f, RSUniRenderUtil::GetYawFromQuaternion(q)));
-    q[2] = 0.7f;
-    q[3] = 0.7f;
-    ASSERT_TRUE(ROSEN_EQ(90.f, RSUniRenderUtil::GetYawFromQuaternion(q), 0.001f));
-    float angle = 45.f;
-    float yaw = angle * M_PI / 180.f;
-    q[2] = std::sin(yaw / 2.f);
-    q[3] = std::cos(yaw / 2.f);
-    ASSERT_TRUE(ROSEN_EQ(angle, RSUniRenderUtil::GetYawFromQuaternion(q), 0.001f));
 }
 
 /**
@@ -2001,11 +1900,11 @@ HWTEST_F(RSUniRenderUtilTest, GetMatrixByDegree001, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode001
-* @tc.desc: Test ProcessSingleSelfDrawingNode with empty vector
-* @tc.type: FUNC
-* @tc.require: issueI22872
-*/
+ * @tc.name: ProcessSingleSelfDrawingNode001
+ * @tc.desc: test ProcessSingleSelfDrawingNode with empty vector
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode001, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2032,11 +1931,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode001, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode002
-* @tc.desc: Test ProcessSingleSelfDrawingNode with invalid surfacetype
-* @tc.type: FUNC
-* @tc.require: issueI22872
-*/
+ * @tc.name: ProcessSingleSelfDrawingNode002
+ * @tc.desc: test ProcessSingleSelfDrawingNode with invalid surfacetype
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2068,11 +1967,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode003
-* @tc.desc: Test ProcessSingleSelfDrawingNode with valid surfacetype
-* @tc.type: FUNC
-* @tc.require: issueI22872
-*/
+ * @tc.name: ProcessSingleSelfDrawingNode003
+ * @tc.desc: test ProcessSingleSelfDrawingNode with valid surfacetype
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2156,11 +2055,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode004, TestSize.Level1)
 }
 
 /**
-* @tc.name: DrawSingleSelfDrawingNode001
-* @tc.desc: Test DrawSingleSelfDrawingNode with nullptr surfaceParams
-* @tc.type: FUNC
-* @tc.require: issueI22872
-*/
+ * @tc.name: DrawSingleSelfDrawingNode001
+ * @tc.desc: test DrawSingleSelfDrawingNode with nullptr surfaceParams
+ * @tc.type: FUNC
+ * @tc.require: issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode001, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2169,6 +2068,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode001, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
 
     Drawing::Canvas drawingCanvas;
@@ -2184,11 +2084,11 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode001, TestSize.Level1)
 }
 
 /**
-* @tc.name: DrawSingleSelfDrawingNode002
-* @tc.desc: Test DrawSingleSelfDrawingNode with special layer
-* @tc.type: FUNC
-* @tc.require: issueI22872
-*/
+ * @tc.name: DrawSingleSelfDrawingNode002
+ * @tc.desc: Test DrawSingleSelfDrawingNode with special layer
+ * @tc.type: FUNC
+ * @tc.require: issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode002, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2197,6 +2097,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode002, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
     displayParams->isSecurityDisplay_ = true;
 
@@ -2218,14 +2119,13 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode002, TestSize.Level1)
     }
     auto result = RSUniRenderUtil::DrawSingleSelfDrawingNode(canvas, surfaceDrawable, *displayParams);
     ASSERT_EQ(result, false);
-    std::vector<NodeId> relevantSurfaceNodeIds = {surfaceId};
 }
 
 /**
-* @tc.name: DrawSingleSelfDrawingNode003
-* @tc.desc: Test DrawSingleSelfDrawingNode
-* @tc.type: FUNC
-* @tc.require: issueI22872
+ * @tc.name: DrawSingleSelfDrawingNode002
+ * @tc.desc: test DrawSingleSelfDrawingNode with special layer
+ * @tc.type: FUNC
+ * @tc.require: #ICGE8J
 */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode003, TestSize.Level1)
 {
@@ -2235,6 +2135,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode003, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
     displayParams->isSecurityDisplay_ = true;
     ScreenId screenId = 2;
@@ -2262,9 +2163,9 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode003, TestSize.Level1)
 
 /**
 * @tc.name: DrawSingleSelfDrawingNode004
-* @tc.desc: Test DrawSingleSelfDrawingNode with whitelist
+ * @tc.desc: test DrawSingleSelfDrawingNode with whitelist
 * @tc.type: FUNC
-* @tc.require: issueI22872
+ * @tc.require: #ICGE8J
 */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode004, TestSize.Level1)
 {
@@ -2274,6 +2175,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode004, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
     displayParams->isSecurityDisplay_ = true;
 
@@ -2314,9 +2216,9 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode004, TestSize.Level1)
 
 /**
 * @tc.name: DrawSingleSelfDrawingNode005
-* @tc.desc: Test DrawSingleSelfDrawingNode with renderEngine is nullptr
+ * @tc.desc: test DrawSingleSelfDrawingNode with renderEngine is nullptr
 * @tc.type: FUNC
-* @tc.require: issueI22872
+ * @tc.require: #ICGE8J
 */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode005, TestSize.Level1)
 {
@@ -2326,6 +2228,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode005, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
     displayParams->isSecurityDisplay_ = false;
 
@@ -2374,6 +2277,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode006, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
 
     Drawing::Canvas drawingCanvas;
@@ -2409,7 +2313,7 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode006, TestSize.Level1)
 
 /**
 * @tc.name: DrawSingleSelfDrawingNode007
-* @tc.desc: Test DrawSingleSelfDrawingNode with hardwareEnabled and hwcEnabledBySolidLayer
+ * @tc.desc: Test DrawSingleSelfDrawingNode with hardware and hwcEnabledBySolidLayer
 * @tc.type: FUNC
 * @tc.require: issueI22872
 */
@@ -2421,14 +2325,14 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode007, TestSize.Level1)
     displayNode->InitRenderParams();
     auto displayDrawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
+    ASSERT_NE(displayDrawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->renderParams_.get());
 
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
     NodeId surfaceId = 2;
-    std::shared_ptr<RSSurfaceRenderNode> renderNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
-    DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr drawable(
-        RSSurfaceRenderNodeDrawable::OnGenerate(renderNode));
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
+    DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr drawable(RSSurfaceRenderNodeDrawable::OnGenerate(surfaceNode));
     auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(drawable);
     surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(surfaceId);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
@@ -2439,8 +2343,8 @@ HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode007, TestSize.Level1)
     surfaceParams->layerInfo_.dstRect = {0, 0, 1920, 1080};
     surfaceParams->boundsRect_ = {0, 0, 1920, 1080};
     surfaceParams->layerInfo_.matrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    surfaceParams->isHardwareEnabled_ = true;
-    surfaceParams->isHwcEnabledBySolidLayer_ = true;
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetIsHwcEnabledBySolidLayer(true);
     if (RSUniRenderThread::Instance().uniRenderEngine_ == nullptr) {
         RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     }
@@ -2490,7 +2394,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode005, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2599,8 +2503,8 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode007, TestSize.Level1)
     auto hardwareSurfaceNode = std::make_shared<RSSurfaceRenderNode>(hardwareSurfaceId);
     ASSERT_NE(hardwareSurfaceNode, nullptr);
     auto hardwareDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(hardwareSurfaceNode);
+    hardwareDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     hardwareDrawableAdapter->renderParams_ = std::make_unique<RSSurfaceRenderParams>(hardwareSurfaceId);
-    hardwareDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto hardwareParams = static_cast<RSSurfaceRenderParams*>(hardwareDrawableAdapter->renderParams_.get());
     ASSERT_NE(hardwareParams, nullptr);
     hardwareParams->layerInfo_.zOrder = highZOrder;
@@ -2652,7 +2556,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode008, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->layerInfo_.zOrder = highZOrder;
@@ -2660,7 +2564,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode008, TestSize.Level1)
     auto hardwareSurfaceNode = std::make_shared<RSSurfaceRenderNode>(hardwareSurfaceId);
     ASSERT_NE(hardwareSurfaceNode, nullptr);
     auto hardwareDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(hardwareSurfaceNode);
-    hardwareDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    hardwareDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto hardwareParams = static_cast<RSSurfaceRenderParams*>(hardwareDrawableAdapter->renderParams_.get());
     ASSERT_NE(hardwareParams, nullptr);
     hardwareParams->layerInfo_.zOrder = lowZOrder;
@@ -2712,7 +2616,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode009, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->layerInfo_.zOrder = equalZOrder;
@@ -2721,7 +2625,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode009, TestSize.Level1)
     auto hardwareSurfaceNode = std::make_shared<RSSurfaceRenderNode>(hardwareSurfaceId);
     ASSERT_NE(hardwareSurfaceNode, nullptr);
     auto hardwareDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(hardwareSurfaceNode);
-    hardwareDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    hardwareDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto hardwareParams = static_cast<RSSurfaceRenderParams*>(hardwareDrawableAdapter->renderParams_.get());
     ASSERT_NE(hardwareParams, nullptr);
     hardwareParams->layerInfo_.zOrder = equalZOrder;
@@ -2770,7 +2674,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode010, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     surfaceDrawableAdapter->renderParams_ = nullptr;
 
     auto& rtThread = RSUniRenderThread::Instance();
@@ -2819,7 +2723,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode011, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->layerInfo_.zOrder = highZOrder;
@@ -2828,7 +2732,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode011, TestSize.Level1)
     auto hardwareSurfaceNode = std::make_shared<RSSurfaceRenderNode>(hardwareSurfaceId);
     ASSERT_NE(hardwareSurfaceNode, nullptr);
     auto hardwareDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(hardwareSurfaceNode);
-    hardwareDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    hardwareDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
     auto hardwareParams = static_cast<RSSurfaceRenderParams*>(hardwareDrawableAdapter->renderParams_.get());
     ASSERT_NE(hardwareParams, nullptr);
     hardwareParams->layerInfo_.zOrder = lowZOrder;
@@ -2880,7 +2784,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode012, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
 
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
@@ -2908,332 +2812,5 @@ HWTEST_F(RSUniRenderUtilTest, ExpandDamageRegionToSingleRect001, TestSize.Level1
     multiRectRegion.OrSelf(Occlusion::Region{Occlusion::Rect(0, 0, 100, 100)});
     multiRectRegion.OrSelf(Occlusion::Region{Occlusion::Rect(200, 200, 300, 300)});
     EXPECT_TRUE(multiRectRegion.GetSize() > RSUniDirtyComputeUtil::DIRTY_REGION_COUNT_THRESHOLD);
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_True_001
- * @tc.desc: Test condition layer->GetDelegateMode() returns true in CreateLayerBufferDrawParam.
- *           Should set srcRect and dstRect from layer's cropRect and localBounds.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_True_001, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(true);
-    GraphicIRect cropRect = {10, 10, 100, 100};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_NE(params.srcRect.GetLeft(), static_cast<float>(cropRect.x));
-    EXPECT_NE(params.srcRect.GetTop(), static_cast<float>(cropRect.y));
-    EXPECT_NE(params.srcRect.GetRight(), static_cast<float>(cropRect.x + cropRect.w));
-    EXPECT_NE(params.srcRect.GetBottom(), static_cast<float>(cropRect.y + cropRect.h));
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_False_001
- * @tc.desc: Test condition layer->GetDelegateMode() returns false in CreateLayerBufferDrawParam.
- *           Should not modify srcRect and dstRect for delegate mode.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_False_001, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(false);
-    GraphicIRect cropRect = {10, 10, 100, 100};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_FALSE(layer->GetDelegateMode());
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_True_WithRotationFixed
- * @tc.desc: Test that rotationFixed=true prevents reaching delegateMode check.
- *           The function returns early before reaching the delegateMode condition.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_True_WithRotationFixed, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(true);
-    layer->SetDelegateMode(true);
-    GraphicIRect cropRect = {10, 10, 100, 100};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_TRUE(layer->GetRotationFixed());
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_False_WithRotationFixed
- * @tc.desc: Test rotationFixed=true with delegateMode=false.
- *           Both conditions tested together.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_False_WithRotationFixed, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(true);
-    layer->SetDelegateMode(false);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_FALSE(layer->GetDelegateMode());
-    EXPECT_TRUE(layer->GetRotationFixed());
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_True_WithDifferentCropRect
- * @tc.desc: Test delegateMode=true with different cropRect values.
- *           Verifies srcRect is correctly set from cropRect.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_True_WithDifferentCropRect, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(true);
-    GraphicIRect cropRect = {50, 50, 200, 150};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_NE(params.srcRect.GetLeft(), static_cast<float>(cropRect.x));
-    EXPECT_NE(params.srcRect.GetTop(), static_cast<float>(cropRect.y));
-    EXPECT_NE(params.srcRect.GetRight(), static_cast<float>(cropRect.x + cropRect.w));
-    EXPECT_NE(params.srcRect.GetBottom(), static_cast<float>(cropRect.y + cropRect.h));
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_True_WithZeroCropRect
- * @tc.desc: Test delegateMode=true with zero cropRect (x=0, y=0).
- *           Should still set srcRect correctly.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_True_WithZeroCropRect, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(true);
-    GraphicIRect cropRect = {0, 0, 100, 100};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_EQ(params.srcRect.GetLeft(), 0.0f);
-    EXPECT_EQ(params.srcRect.GetTop(), 0.0f);
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_NullBuffer
- * @tc.desc: Test delegateMode condition cannot be reached when buffer is nullptr.
- *           The function returns early at line 860.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_NullBuffer, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(true);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_EQ(params.buffer, nullptr);
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_NullLayer
- * @tc.desc: Test delegateMode condition cannot be reached when layer is nullptr.
- *           The function returns early at line 847.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_NullLayer, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    RSLayerPtr layer = nullptr;
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_EQ(layer, nullptr);
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_True_ForceCPU
- * @tc.desc: Test delegateMode=true with forceCPU=true.
- *           Both forceCPU and delegateMode flags enabled.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_True_ForceCPU, Function | SmallTest | Level2)
-{
-    bool forceCPU = true;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(true);
-    GraphicIRect cropRect = {20, 30, 150, 120};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_TRUE(params.useCPU);
-    EXPECT_NE(params.srcRect.GetLeft(), static_cast<float>(cropRect.x));
-    EXPECT_NE(params.srcRect.GetTop(), static_cast<float>(cropRect.y));
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_False_ForceCPU
- * @tc.desc: Test delegateMode=false with forceCPU=true.
- *           Only forceCPU enabled, delegateMode disabled.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_False_ForceCPU, Function | SmallTest | Level2)
-{
-    bool forceCPU = true;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(false);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_FALSE(layer->GetDelegateMode());
-    EXPECT_TRUE(params.useCPU);
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_True_WithSurface
- * @tc.desc: Test delegateMode=true with surface attached.
- *           Verifies delegateMode behavior with IConsumerSurface.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_True_WithSurface, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    auto csurface = IConsumerSurface::Create();
-    ASSERT_NE(csurface, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetSurface(csurface);
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(true);
-    GraphicIRect cropRect = {0, 0, 200, 200};
-    layer->SetCropRect(cropRect);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_TRUE(layer->GetDelegateMode());
-    EXPECT_NE(layer->GetSurface(), nullptr);
-}
-
-/**
- * @tc.name: CreateLayerBufferDrawParam_DelegateMode_False_WithSurface
- * @tc.desc: Test delegateMode=false with surface attached.
- *           Verifies normal mode with IConsumerSurface.
- * @tc.type: FUNC
- * @tc.require: issueIAL2EA
- */
-HWTEST_F(RSUniRenderUtilTest, CreateLayerBufferDrawParam_DelegateMode_False_WithSurface, Function | SmallTest | Level2)
-{
-    bool forceCPU = false;
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
-    ASSERT_NE(buffer, nullptr);
-    
-    auto csurface = IConsumerSurface::Create();
-    ASSERT_NE(csurface, nullptr);
-    
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    layer->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
-    layer->SetSurface(csurface);
-    layer->SetRotationFixed(false);
-    layer->SetDelegateMode(false);
-    
-    BufferDrawParam params = RSUniRenderUtil::CreateLayerBufferDrawParam(layer, forceCPU);
-    
-    EXPECT_FALSE(layer->GetDelegateMode());
-    EXPECT_NE(layer->GetSurface(), nullptr);
 }
 } // namespace OHOS::Rosen

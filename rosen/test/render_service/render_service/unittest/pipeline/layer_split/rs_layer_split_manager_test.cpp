@@ -896,7 +896,7 @@ HWTEST_F(RSLayerSplitManagerTest, CheckOpIncNodeFromCommand_PlannerReturnsFalse,
     instance->plannerMap_[parent] = planner;
 
     auto transactionData = std::make_unique<RSTransactionData>();
-    auto command = std::make_unique<TransactionBufferCommand>(static_cast<NodeId>(12345));
+    auto command = std::make_unique<TransactionBufferCommand>();
     transactionData->GetPayload().emplace_back(
         static_cast<NodeId>(12345), FollowType::FOLLOW_TO_SELF, std::move(command));
 

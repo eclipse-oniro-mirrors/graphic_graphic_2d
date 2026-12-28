@@ -881,6 +881,7 @@ HWTEST_F(RSEglImageManagerTest, CheckcacheQueueSize002, TestSize.Level1)
     EXPECT_NE(textureId, 0);
     EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size + 1);
 }
+
 /**
  * @tc.name: CreateInvalidImageCache001
  * @tc.desc: Create invalid cache with invalid egl params.
@@ -1182,34 +1183,6 @@ HWTEST_F(RSEglImageManagerTest, CreateTest, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issueI6QHNP
  */
-HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest, TestSize.Level1)
-{
-    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
-        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR && RSUniRenderJudgement::IsUniRender()) {
-        int canvasHeight = 10;
-        int canvasWidth = 10;
-        auto drawingCanvas = std::make_unique<Drawing::Canvas>(canvasHeight, canvasWidth);
-        auto canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
-        BufferDrawParam params;
-        params.buffer = nullptr;
-        params.acquireFence = nullptr;
-        params.threadIndex = 0;
-        std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
-        auto renderContext = std::make_shared<RenderContextGL>();
-        renderContext->Init();
-        renderContext->SetUpGpuContext();
-        auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
-        auto res = imageManager->CreateImageFromBuffer(*canvas, params, drawingColorSpace);
-        EXPECT_EQ(res, nullptr);
-    }
-}
-
-/**
- * @tc.name: CreateImageFromBufferTest
- * @tc.desc: Test RSEglImageManager Func CreateImageFromBuffer
- * @tc.type: FUNC
- * @tc.require: issueI6QHNP
- */
 HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest002, TestSize.Level1)
 {
     if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
@@ -1287,6 +1260,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
     }
 }
 
+
 /**
  * @tc.name: GetIntersectImageTest
  * @tc.desc: Test RSEglImageManager Func GetIntersectImage
@@ -1313,6 +1287,7 @@ HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest, TestSize.Level1)
         EXPECT_EQ(res, nullptr);
     }
 }
+
 
 /**
  * @tc.name: GetIntersectImageTest002

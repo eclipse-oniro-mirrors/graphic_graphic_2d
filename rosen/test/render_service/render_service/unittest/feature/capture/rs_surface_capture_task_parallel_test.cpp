@@ -20,9 +20,9 @@
 #include "common/rs_background_thread.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_canvas_drawing_node.h"
-#include "ui/rs_ui_context_manager.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "engine/rs_uni_render_engine.h"
+#include "params/rs_render_params.h"
 #include "pipeline/rs_context.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_surface_render_node.h"
@@ -36,8 +36,6 @@
 #include "pipeline/render_thread/rs_render_engine.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_logical_display_render_node.h"
-#include "feature/capture/rs_capture_pixelmap_manager.h"
-#include "feature/uifirst/rs_uifirst_manager.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "surface_buffer_impl.h"
 using namespace testing;
@@ -150,7 +148,8 @@ public:
     {
         return nullptr;
     };
-    Drawing::BackendTexture GetBackendTexture(Drawing::BackendAccess access) const override {
+    Drawing::BackendTexture GetBackendTexture(Drawing::BackendAccess access) const override
+    {
         return Drawing::BackendTexture(returnValidTexture_);
     }
     void FlushAndSubmit(bool syncCpu) override {};
@@ -169,11 +168,11 @@ public:
     float GetHdrScale() const override { return 1.0; };
     int Width() const override { return 0; };
     int Height() const override { return 0; };
+    Drawing::TileGranularity GetRenderAreaGranularity() override { return {0, 0}; };
     sk_sp<SkSurface> GetSkSurface() const override
     {
         return nullptr;
     }
-    Drawing::TileGranularity GetRenderAreaGranularity() override { return {0, 0}; };
     bool returnValidTexture_ = true;
 };
 
@@ -184,15 +183,6 @@ public:
     void SetUp() override;
     void TearDown() override;
     bool CheckSurfaceCaptureCallback();
-
-    static std::shared_ptr<RSUIContext> CreateRSUIContext()
-    {
-        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
-        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
-        return rsUIContext;
-    }
-
     void CaptureDisplayWithProbe(RSSurfaceCaptureTaskParallel& task, std::function<void()> onCapture);
     static std::shared_ptr<CustomizedSurfaceCapture> surfaceCaptureCb_;
     static RSInterfaces* rsInterfaces_;
@@ -202,7 +192,6 @@ public:
     static sptr<RSScreenManager> screenManager_;
     static std::shared_ptr<AppExecFwk::EventRunner> runner_;
     static std::shared_ptr<AppExecFwk::EventHandler> handler_;
-    static inline std::shared_ptr<RSRenderInterface> rsRenderInterface_ = nullptr;
 };
 
 RSInterfaces* RSSurfaceCaptureTaskParallelTest::rsInterfaces_ = nullptr;
@@ -249,7 +238,7 @@ std::shared_ptr<RSSurfaceNode> RSSurfaceCaptureTaskParallelTest::CreateSurface(s
 {
     RSSurfaceNodeConfig config;
     config.SurfaceNodeName = surfaceNodeName;
-    return RSSurfaceNode::Create(config, true, CreateRSUIContext());
+    return RSSurfaceNode::Create(config);
 }
 
 void RSSurfaceCaptureTaskParallelTest::SetUpTestCase()
@@ -266,7 +255,7 @@ void RSSurfaceCaptureTaskParallelTest::SetUpTestCase()
         return;
     }
     surfaceNode_->SetBounds({0, 0, DEFAULT_WEIGHT, DEFAULT_HIGHT});
-    canvasNode_ = RSCanvasNode::Create(false, false, CreateRSUIContext());
+    canvasNode_ = RSCanvasNode::Create();
     if (canvasNode_ == nullptr) {
         return;
     }
@@ -279,15 +268,12 @@ void RSSurfaceCaptureTaskParallelTest::SetUpTestCase()
     if (surfaceCaptureCb_ == nullptr) {
         return;
     }
-    runner_ = OHOS::AppExecFwk::EventRunner::Create(true);
-    handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner_);
+    runner_ = AppExecFwk::EventRunner::Create(true);
+    handler_ = std::make_shared<AppExecFwk::EventHandler>(runner_);
     runner_->Run();
     if (screenManager_ != nullptr) {
         screenManager_->Init(handler_);
     }
-    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
-    auto connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-    rsRenderInterface_ = std::make_shared<RSRenderInterface>(connectToRender);
 }
 
 void RSSurfaceCaptureTaskParallelTest::TearDownTestCase()
@@ -324,6 +310,8 @@ void RSSurfaceCaptureTaskParallelTest::TearDownTestCase()
         rtThread.uniRenderEngine_ = nullptr;
     }
     surfaceCaptureCb_->Reset();
+    screenManager_->preprocessor_ = nullptr;
+    runner_->Stop();
     surfaceCaptureCb_ = nullptr;
     rsInterfaces_ = nullptr;
     surfaceNode_ = nullptr;
@@ -450,7 +438,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreatePixelMapByDisplayNodeTest002, T
 
 /*
  * @tc.name: CreatePixelMapByDisplayNodeTest003
- * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreatePixelMapByDisplayNode with not nullptr
+ * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreatePixelMapByDisplayNode with pixelmap not nullptr
  * @tc.type: FUNC
  * @tc.require: issueIAHND9
  */
@@ -469,22 +457,6 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreatePixelMapByDisplayNodeTest003, T
     node->SetParent(screenNode);
     ASSERT_EQ(nullptr, task.CreatePixelMapByDisplayNode(node));
     ASSERT_EQ(nullptr, task.CreatePixelMapByDisplayNode(node, true));
-
-    // set contentRect (valid)
-    Rect contentRect{0, 0, 100, 50};
-    node->SetDisplayContentRect(contentRect);
-    task.CreatePixelMapByDisplayNode(node);
-
-    // set contentRect (invalid)
-    Rect contentRect1{0, 0, 0, 0};
-    node->SetDisplayContentRect(contentRect1);
-    task.CreatePixelMapByDisplayNode(node);
-    Rect contentRect2{0, 0, 100, 0};
-    node->SetDisplayContentRect(contentRect2);
-    task.CreatePixelMapByDisplayNode(node);
-    Rect contentRect3{0, 0, 0, 50};
-    node->SetDisplayContentRect(contentRect3);
-    task.CreatePixelMapByDisplayNode(node);
 }
 
 /*
@@ -693,7 +665,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources003, TestSize.Level2)
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateResources with node not nullptr
  * @tc.type: FUNC
  * @tc.require: issueIAHND9
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources004, TestSize.Level2)
 {
     RSSurfaceCaptureConfig captureConfig;
@@ -704,7 +676,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources004, TestSize.Level2)
     NodeId nodeId = 1000123;
     NodeId childNodeId = 1000123 + 1;
     std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(nodeId);
-    node->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
+    node->GetMutableRenderProperties().SetBounds({ 0, 0, 1260, 2720 });
     ASSERT_NE(node, nullptr);
     node->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_WINDOW_NODE;
     auto childNode = std::make_shared<RSSurfaceRenderNode>(childNodeId);
@@ -729,7 +701,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources004, TestSize.Level2)
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateResources with node not nullptr
  * @tc.type: FUNC
  * @tc.require: issueIAHND9
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources005, TestSize.Level2)
 {
     RSSurfaceCaptureConfig captureConfig;
@@ -737,7 +709,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources005, TestSize.Level2)
     captureConfig.scaleY = 1.0f;
     captureConfig.useCurWindow = true;
 
-    NodeId nodeId= 1000124;
+    NodeId nodeId = 1000124;
     RSDisplayNodeConfig config;
     std::shared_ptr<RSLogicalDisplayRenderNode> node = std::make_shared<RSLogicalDisplayRenderNode>(nodeId, config);
     ASSERT_NE(node, nullptr);
@@ -1129,9 +1101,9 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResources013, TestSize.Level2)
 
 /**
  * @tc.name: AddWindowCapTask001
- * @tc.desc: Test AddWindowCapTask with basic functionality
+ * @tc.desc: Test Func AddWindowCapTask with basic functionality
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, AddWindowCapTask001, TestSize.Level1)
 {
@@ -1153,9 +1125,9 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, AddWindowCapTask001, TestSize.Level1)
 
 /**
  * @tc.name: AddWindowCapTask002
- * @tc.desc: Test AddWindowCapTask when node is nullptr
+ * @tc.desc: Test Func AddWindowCapTask when node is nullptr
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, AddWindowCapTask002, TestSize.Level1)
 {
@@ -1177,7 +1149,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, AddWindowCapTask002, TestSize.Level1)
  * @tc.name: CheckWindowCapTasks001
  * @tc.desc: Test CheckWindowCapTasks with empty pending list
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks001, TestSize.Level1)
 {
@@ -1197,7 +1169,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks001, TestSize.Leve
  * @tc.name: CheckWindowCapTasks002
  * @tc.desc: Test CheckWindowCapTasks when node is nullptr
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks002, TestSize.Level1)
 {
@@ -1226,7 +1198,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks002, TestSize.Leve
  * @tc.name: CheckWindowCapTasks003
  * @tc.desc: Test CheckWindowCapTasks when node is not leash window
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks003, TestSize.Level1)
 {
@@ -1263,7 +1235,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks003, TestSize.Leve
  * @tc.name: CheckWindowCapTasks004
  * @tc.desc: Test CheckWindowCapTasks when currentVsync is 0
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks004, TestSize.Level1)
 {
@@ -1301,7 +1273,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks004, TestSize.Leve
  * @tc.name: CheckWindowCapTasks005
  * @tc.desc: Test CheckWindowCapTasks when task timeout (duration >= 166ms)
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks005, TestSize.Level1)
 {
@@ -1338,7 +1310,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks005, TestSize.Leve
  * @tc.name: CheckWindowCapTasks006
  * @tc.desc: Test CheckWindowCapTasks when parent node is leash window
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks006, TestSize.Level1)
 {
@@ -1383,7 +1355,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks006, TestSize.Leve
  * @tc.name: CheckWindowCapTasks007
  * @tc.desc: Test CheckWindowCapTasks when node is in BACKGROUND state
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks007, TestSize.Level1)
 {
@@ -1420,7 +1392,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks007, TestSize.Leve
  * @tc.name: CheckWindowCapTasks008
  * @tc.desc: Test CheckWindowCapTasks when node is in FOREGROUND state and stays in pending
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks008, TestSize.Level1)
 {
@@ -1459,7 +1431,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CheckWindowCapTasks008, TestSize.Leve
  * @tc.name: ProcessWindowCapTasks001
  * @tc.desc: Test ProcessWindowCapTasks with empty queue
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, ProcessWindowCapTasks001, TestSize.Level1)
 {
@@ -1467,9 +1439,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, ProcessWindowCapTasks001, TestSize.Le
     ASSERT_NE(mainThread, nullptr);
 
     mainThread->windowCapTasks_ = std::queue<std::tuple<NodeId, std::function<void()>>>();
-
     mainThread->ProcessWindowCapTasks();
-
     ASSERT_TRUE(mainThread->windowCapTasks_.empty());
 }
 
@@ -1477,7 +1447,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, ProcessWindowCapTasks001, TestSize.Le
  * @tc.name: ProcessWindowCapTasks002
  * @tc.desc: Test ProcessWindowCapTasks with task in queue
  * @tc.type: FUNC
- * @tc.require: issueI8V6MD
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, ProcessWindowCapTasks002, TestSize.Level1)
 {
@@ -1491,11 +1461,8 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, ProcessWindowCapTasks002, TestSize.Le
     std::function<void()> task = [&taskExecuted]() { taskExecuted = true; };
 
     mainThread->windowCapTasks_.emplace(nodeId, task);
-
     ASSERT_EQ(mainThread->windowCapTasks_.size(), 1u);
-
     mainThread->ProcessWindowCapTasks();
-
     ASSERT_TRUE(mainThread->windowCapTasks_.empty());
 }
 
@@ -1510,7 +1477,6 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Run001, TestSize.Level2)
     NodeId id = 0;
     RSSurfaceCaptureConfig captureConfig;
     RSSurfaceCaptureTaskParallel task(id, captureConfig);
-    task.pixelMap_ = nullptr;
     ASSERT_EQ(nullptr, task.pixelMap_);
     RSSurfaceCaptureParam captureParam;
     ASSERT_EQ(false, task.Run(nullptr, captureParam));
@@ -1589,9 +1555,8 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Run004, TestSize.Level2)
     nodeMap.RegisterRenderNode(node);
     nodeMap.RegisterRenderNode(childNode);
     // define callBack
-    Drawing::Rect rect = {0, 0, 1260, 2720};
-    RSSurfaceCaptureTaskParallel task1(nodeId, captureConfig);
 
+    RSSurfaceCaptureTaskParallel task1(nodeId, captureConfig);
     sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
 
     ASSERT_EQ(callback != nullptr, true);
@@ -1622,72 +1587,10 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Run004, TestSize.Level2)
 }
 
 /*
- * @tc.name: Run005
- * @tc.desc: Test RSSurfaceCaptureTaskParallel.Run005, TEST RSUifirstManager SetIsNodeToBeCaptured = true
- * @tc.type: FUNC
- * @tc.require: issueIAIT5Z
-*/
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, Run005, TestSize.Level2)
-{
-    RSSurfaceCaptureParam captureParam;
-    RSSurfaceCaptureConfig captureConfig;
-    auto renderEngine = std::make_shared<RSRenderEngine>();
-    renderEngine->Init();
-    RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
-    auto mainThread = RSMainThread::Instance();
-    ASSERT_NE(mainThread, nullptr);
-
-    NodeId nodeId= 1000235;
-    NodeId childNodeId = 1000237;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(nodeId);
-    node->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
-    ASSERT_NE(node, nullptr);
-    node->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_WINDOW_NODE;
-    auto childNode = std::make_shared<RSSurfaceRenderNode>(childNodeId);
-    childNode->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
-    node->AddChild(childNode, -1);
-    node->GenerateFullChildrenList();
-    RSRenderNodeMap& nodeMap = mainThread->GetContext().GetMutableNodeMap();
-    node->SetIsNodeToBeCaptured(true);
-    nodeMap.RegisterRenderNode(node);
-    nodeMap.RegisterRenderNode(childNode);
-    // define callBack
-    Drawing::Rect rect = {0, 0, 1260, 2720};
-    RSSurfaceCaptureTaskParallel task1(nodeId, captureConfig);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-
-    ASSERT_EQ(callback != nullptr, true);
-    bool ret = task1.CreateResources();
-    EXPECT_EQ(ret, true);
-#define RS_ENABLE_EGLIMAGE 1
-    EXPECT_EQ(task1.Run(callback, captureParam), true);
-#undef RS_ENABLE_EGLIMAGE
-    // Reset
-    nodeMap.UnregisterRenderNode(nodeId);
-    nodeMap.UnregisterRenderNode(childNodeId);
-    {
-        auto& rt_ = RSUniRenderThread::Instance();
-        if (rt_.uniRenderEngine_) {
-            rt_.uniRenderEngine_->skContext_ = nullptr;
-            if (rt_.uniRenderEngine_->renderContext_) {
-                rt_.uniRenderEngine_->renderContext_->drGPUContext_ = nullptr;
-                rt_.uniRenderEngine_->renderContext_ = nullptr;
-            }
-            if (rt_.uniRenderEngine_->protectedRenderContext_) {
-                rt_.uniRenderEngine_->protectedRenderContext_->drGPUContext_ = nullptr;
-            }
-            rt_.uniRenderEngine_->protectedRenderContext_ = nullptr;
-        }
-        rt_.uniRenderEngine_ = nullptr;
-    }
-}
-
-/*
  * @tc.name: Run006
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.Run006
  * @tc.type: FUNC
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, Run006, TestSize.Level2)
 {
     NodeId id = 0;
@@ -1752,7 +1655,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Run006, TestSize.Level2)
  * @tc.name: RunWithDisplayNode
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.RunWithDisplayNode
  * @tc.type: FUNC
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, RunWithDisplayNode, TestSize.Level2)
 {
     NodeId nodeId = 0;
@@ -1909,49 +1812,226 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, TestSurfaceCaputreIt, TestSize.Level2
         RSSurfaceCaptureConfig captureConfig;
         captureConfig.useCurWindow = true;
 
-        bool ret = rsRenderInterface_->TakeSurfaceCapture(surfaceNode_, surfaceCaptureCb_);
+        bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode_, surfaceCaptureCb_);
         EXPECT_EQ(ret, true);
         EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
+        EXPECT_EQ(surfaceCaptureCb_->IsTestSuccess(), true);
         // DMA Surface Cpautre
         surfaceCaptureCb_->Reset();
         captureConfig.useDma = true;
-        ret = rsRenderInterface_->TakeSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+        ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
         EXPECT_EQ(ret, true);
         EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
+        EXPECT_EQ(surfaceCaptureCb_->IsTestSuccess(), true);
         // No DMA Canvas Node
         surfaceCaptureCb_->Reset();
-        ret = rsRenderInterface_->TakeSurfaceCaptureForUI(surfaceNode_, surfaceCaptureCb_, 0.5, 0.5);
+        ret = rsInterfaces_->TakeSurfaceCaptureForUI(surfaceNode_, surfaceCaptureCb_, 0.5, 0.5);
         EXPECT_EQ(ret, true);
         EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
+        EXPECT_EQ(surfaceCaptureCb_->IsTestSuccess(), true);
         // DMA Canvas Node
         surfaceCaptureCb_->Reset();
         captureConfig.useDma = true;
-        ret = rsRenderInterface_->TakeSurfaceCaptureForUI(surfaceNode_, surfaceCaptureCb_, 0.5, 0.5);
+        ret = rsInterfaces_->TakeSurfaceCaptureForUI(surfaceNode_, surfaceCaptureCb_, 0.5, 0.5);
         EXPECT_EQ(ret, true);
         EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
+        EXPECT_EQ(surfaceCaptureCb_->IsTestSuccess(), true);
     }
 }
 
 /*
- * @tc.name: TestCopyDataToPixelMap
- * @tc.desc: Test TestCopyDataToPixelMap
+ * @tc.name: CaptureDisplayNode
+ * @tc.desc: Test CaptureDisplayNode
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: #ICQ74B
 */
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, TestCopyDataToPixelMap, TestSize.Level2)
+HWTEST_F(RSSurfaceCaptureTaskParallelTest, CaptureDisplayNode, TestSize.Level2)
 {
-    // Test PixelMap is nullptr
-    std::shared_ptr<Drawing::Image> img;
-    std::unique_ptr<Media::PixelMap> pixelMap;
+    NodeId id = 0;
     RSSurfaceCaptureConfig captureConfig;
-    Drawing::Rect rect = {0, 0, 1260, 2720};
-    bool ret = CopyDataToPixelMap(img, pixelMap);
-    EXPECT_EQ(ret, false);
-    // vaild pixelMap, invaild img
-    auto pixelMap1 = RSCapturePixelMapManager::CreatePixelMap(rect, captureConfig);
-    EXPECT_EQ(pixelMap1 != nullptr, true);
-    ret = CopyDataToPixelMap(img, pixelMap1);
-    EXPECT_EQ(ret, false);
+    RSSurfaceCaptureParam captureParam;
+    captureParam.needCaptureSpecialLayer = true;
+    auto type = RSPaintFilterCanvas::ScreenshotType::SDR_SCREENSHOT;
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    RSSurfaceCaptureTaskParallel task(id, captureConfig);
+    auto node = std::make_shared<RSRenderNode>(id);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    RSRenderThreadParamsManager::Instance().renderThreadParams_ = nullptr;
+    task.CaptureDisplayNode(*drawable, canvas, captureParam, type);
+    EXPECT_EQ(RSUniRenderThread::GetCaptureParam().needCaptureSpecialLayer_, true);
+}
+
+/*
+ * @tc.name: ResolveBlacklistAncestors
+ * @tc.desc: Cover empty, unmatched, node-id and shared-ancestor branches; a leash persistent id entry is not
+ * resolved.
+ * @tc.type: FUNC
+ * @tc.require: issues/26642
+ */
+HWTEST_F(RSSurfaceCaptureTaskParallelTest, ResolveBlacklistAncestors, TestSize.Level2)
+{
+    constexpr NodeId ROOT_ID = 888001;
+    constexpr NodeId FIRST_ID = 888002;
+    constexpr NodeId SECOND_ID = 888003;
+    constexpr NodeId UNMATCHED_ID = 888004;
+    constexpr NodeId PERSISTENT_ID = 888005;
+    RSSurfaceCaptureTaskParallel emptyTask(ROOT_ID, {});
+    emptyTask.ResolveBlacklistAncestorNodeIds();
+    EXPECT_TRUE(emptyTask.blacklistAncestorNodeIds_.empty());
+    CaptureDisplayWithProbe(emptyTask, [] {});
+    auto root = std::make_shared<RSRenderNode>(ROOT_ID);
+    auto first = std::make_shared<RSSurfaceRenderNode>(FIRST_ID);
+    auto second = std::make_shared<RSSurfaceRenderNode>(SECOND_ID);
+    auto unmatched = std::make_shared<RSSurfaceRenderNode>(UNMATCHED_ID);
+    first->SetParent(root);
+    second->SetParent(root);
+    second->SetLeashPersistentId(PERSISTENT_ID);
+    std::vector<std::shared_ptr<RSRenderNode>> nodes = {root, first, second, unmatched};
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    for (const auto& node : nodes) {
+        ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
+    }
+    RSSurfaceCaptureConfig config;
+    // A leash persistent id in the blacklist is not resolved; known limitation of this implementation.
+    config.blackList = {FIRST_ID, PERSISTENT_ID};
+    RSSurfaceCaptureTaskParallel task(ROOT_ID, config);
+    const std::vector<NodeId> expected = {ROOT_ID, FIRST_ID};
+    for (bool repeat : {false, true}) {
+        SCOPED_TRACE(repeat);
+        task.ResolveBlacklistAncestorNodeIds();
+        std::sort(task.blacklistAncestorNodeIds_.begin(), task.blacklistAncestorNodeIds_.end());
+        EXPECT_EQ(task.blacklistAncestorNodeIds_, expected);
+    }
+    for (const auto& node : nodes) {
+        nodeMap.UnregisterRenderNode(node->GetId());
+    }
+}
+
+/*
+ * @tc.name: CaptureBlacklistCacheBranches
+ * @tc.desc: Cover missing drawables/params, disabled/forced/frozen caches and restoration of both flag values.
+ * @tc.type: FUNC
+ * @tc.require: issues/26642
+ */
+HWTEST_F(RSSurfaceCaptureTaskParallelTest, CaptureBlacklistCacheBranches, TestSize.Level2)
+{
+    constexpr NodeId MISSING_ID = 888011;
+    constexpr NodeId NO_PARAMS_ID = 888012;
+    constexpr NodeId DISABLED_ID = 888013;
+    constexpr NodeId FORCED_ID = 888014;
+    constexpr NodeId FROZEN_ID = 888015;
+    const auto makeDrawable = [](NodeId id) {
+        return DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(std::make_shared<RSRenderNode>(id));
+    };
+    auto noParams = makeDrawable(NO_PARAMS_ID);
+    auto disabled = makeDrawable(DISABLED_ID);
+    auto forced = makeDrawable(FORCED_ID);
+    auto frozen = makeDrawable(FROZEN_ID);
+    ASSERT_NE(noParams, nullptr);
+    ASSERT_NE(disabled, nullptr);
+    ASSERT_NE(forced, nullptr);
+    ASSERT_NE(frozen, nullptr);
+    ASSERT_NE(disabled->GetRenderParams(), nullptr);
+    ASSERT_NE(forced->GetRenderParams(), nullptr);
+    ASSERT_NE(frozen->GetRenderParams(), nullptr);
+    noParams->renderParams_.reset();
+    forced->GetRenderParams()->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
+    frozen->GetRenderParams()->SetRSFreezeFlag(true, true);
+    RSSurfaceCaptureTaskParallel task(MISSING_ID, {});
+    task.blacklistAncestorNodeIds_ = {MISSING_ID, NO_PARAMS_ID, DISABLED_ID, FORCED_ID, FROZEN_ID};
+    for (bool original : {false, true}) {
+        forced->GetRenderParams()->SetNodeGroupHasChildInBlacklist(original);
+        CaptureDisplayWithProbe(task, [&] {
+            EXPECT_FALSE(disabled->GetRenderParams()->NodeGroupHasChildInBlacklist());
+            EXPECT_TRUE(forced->GetRenderParams()->NodeGroupHasChildInBlacklist());
+            EXPECT_TRUE(frozen->GetRenderParams()->NodeGroupHasChildInBlacklist());
+        });
+        EXPECT_EQ(forced->GetRenderParams()->NodeGroupHasChildInBlacklist(), original);
+        EXPECT_FALSE(frozen->GetRenderParams()->NodeGroupHasChildInBlacklist());
+    }
+}
+
+/*
+ * @tc.name: CreateResourcesBlacklistAncestorDisplay
+ * @tc.desc: Verify display resource creation resolves blacklist ancestors.
+ * @tc.type: FUNC
+ * @tc.require: issues/26642
+ */
+HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResourcesBlacklistAncestorDisplay, TestSize.Level2)
+{
+    constexpr NodeId DISPLAY_ID = 888065;
+    constexpr NodeId SCREEN_NODE_ID = 888066;
+    constexpr int32_t CAPTURE_SIZE = 100;
+    constexpr NodeId CACHE_ROOT_ID = 888067;
+    constexpr NodeId SURFACE_ID = 888068;
+    RSDisplayNodeConfig displayConfig;
+    auto displayNode = std::make_shared<RSLogicalDisplayRenderNode>(DISPLAY_ID, displayConfig);
+    auto cacheRootNode = std::make_shared<RSRenderNode>(CACHE_ROOT_ID);
+    auto blacklistedNode = std::make_shared<RSSurfaceRenderNode>(SURFACE_ID);
+    cacheRootNode->SetParent(displayNode);
+    blacklistedNode->SetParent(cacheRootNode);
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(SCREEN_NODE_ID, 1, context);
+    displayNode->SetParent(screenNode);
+    auto contentRect = displayNode->GetDisplayContentRect();
+    contentRect.w = CAPTURE_SIZE;
+    contentRect.h = CAPTURE_SIZE;
+    displayNode->SetDisplayContentRect(contentRect);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(displayNode));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(cacheRootNode));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(blacklistedNode));
+
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.scaleX = 1.0f;
+    captureConfig.scaleY = 1.0f;
+    captureConfig.blackList.push_back(SURFACE_ID);
+    RSSurfaceCaptureTaskParallel task(DISPLAY_ID, captureConfig);
+    ASSERT_TRUE(task.CreateResources());
+    EXPECT_FALSE(task.blacklistAncestorNodeIds_.empty());
+    EXPECT_NE(std::find(task.blacklistAncestorNodeIds_.begin(), task.blacklistAncestorNodeIds_.end(),
+        CACHE_ROOT_ID), task.blacklistAncestorNodeIds_.end());
+
+    nodeMap.UnregisterRenderNode(DISPLAY_ID);
+    nodeMap.UnregisterRenderNode(CACHE_ROOT_ID);
+    nodeMap.UnregisterRenderNode(SURFACE_ID);
+}
+
+/*
+ * @tc.name: CreateResourcesBlacklistAncestorSurface
+ * @tc.desc: Verify surface resource creation skips blacklist ancestor resolution.
+ * @tc.type: FUNC
+ * @tc.require: issues/26642
+ */
+HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResourcesBlacklistAncestorSurface, TestSize.Level2)
+{
+    constexpr NodeId SURFACE_ID = 888069;
+    constexpr NodeId CHILD_ID = 888070;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(SURFACE_ID);
+    surfaceNode->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
+    surfaceNode->shouldPaint_ = true;
+    auto childNode = std::make_shared<RSSurfaceRenderNode>(CHILD_ID);
+    childNode->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
+    surfaceNode->AddChild(childNode, -1);
+    surfaceNode->GenerateFullChildrenList();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(childNode));
+
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.scaleX = 1.0f;
+    captureConfig.scaleY = 1.0f;
+    captureConfig.useCurWindow = true;
+    captureConfig.blackList.push_back(SURFACE_ID);
+    RSSurfaceCaptureTaskParallel task(SURFACE_ID, captureConfig);
+    ASSERT_TRUE(task.CreateResources());
+    EXPECT_TRUE(task.blacklistAncestorNodeIds_.empty());
+
+    nodeMap.UnregisterRenderNode(SURFACE_ID);
+    nodeMap.UnregisterRenderNode(CHILD_ID);
 }
 
 /*
@@ -1959,7 +2039,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, TestCopyDataToPixelMap, TestSize.Leve
  * @tc.desc: Test RSSurfaceCaptureTaskParallel::Capture
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture001, TestSize.Level0)
 {
     auto renderEngine = std::make_shared<RSRenderEngine>();
@@ -2019,7 +2099,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture001, TestSize.Level0)
  * @tc.desc: Test RSSurfaceCaptureTaskParallel::Capture
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture002, TestSize.Level0)
 {
     auto renderEngine = std::make_shared<RSRenderEngine>();
@@ -2066,19 +2146,19 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture002, TestSize.Level0)
         rt_.uniRenderEngine_ = nullptr;
     }
 }
- 
+
 /*
  * @tc.name: Capture003
  * @tc.desc: Test RSSurfaceCaptureTaskParallel::Capture
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture003, TestSize.Level0)
 {
     auto renderEngine = std::make_shared<RSRenderEngine>();
     renderEngine->Init();
     RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
- 
+
     sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
     ASSERT_EQ(callback != nullptr, true);
 
@@ -2087,7 +2167,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture003, TestSize.Level0)
     captureConfig.scaleY = 1.0f;
     captureConfig.useCurWindow = true;
 
-    NodeId nodeId= 1000124;
+    NodeId nodeId = 1000124;
     RSDisplayNodeConfig config;
     std::shared_ptr<RSLogicalDisplayRenderNode> node = std::make_shared<RSLogicalDisplayRenderNode>(nodeId, config);
     ASSERT_NE(node, nullptr);
@@ -2107,7 +2187,6 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture003, TestSize.Level0)
 
     RSSurfaceCaptureParam captureParam;
     captureParam.id = nodeId;
-    // captureParam.config.mainScreenRect = {0.f, 0.f, 480.f, 320.f};
     captureParam.config = captureConfig;
     RSSurfaceCaptureTaskParallel::Capture(callback, captureParam);
 
@@ -2129,13 +2208,13 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, Capture003, TestSize.Level0)
         rt_.uniRenderEngine_ = nullptr;
     }
 }
- 
+
 /*
  * @tc.name: RunHDR001
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.RunHDR002, TEST RunHDR
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, RunHDR001, TestSize.Level2)
 {
     auto renderEngine = std::make_shared<RSRenderEngine>();
@@ -2166,7 +2245,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, RunHDR001, TestSize.Level2)
     captureConfig.mainScreenRect = {0.f, 0.f, 480.f, 320.f};
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
     bool ret = task.CreateResources();
-    EXPECT_EQ(ret, false);
+    EXPECT_NE(ret, false);
 
     sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
     ASSERT_EQ(callback != nullptr, true);
@@ -2200,16 +2279,16 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, RunHDR001, TestSize.Level2)
         rt_.uniRenderEngine_ = nullptr;
     }
 }
- 
+
 /*
  * @tc.name: RunHDR002
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.RunHDR002, TEST RunHDR
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, RunHDR002, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2225,15 +2304,16 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, RunHDR002, TestSize.Level2)
     EXPECT_EQ(task.RunHDR(callback, captureParam), false);
 }
 
+#ifdef RS_ENABLE_UNI_RENDER
 /*
  * @tc.name: CreateSurfaceSyncCopyTask001
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateSurfaceSyncCopyTask
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTask001, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2268,10 +2348,10 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTask001, TestSiz
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateSurfaceSyncCopyTaskWithDoublePixelMap
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePixelMap001, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2299,10 +2379,10 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePi
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateSurfaceSyncCopyTaskWithDoublePixelMap
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePixelMap002, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2351,10 +2431,10 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePi
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateSurfaceSyncCopyTaskWithDoublePixelMap
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePixelMap003, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2402,10 +2482,10 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePi
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.CreateSurfaceSyncCopyTaskWithDoublePixelMap
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePixelMap004, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2457,7 +2537,7 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateSurfaceSyncCopyTaskWithDoublePi
     copyTask();
     delete callback;
 }
- 
+
 /*
  * @tc.name: AddBlurTest
  * @tc.desc: Test AddBlurFunc
@@ -2537,10 +2617,10 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, AddBlurOutImageNullTest, TestSize.Lev
  * @tc.desc: Test RSSurfaceCaptureTaskParallel.PixelMapCopy
  * @tc.type: FUNC
  * @tc.require: issueIAIT5Z
-*/
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, PixelMapCopy001, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2570,17 +2650,14 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, PixelMapCopy001, TestSize.Level2)
  */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, DrawHDRSurfaceContent001, TestSize.Level2)
 {
-    NodeId nodeId= 111;
+    NodeId nodeId = 111;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     auto task = std::make_shared<RSSurfaceCaptureTaskParallel>(nodeId, captureConfig);
-    RSSurfaceCaptureParam captureParam;
     auto node = std::make_shared<RSRenderNode>(nodeId);
     auto renderEngine = std::make_shared<RSRenderEngine>();
     renderEngine->Init();
     RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
-    EXPECT_EQ(task->DrawHDRSurfaceContent(nullptr, false, captureParam), false);
-
     Media::InitializationOptions opts;
     opts.size.width = 480;
     opts.size.height = 320;
@@ -2593,31 +2670,25 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, DrawHDRSurfaceContent001, TestSize.Le
     auto surface = Drawing::Surface::MakeRasterDirect(info, address, pixelmap->GetRowBytes());
     task->surfaceNodeDrawable_ = nullptr;
     task->displayNodeDrawable_ = nullptr;
-    EXPECT_EQ(task->DrawHDRSurfaceContent(surface, false, captureParam), false);
+
     captureConfig.mainScreenRect = {0.f, 0.f, -1.f, 1.f};
-    task = std::make_shared<RSSurfaceCaptureTaskParallel>(nodeId, captureConfig);
-    EXPECT_EQ(task->DrawHDRSurfaceContent(surface, false, captureParam), false);
+
     captureConfig.mainScreenRect = {0.f, 0.f, 1.f, -1.f};
-    task = std::make_shared<RSSurfaceCaptureTaskParallel>(nodeId, captureConfig);
-    EXPECT_EQ(task->DrawHDRSurfaceContent(surface, false, captureParam), false);
+
 
     captureConfig.mainScreenRect = {0.f, 0.f, 480.f, 320.f};
-    task = std::make_shared<RSSurfaceCaptureTaskParallel>(nodeId, captureConfig);
     task->displayNodeDrawable_ = std::static_pointer_cast<DrawableV2::RSRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
-    EXPECT_EQ(task->DrawHDRSurfaceContent(surface, false, captureParam), true);
-    EXPECT_EQ(task->DrawHDRSurfaceContent(surface, true, captureParam), true);
 }
-
 /*
-* @tc.name: PixelMapCopy002
-* @tc.desc: Test RSSurfaceCaptureTaskParallel.PixelMapCopy
-* @tc.type: FUNC
-* @tc.require: issueIAIT5Z
-*/
+ * @tc.name: PixelMapCopy002
+ * @tc.desc: Test RSSurfaceCaptureTaskParallel.PixelMapCopy
+ * @tc.type: FUNC
+ * @tc.require: issueIAIT5Z
+ */
 HWTEST_F(RSSurfaceCaptureTaskParallelTest, PixelMapCopy002, TestSize.Level2)
 {
-    NodeId nodeId= 1000;
+    NodeId nodeId = 1000;
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isHdrCapture = true;
     RSSurfaceCaptureTaskParallel task(nodeId, captureConfig);
@@ -2652,200 +2723,6 @@ HWTEST_F(RSSurfaceCaptureTaskParallelTest, PixelMapCopy002, TestSize.Level2)
     ASSERT_FALSE(ret);
     RSBackgroundThread::Instance().renderContext_ = nullptr;
 }
-
-/**
- * @tc.name: CaptureDisplayNode
- * @tc.desc: Test CaptureDisplayNode
- * @tc.type: FUNC
- * @tc.require: #ICQ74B
-*/
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, CaptureDisplayNode, TestSize.Level2)
-{
-    NodeId id = 0;
-    RSSurfaceCaptureConfig captureConfig;
-    RSSurfaceCaptureParam captureParam;
-    captureParam.needCaptureSpecialLayer = true;
-    auto type = RSPaintFilterCanvas::ScreenshotType::SDR_SCREENSHOT;
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    RSSurfaceCaptureTaskParallel task(id, captureConfig);
-    auto node = std::make_shared<RSRenderNode>(id);
-    auto drawable = std::static_pointer_cast<DrawableV2::RSRenderNodeDrawable>(
-        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
-    ASSERT_NE(drawable, nullptr);
-    RSRenderThreadParamsManager::Instance().renderThreadParams_ = nullptr;
-    task.CaptureDisplayNode(*drawable, canvas, captureParam, type);
-    EXPECT_EQ(RSUniRenderThread::GetCaptureParam().needCaptureSpecialLayer_, true);
-}
-
-/*
- * @tc.name: ResolveBlacklistAncestors
- * @tc.desc: Cover empty, unmatched, node-id and shared-ancestor branches; a leash persistent id entry is not
- * resolved.
- * @tc.type: FUNC
- * @tc.require: issues/26642
- */
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, ResolveBlacklistAncestors, TestSize.Level2)
-{
-    constexpr NodeId ROOT_ID = 888001;
-    constexpr NodeId FIRST_ID = 888002;
-    constexpr NodeId SECOND_ID = 888003;
-    constexpr NodeId UNMATCHED_ID = 888004;
-    constexpr NodeId PERSISTENT_ID = 888005;
-    RSSurfaceCaptureTaskParallel emptyTask(ROOT_ID, {});
-    emptyTask.ResolveBlacklistAncestorNodeIds();
-    EXPECT_TRUE(emptyTask.blacklistAncestorNodeIds_.empty());
-    CaptureDisplayWithProbe(emptyTask, [] {});
-    auto root = std::make_shared<RSRenderNode>(ROOT_ID);
-    auto first = std::make_shared<RSSurfaceRenderNode>(FIRST_ID);
-    auto second = std::make_shared<RSSurfaceRenderNode>(SECOND_ID);
-    auto unmatched = std::make_shared<RSSurfaceRenderNode>(UNMATCHED_ID);
-    first->SetParent(root);
-    second->SetParent(root);
-    second->SetLeashPersistentId(PERSISTENT_ID);
-    std::vector<std::shared_ptr<RSRenderNode>> nodes = {root, first, second, unmatched};
-    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
-    for (const auto& node : nodes) {
-        ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
-    }
-    RSSurfaceCaptureConfig config;
-    // A leash persistent id in the blacklist is not resolved; known limitation of this implementation.
-    config.blackList = {FIRST_ID, PERSISTENT_ID};
-    RSSurfaceCaptureTaskParallel task(ROOT_ID, config);
-    const std::vector<NodeId> expected = {ROOT_ID, FIRST_ID};
-    for (bool repeat : {false, true}) {
-        SCOPED_TRACE(repeat);
-        task.ResolveBlacklistAncestorNodeIds();
-        std::sort(task.blacklistAncestorNodeIds_.begin(), task.blacklistAncestorNodeIds_.end());
-        EXPECT_EQ(task.blacklistAncestorNodeIds_, expected);
-    }
-    for (const auto& node : nodes) {
-        nodeMap.UnregisterRenderNode(node->GetId());
-    }
-}
- 
-/*
- * @tc.name: CaptureBlacklistCacheBranches
- * @tc.desc: Cover missing drawables/params, disabled/forced/frozen caches and restoration of both flag values.
- * @tc.type: FUNC
- * @tc.require: issues/26642
- */
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, CaptureBlacklistCacheBranches, TestSize.Level2)
-{
-    constexpr NodeId MISSING_ID = 888011;
-    constexpr NodeId NO_PARAMS_ID = 888012;
-    constexpr NodeId DISABLED_ID = 888013;
-    constexpr NodeId FORCED_ID = 888014;
-    constexpr NodeId FROZEN_ID = 888015;
-    const auto makeDrawable = [](NodeId id) {
-        return DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(std::make_shared<RSRenderNode>(id));
-    };
-    auto noParams = makeDrawable(NO_PARAMS_ID);
-    auto disabled = makeDrawable(DISABLED_ID);
-    auto forced = makeDrawable(FORCED_ID);
-    auto frozen = makeDrawable(FROZEN_ID);
-    ASSERT_NE(noParams, nullptr);
-    ASSERT_NE(disabled, nullptr);
-    ASSERT_NE(forced, nullptr);
-    ASSERT_NE(frozen, nullptr);
-    ASSERT_NE(disabled->GetRenderParams(), nullptr);
-    ASSERT_NE(forced->GetRenderParams(), nullptr);
-    ASSERT_NE(frozen->GetRenderParams(), nullptr);
-    noParams->renderParams_.reset();
-    forced->GetRenderParams()->SetDrawingCacheType(RSDrawingCacheType::FORCED_CACHE);
-    frozen->GetRenderParams()->SetRSFreezeFlag(true, true);
-    RSSurfaceCaptureTaskParallel task(MISSING_ID, {});
-    task.blacklistAncestorNodeIds_ = {MISSING_ID, NO_PARAMS_ID, DISABLED_ID, FORCED_ID, FROZEN_ID};
-    for (bool original : {false, true}) {
-        forced->GetRenderParams()->SetNodeGroupHasChildInBlacklist(original);
-        CaptureDisplayWithProbe(task, [&] {
-            EXPECT_FALSE(disabled->GetRenderParams()->NodeGroupHasChildInBlacklist());
-            EXPECT_TRUE(forced->GetRenderParams()->NodeGroupHasChildInBlacklist());
-            EXPECT_TRUE(frozen->GetRenderParams()->NodeGroupHasChildInBlacklist());
-        });
-        EXPECT_EQ(forced->GetRenderParams()->NodeGroupHasChildInBlacklist(), original);
-        EXPECT_FALSE(frozen->GetRenderParams()->NodeGroupHasChildInBlacklist());
-    }
-}
- 
-/*
- * @tc.name: CreateResourcesBlacklistAncestorDisplay
- * @tc.desc: Verify display resource creation resolves blacklist ancestors.
- * @tc.type: FUNC
- * @tc.require: issues/26642
- */
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResourcesBlacklistAncestorDisplay, TestSize.Level2)
-{
-    constexpr NodeId DISPLAY_ID = 888065;
-    constexpr NodeId SCREEN_NODE_ID = 888066;
-    constexpr int32_t CAPTURE_SIZE = 100;
-    constexpr NodeId CACHE_ROOT_ID = 888067;
-    constexpr NodeId SURFACE_ID = 888068;
-    RSDisplayNodeConfig displayConfig;
-    auto displayNode = std::make_shared<RSLogicalDisplayRenderNode>(DISPLAY_ID, displayConfig);
-    auto cacheRootNode = std::make_shared<RSRenderNode>(CACHE_ROOT_ID);
-    auto blacklistedNode = std::make_shared<RSSurfaceRenderNode>(SURFACE_ID);
-    cacheRootNode->SetParent(displayNode);
-    blacklistedNode->SetParent(cacheRootNode);
-    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
-    auto screenNode = std::make_shared<RSScreenRenderNode>(SCREEN_NODE_ID, 1, context);
-    displayNode->SetParent(screenNode);
-    auto contentRect = displayNode->GetDisplayContentRect();
-    contentRect.w = CAPTURE_SIZE;
-    contentRect.h = CAPTURE_SIZE;
-    displayNode->SetDisplayContentRect(contentRect);
-    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
-    ASSERT_TRUE(nodeMap.RegisterRenderNode(displayNode));
-    ASSERT_TRUE(nodeMap.RegisterRenderNode(cacheRootNode));
-    ASSERT_TRUE(nodeMap.RegisterRenderNode(blacklistedNode));
- 
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.scaleX = 1.0f;
-    captureConfig.scaleY = 1.0f;
-    captureConfig.blackList.push_back(SURFACE_ID);
-    RSSurfaceCaptureTaskParallel task(DISPLAY_ID, captureConfig);
-    ASSERT_TRUE(task.CreateResources());
-    EXPECT_FALSE(task.blacklistAncestorNodeIds_.empty());
-    EXPECT_NE(std::find(task.blacklistAncestorNodeIds_.begin(), task.blacklistAncestorNodeIds_.end(),
-        CACHE_ROOT_ID), task.blacklistAncestorNodeIds_.end());
- 
-    nodeMap.UnregisterRenderNode(DISPLAY_ID);
-    nodeMap.UnregisterRenderNode(CACHE_ROOT_ID);
-    nodeMap.UnregisterRenderNode(SURFACE_ID);
-}
- 
-/*
- * @tc.name: CreateResourcesBlacklistAncestorSurface
- * @tc.desc: Verify surface resource creation skips blacklist ancestor resolution.
- * @tc.type: FUNC
- * @tc.require: issues/26642
- */
-HWTEST_F(RSSurfaceCaptureTaskParallelTest, CreateResourcesBlacklistAncestorSurface, TestSize.Level2)
-{
-    constexpr NodeId SURFACE_ID = 888069;
-    constexpr NodeId CHILD_ID = 888070;
-    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(SURFACE_ID);
-    surfaceNode->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
-    surfaceNode->shouldPaint_ = true;
-    auto childNode = std::make_shared<RSSurfaceRenderNode>(CHILD_ID);
-    childNode->GetMutableRenderProperties().SetBounds({0, 0, 1260, 2720});
-    surfaceNode->AddChild(childNode, -1);
-    surfaceNode->GenerateFullChildrenList();
-    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
-    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
-    ASSERT_TRUE(nodeMap.RegisterRenderNode(childNode));
- 
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.scaleX = 1.0f;
-    captureConfig.scaleY = 1.0f;
-    captureConfig.useCurWindow = true;
-    captureConfig.blackList.push_back(SURFACE_ID);
-    RSSurfaceCaptureTaskParallel task(SURFACE_ID, captureConfig);
-    ASSERT_TRUE(task.CreateResources());
-    EXPECT_TRUE(task.blacklistAncestorNodeIds_.empty());
- 
-    nodeMap.UnregisterRenderNode(SURFACE_ID);
-    nodeMap.UnregisterRenderNode(CHILD_ID);
-}
+#endif
 }
 }

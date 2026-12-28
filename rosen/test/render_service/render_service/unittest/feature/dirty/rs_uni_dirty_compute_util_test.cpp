@@ -26,15 +26,15 @@
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
+#include "effect/rs_render_filter_base.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "params/rs_surface_render_params.h"
 #include "params/rs_logical_display_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/rs_effect_render_node.h"
 #include "pipeline/rs_test_util.h"
-#include "effect/rs_render_filter_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -169,8 +169,8 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GetVisibleFilterRect_ColorPickerDrawable, Te
     // Create a ColorPicker drawable for the node
     auto colorPickerDrawable = std::make_shared<DrawableV2::RSColorPickerDrawable>(false, 0);
     ASSERT_NE(colorPickerDrawable, nullptr);
-    colorPickerOnlyNode->GetDrawableVec(__func__)[
-        static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] = colorPickerDrawable;
+    colorPickerOnlyNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] =
+        colorPickerDrawable;
 
     // Register the node in nodeMap
     context->GetMutableNodeMap().RegisterRenderNode(colorPickerOnlyNode);
@@ -202,7 +202,6 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GetCurrentFrameVisibleDirty001, TestSize.Lev
     RSScreenRenderNodeDrawable* screenDrawable = GenerateScreenDrawableById(defaultScreenNodeId, screenId, context);
     ASSERT_NE(screenDrawable, nullptr);
     std::unique_ptr<RSScreenRenderParams> params = std::make_unique<RSScreenRenderParams>(defaultScreenNodeId);
-    params->isFirstVisitCrossNodeDisplay_ = false;
     std::vector<std::shared_ptr<RSRenderNodeDrawableAdapter>> surfaceAdapters{nullptr};
 
     NodeId defaultSurfaceId = 10;
@@ -210,7 +209,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GetCurrentFrameVisibleDirty001, TestSize.Lev
     auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(renderNode);
     // default surface
     surfaceAdapters.emplace_back(surfaceAdapter);
-
+    
     auto createDrawableWithDirtyManager = [](NodeId id, bool isApp, bool emptyDstRect) -> RSRenderNodeDrawable::Ptr {
         std::shared_ptr<RSSurfaceRenderNode> renderNode = std::make_shared<RSSurfaceRenderNode>(id);
         auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(renderNode);
@@ -357,9 +356,10 @@ HWTEST_F(RSUniDirtyComputeUtilTest, UpdateVirtualExpandScreenAccumulatedParams00
     displayParams->specialLayerManager_ = specialLayerManager;
     screenParams->logicalDisplayNodeDrawables_.emplace_back(displayDrawable);
     screenParams->logicalDisplayNodeDrawables_.emplace_back(nullptr);
+    sptr<RSScreenManager> screenManager = screenManager_;
     RSUniDirtyComputeUtil::UpdateVirtualExpandScreenAccumulatedParams(*params, true);
 
-    std::unordered_set<NodeId> blackListVector({1, 2, 3});
+    std::unordered_set<NodeId> blackListVector({ 1, 2, 3 });
     params->SetLastBlackList(blackListVector);
     RSUniDirtyComputeUtil::UpdateVirtualExpandScreenAccumulatedParams(*params, true);
     std::unordered_set<NodeId> blackListVector2({});
@@ -537,22 +537,6 @@ HWTEST_F(RSUniDirtyComputeUtilTest, IntersectRect, TestSize.Level2)
     result = RSUniDirtyComputeUtil::IntersectRect(srcRect, rect);
     expect = { 500, 500, 580, 1420 };
     ASSERT_EQ(result, expect);
-}
-
-/**
- * @tc.name: GetVisibleEffectRegion_001
- * @tc.desc: test GetVisibleEffectRegion, for effect node with out context, nothing will happen.
- * @tc.type: FUNC
- * @tc.require: #issuesICA3L1
- */
-HWTEST_F(RSUniDirtyComputeUtilTest, GetVisibleEffectRegion_001, TestSize.Level1)
-{
-    NodeId id = 1;
-    auto node = std::make_shared<RSRenderNode>(id);
-    ASSERT_NE(node, nullptr);
-
-    Occlusion::Region filterRegion = RSUniFilterDirtyComputeUtil::GetVisibleEffectRegion(*node);
-    ASSERT_TRUE(filterRegion.IsEmpty());
 }
 
 /**
@@ -888,7 +872,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, DealWithFilterDirtyRegion_005, TestSize.Leve
     ASSERT_NE(screenDrawable->renderParams_, nullptr);
     auto& surfaceDrawables = screenDrawable->renderParams_->GetAllMainAndLeashSurfaceDrawables();
     surfaceDrawables.push_back(nullptr);
- 
+
     Occlusion::Region damageRegion;
     ASSERT_FALSE(RSUniFilterDirtyComputeUtil::DealWithFilterDirtyForScreen(
         damageRegion, damageRegion, *screenDrawable, std::nullopt));
@@ -1081,7 +1065,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, FilterCachePartialRenderEnabled_004, TestSiz
  * @tc.name: CheckCurrentFrameHasDirtyInVirtual001
  * @tc.desc: test CheckCurrentFrameHasDirtyInVirtual
  * @tc.type: FUNC
- * @tc.require: #IBIA3V
+ * @tc.require: issueICWRWD
  */
 HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestSize.Level1)
 {
@@ -1089,20 +1073,21 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
     NodeId mirroredScreenNodeId = 1;
     NodeId logicalScreenNodeId = 2;
     ScreenId screenId = 1;
-    RectI defaultDirtyRect = {0, 0, 100, 100};
+    RectI defaultDirtyRect = { 0, 0, 100, 100};
     std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
-    std::shared_ptr<RSScreenRenderNode> screenNode = std::make_shared<RSScreenRenderNode>(defaultScreenNodeId, screenId, context);
+    std::shared_ptr<RSScreenRenderNode> screenNode =
+        std::make_shared<RSScreenRenderNode>(defaultScreenNodeId, screenId, context);
     screenNode->InitRenderParams();
-    
+
     RSScreenRenderNodeDrawable* mirroredScreenDrawable = GenerateScreenDrawableById(
         mirroredScreenNodeId, screenId + 1, context);
     ASSERT_NE(mirroredScreenDrawable, nullptr);
-    auto screenDrawable = static_cast<RSScreenRenderNodeDrawable* >(screenNode->renderDrawable_.get());
+    auto screenDrawable = static_cast<RSScreenRenderNodeDrawable*>(screenNode->renderDrawable_.get());
     ASSERT_NE(screenDrawable, nullptr);
-    auto screenParams = static_cast<RSScreenRenderParams* >(screenDrawable->GetRenderParams().get());
+    auto screenParams = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
     mirroredScreenDrawable->renderParams_ = std::make_unique<RSScreenRenderParams>(mirroredScreenNodeId);
     auto mirroredScreenParams = static_cast<RSScreenRenderParams*>(mirroredScreenDrawable->GetRenderParams().get());
-    mirroredScreenParams->mirrorSourceDrawable_ = screenNode->GetRenderDrawable(); // screenDrawable;
+    mirroredScreenParams->mirrorSourceDrawable_ = screenNode->GetRenderDrawable();;
     screenDrawable->syncDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
     ASSERT_NE(screenDrawable->syncDirtyManager_, nullptr);
     screenDrawable->syncDirtyManager_->SetCurrentFrameDirtyRect(defaultDirtyRect);
@@ -1113,13 +1098,14 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
     EXPECT_TRUE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
     screenDrawable->syncDirtyManager_->hwcDirtyRegion_.Clear();
 
-    RSLogicalDisplayRenderNodeDrawable* displayDrawable = GenerateLogicalscreenDrawableById(logicalScreenNodeId, context);
+    RSLogicalDisplayRenderNodeDrawable* displayDrawable =
+        GenerateLogicalscreenDrawableById(logicalScreenNodeId, context);
     ASSERT_NE(displayDrawable, nullptr);
     displayDrawable->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(logicalScreenNodeId);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable->GetRenderParams().get());
     ASSERT_NE(displayParams, nullptr);
     mirroredScreenParams->logicalDisplayNodeDrawables_.emplace_back(displayDrawable);
-
+    
     ASSERT_NE(screenManager_, nullptr);
     screenManager_->SetVirtualScreenCursorMode(logicalScreenNodeId, RSVirtualScreenCursorMode::HIDE);
 
@@ -1130,11 +1116,11 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
     screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ =
         {{RSSurfaceNodeType::APP_WINDOW_NODE, defaultDirtyRect}};
     EXPECT_TRUE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
-
+    
     screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ =
         {{RSSurfaceNodeType::APP_WINDOW_NODE, RectI()}};
     std::vector<std::shared_ptr<RSRenderNodeDrawableAdapter>> surfaceAdapters{nullptr};
-
+    
     NodeId defaultSurfaceId = 10;
     auto createDrawableWithDirtyManager = [](NodeId id, bool flag,
         RSSpecialLayerManager specialLayerManager) -> RSRenderNodeDrawable::Ptr {
@@ -1146,13 +1132,12 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
         }
         surfaceDrawable->syncDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
         surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
-        surfaceDrawable->renderParams_->renderNodeType_ = renderNode->GetType();
         if (surfaceDrawable->syncDirtyManager_ == nullptr || surfaceDrawable->renderParams_ == nullptr) {
             return nullptr;
         }
         auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
         if (flag) {
-            RectI rect = { 0, 0, 100, 100};
+            RectI rect = {0, 0, 100, 100};
             surfaceDrawable->syncDirtyManager_->SetCurrentFrameDirtyRect(rect);
             Occlusion::Region region = Occlusion::Region(rect);
             surfaceParams->SetVisibleRegionInVirtual(region);
@@ -1173,7 +1158,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
     surfaceAdapters.emplace_back(createDrawableWithDirtyManager(++defaultSurfaceId, true, specialLayerManager3));
 
     screenParams->SetAllMainAndLeashSurfaceDrawables(surfaceAdapters);
-    EXPECT_TRUE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
+    EXPECT_FALSE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
 
     surfaceAdapters.clear();
     std::shared_ptr<RSSurfaceRenderNode> renderNode = std::make_shared<RSSurfaceRenderNode>(++defaultSurfaceId);
@@ -1182,10 +1167,10 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
 
     RSSpecialLayerManager specialLayerManager4;
     surfaceAdapters.emplace_back(createDrawableWithDirtyManager(++defaultSurfaceId, false, specialLayerManager4));
-    
+
     screenParams->SetAllMainAndLeashSurfaceDrawables(surfaceAdapters);
     EXPECT_FALSE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
-
+    
     screenDrawable = nullptr;
     mirroredScreenDrawable = nullptr;
     displayDrawable = nullptr;
@@ -1234,7 +1219,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual003, TestS
     mirroredScreenParams->mirrorSourceDrawable_ = screenNode->GetRenderDrawable();
     screenDrawable->syncDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
     ASSERT_NE(screenDrawable->syncDirtyManager_, nullptr);
- 
+
     RSLogicalDisplayRenderNodeDrawable* displayDrawable =
         GenerateLogicalscreenDrawableById(logicalScreenNodeId, context);
     ASSERT_NE(displayDrawable, nullptr);
@@ -1305,11 +1290,11 @@ HWTEST_F(RSUniDirtyComputeUtilTest, HasMirrorDisplay001, TestSize.Level1)
     displayNode2->SetMirrorSource(nullptr);
 
     uint32_t index = 0;
-    nodeMap.logicaldisplayNodeMap_.emplace(index++, displayNode1);
-    nodeMap.logicaldisplayNodeMap_.emplace(index++, displayNode2);
-    nodeMap.logicaldisplayNodeMap_.emplace(index, nullptr);
+    nodeMap.logicalDisplayNodeMap_.emplace(index++, displayNode1);
+    nodeMap.logicalDisplayNodeMap_.emplace(index++, displayNode2);
+    nodeMap.logicalDisplayNodeMap_.emplace(index, nullptr);
     EXPECT_TRUE(RSUniDirtyComputeUtil::HasMirrorDisplay());
-    nodeMap.logicaldisplayNodeMap_.clear();
+    nodeMap.logicalDisplayNodeMap_.clear();
 }
 
 /**

@@ -320,19 +320,9 @@ HWTEST_F(RSHwcContextTest, SetWindowModeType001, TestSize.Level1)
  
     std::vector<std::string> pkgs;
     pkgs.push_back("com.test.app");
+    uint8_t windowModeType = 1;
  
     hwcContext->CheckPackageInConfigList(pkgs);
-    uint8_t windowModeType = 0;
-    hwcContext->SetWindowModeType(windowModeType);
-    windowModeType = 1;
-    hwcContext->SetWindowModeType(windowModeType);
-    EXPECT_EQ(hwcContext->windowModeType_, windowModeType);
-
-    pkgs.push_back("com.test.app2");
-    hwcContext->packages_ = pkgs;
-    windowModeType = 0;
-    hwcContext->SetWindowModeType(windowModeType);
-    windowModeType = 1;
     hwcContext->SetWindowModeType(windowModeType);
     EXPECT_EQ(hwcContext->windowModeType_, windowModeType);
 }

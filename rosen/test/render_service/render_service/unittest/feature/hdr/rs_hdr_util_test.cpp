@@ -29,7 +29,7 @@
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_test_util.h"
-#include "platform/ohos/backend/rs_surface_ohos_vulkan.h"
+#include "platform/ohos/backend/rs_surface_frame_ohos_vulkan.h"
 #include "system/rs_system_parameters.h"
 #include "utils/system_properties.h"
 #include "v2_2/buffer_handle_meta_key_type.h"
@@ -88,6 +88,7 @@ void RSHdrUtilTest::TearDownTestCase() {}
 void RSHdrUtilTest::SetUp() {}
 void RSHdrUtilTest::TearDown() {}
 
+#ifdef USE_VIDEO_PROCESSING_ENGINE
 /**
  * @tc.name: CheckIsHdrSurface
  * @tc.desc: Test CheckIsHdrSurface
@@ -142,10 +143,10 @@ HWTEST_F(RSHdrUtilTest, CheckIsHdrSurfaceBufferTest, TestSize.Level1)
     std::vector<uint8_t> metadataType;
     metadataType.resize(sizeof(hdrType));
     memcpy_s(metadataType.data(), metadataType.size(), &hdrType, sizeof(hdrType));
-    buffer->SetMetadata(Media::VideoProcessingEngine::ATTRKEY_HDR_METADATA_TYPE, metadataType);
+    buffer->SetMetadata(HDI::Display::Graphic::Common::V1_0::ATTRKEY_HDR_METADATA_TYPE, metadataType);
     ret = RSBaseHdrUtil::CheckIsHdrSurfaceBuffer(buffer);
     ASSERT_EQ(ret, HdrStatus::AI_HDR_VIDEO_GTM);
-
+ 
     hdrType = HDI::Display::Graphic::Common::V2_2::CM_VIDEO_AI_HDR_HIGH_LIGHT;
     metadataType.resize(sizeof(hdrType));
     memcpy_s(metadataType.data(), metadataType.size(), &hdrType, sizeof(hdrType));
@@ -450,21 +451,21 @@ HWTEST_F(RSHdrUtilTest, UpdateSelfDrawingNodeNitTest, TestSize.Level1)
     std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
     auto screenNode = std::make_shared<RSScreenRenderNode>(NODE_ID, SCREEN_ID, context);
     ASSERT_NE(screenNode, nullptr);
- 
+
     auto& selfDrawingNodes = const_cast<std::vector<std::shared_ptr<RSSurfaceRenderNode>>&>(
         RSMainThread::Instance()->GetSelfDrawingNodes());
     selfDrawingNodes.emplace_back(nullptr);
- 
+
     auto notOnTreeNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(notOnTreeNode, nullptr);
     notOnTreeNode->SetIsOnTheTree(false);
     RSMainThread::Instance()->AddSelfDrawingNodes(notOnTreeNode);
- 
+
     auto noAncestorNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(noAncestorNode, nullptr);
     noAncestorNode->SetIsOnTheTree(true);
     RSMainThread::Instance()->AddSelfDrawingNodes(noAncestorNode);
- 
+
     auto otherScreenNode = std::make_shared<RSScreenRenderNode>(NODE_ID + 1, SCREEN_ID + 1, context);
     ASSERT_NE(otherScreenNode, nullptr);
     auto mismatchAncestorNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
@@ -472,16 +473,29 @@ HWTEST_F(RSHdrUtilTest, UpdateSelfDrawingNodeNitTest, TestSize.Level1)
     mismatchAncestorNode->SetIsOnTheTree(true);
     mismatchAncestorNode->SetAncestorScreenNode(otherScreenNode);
     RSMainThread::Instance()->AddSelfDrawingNodes(mismatchAncestorNode);
- 
-    auto updateNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    ASSERT_NE(updateNode, nullptr);
-    updateNode->SetVideoHdrStatus(HdrStatus::NO_HDR);
-    updateNode->SetIsOnTheTree(true);
-    updateNode->SetAncestorScreenNode(screenNode);
-    RSMainThread::Instance()->AddSelfDrawingNodes(updateNode);
- 
+
+    auto updateFailNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(updateFailNode, nullptr);
+    updateFailNode->SetIsOnTheTree(true);
+    updateFailNode->SetAncestorScreenNode(screenNode);
+    updateFailNode->SetVideoHdrStatus(HdrStatus::NO_HDR);
+    RSMainThread::Instance()->AddSelfDrawingNodes(updateFailNode);
+
+    auto updateSuccessNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(updateSuccessNode, nullptr);
+    updateSuccessNode->SetIsOnTheTree(true);
+    updateSuccessNode->SetAncestorScreenNode(screenNode);
+    updateSuccessNode->SetVideoHdrStatus(HdrStatus::HDR_VIDEO);
+    updateSuccessNode->context_ = context;
+    NodeId logicalDisplayNodeId = 20U;
+    RSDisplayNodeConfig config;
+    auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(logicalDisplayNodeId, config, context);
+    updateSuccessNode->logicalDisplayNodeId_ = logicalDisplayNodeId;
+    context->nodeMap.RegisterRenderNode(logicalDisplayNode);
+    RSMainThread::Instance()->AddSelfDrawingNodes(updateSuccessNode);
+
     RSHdrUtil::UpdateSelfDrawingNodesNit(*screenNode);
-    auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams*>(updateNode->stagingRenderParams_.get());
+    auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams *>(node->GetStagingRenderParams().get());
     ASSERT_NE(stagingSurfaceParams, nullptr);
     float expectedSdrNit = RSLuminanceControl::Get().GetSdrDisplayNits(screenNode->GetScreenId());
     EXPECT_EQ(stagingSurfaceParams->GetSdrNit(), expectedSdrNit);
@@ -703,6 +717,8 @@ HWTEST_F(RSHdrUtilTest, UpdatePixelFormatAfterHwcCalcTest, TestSize.Level1)
     bufferHandle->format = GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_1010102;
     RSMainThread::Instance()->composerClientManager_ = std::make_shared<RSComposerClientManager>();
     RSMainThread::Instance()->AddSelfDrawingNodes(selfDrawingNode);
+    std::shared_ptr<RSSurfaceRenderNode> selfDrawingNode2 = nullptr;
+    RSMainThread::Instance()->AddSelfDrawingNodes(selfDrawingNode2);
     std::shared_ptr<RSSurfaceRenderNode> selfDrawingNode3 = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(selfDrawingNode3, nullptr);
     selfDrawingNode3->SetAncestorScreenNode(screenNode);
@@ -919,7 +935,6 @@ HWTEST_F(RSHdrUtilTest, NeedUseF16CaptureTest, TestSize.Level1)
  */
 HWTEST_F(RSHdrUtilTest, HandleVirtualScreenHDRStatusTest, TestSize.Level1)
 {
-
     auto rsContext = std::make_shared<RSContext>();
     auto screenNode = std::make_shared<RSScreenRenderNode>(0, 0, rsContext->weak_from_this());
     screenNode->SetCompositeType(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE);
@@ -955,7 +970,6 @@ HWTEST_F(RSHdrUtilTest, HandleVirtualScreenHDRStatusTest, TestSize.Level1)
  */
 HWTEST_F(RSHdrUtilTest, HandleVirtualScreenHDRStatusTest002, TestSize.Level1)
 {
-
     auto rsContext = std::make_shared<RSContext>();
     auto screenNode = std::make_shared<RSScreenRenderNode>(0, 0, rsContext->weak_from_this());
     screenNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNode->GetId());
@@ -1215,30 +1229,20 @@ HWTEST_F(RSHdrUtilTest, SetHDRCastShader001, TestSize.Level2)
 
 /**
  * @tc.name: EraseHDRMetadataKey001
- * @tc.desc: Test EraseHDRMetadataKey
- * @tc.type: FUNC
- * @tc.require: issueIBCH1W
+ * @tc.desc: EraseHDRMetadataKey test.
+ * @tc.type:FUNC
+ * @tc.require:issuesIBKZFK
  */
 HWTEST_F(RSHdrUtilTest, EraseHDRMetadataKey001, TestSize.Level2)
 {
     std::unique_ptr<RSRenderFrame> renderFrame = nullptr;
     auto res = RSHdrUtil::EraseHDRMetadataKey(renderFrame);
     EXPECT_EQ(GSERROR_INVALID_ARGUMENTS, res);
- 
+
     renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
     res = RSHdrUtil::EraseHDRMetadataKey(renderFrame);
     EXPECT_EQ(GSERROR_INVALID_ARGUMENTS, res);
- 
-    auto csurf = IConsumerSurface::Create();
-    auto producer = csurf->GetProducer();
-    auto pSurface = Surface::CreateSurfaceAsProducer(producer);
-    std::shared_ptr<RSSurfaceOhosVulkan> rsSurface1 = std::make_shared<RSSurfaceOhosVulkan>(pSurface);
-    EXPECT_NE(nullptr, rsSurface1);
- 
-    renderFrame = std::make_unique<RSRenderFrame>(rsSurface1, nullptr);
-    res = RSHdrUtil::EraseHDRMetadataKey(renderFrame);
-    EXPECT_EQ(GSERROR_NO_BUFFER, res);
- 
+
     sptr<OHOS::IConsumerSurface> cSurface = IConsumerSurface::Create();
     sptr<IBufferConsumerListener> listener = new BufferConsumerListener();
     cSurface->RegisterConsumerListener(listener);
@@ -1246,16 +1250,13 @@ HWTEST_F(RSHdrUtilTest, EraseHDRMetadataKey001, TestSize.Level2)
     sptr<OHOS::Surface> pSurface2 = Surface::CreateSurfaceAsProducer(producer2);
     int32_t fence;
     sptr<OHOS::SurfaceBuffer> sBuffer = nullptr;
-    
+
     pSurface2->RequestBuffer(sBuffer, fence, requestConfig);
     NativeWindowBuffer* nativeWindowBuffer = OH_NativeWindow_CreateNativeWindowBufferFromSurfaceBuffer(&sBuffer);
     ASSERT_NE(nativeWindowBuffer, nullptr);
-    rsSurface1->mSurfaceList.emplace_back(nativeWindowBuffer);
-    auto ret = rsSurface1->GetCurrentBuffer();
-    EXPECT_TRUE(ret != nullptr);
     res = RSHdrUtil::EraseHDRMetadataKey(renderFrame);
     EXPECT_NE(GSERROR_OK, res);
-    cSurface->UnregisterConsumerListener();
+    RSHdrUtil::UnregisterConsumerListener();
 }
 
 /**
@@ -1274,16 +1275,6 @@ HWTEST_F(RSHdrUtilTest, SetMetadata001, TestSize.Level2)
     res = RSHdrUtil::SetMetadata(RSHDRUtilConst::HDR_CAST_OUT_COLORSPACE, renderFrame, true);
     EXPECT_EQ(GSERROR_INVALID_ARGUMENTS, res);
 
-    auto csurf = IConsumerSurface::Create();
-    auto producer = csurf->GetProducer();
-    auto pSurface = Surface::CreateSurfaceAsProducer(producer);
-    std::shared_ptr<RSSurfaceOhosVulkan> rsSurface1 = std::make_shared<RSSurfaceOhosVulkan>(pSurface);
-    EXPECT_NE(nullptr, rsSurface1);
-
-    renderFrame = std::make_unique<RSRenderFrame>(rsSurface1, nullptr);
-    res = RSHdrUtil::SetMetadata(RSHDRUtilConst::HDR_CAST_OUT_COLORSPACE, renderFrame, true);
-    EXPECT_EQ(GSERROR_NO_BUFFER, res);
-
     sptr<OHOS::IConsumerSurface> cSurface = IConsumerSurface::Create();
     sptr<IBufferConsumerListener> listener = new BufferConsumerListener();
     cSurface->RegisterConsumerListener(listener);
@@ -1291,17 +1282,14 @@ HWTEST_F(RSHdrUtilTest, SetMetadata001, TestSize.Level2)
     sptr<OHOS::Surface> pSurface2 = Surface::CreateSurfaceAsProducer(producer2);
     int32_t fence;
     sptr<OHOS::SurfaceBuffer> sBuffer = nullptr;
-    
+
     pSurface2->RequestBuffer(sBuffer, fence, requestConfig);
     NativeWindowBuffer* nativeWindowBuffer = OH_NativeWindow_CreateNativeWindowBufferFromSurfaceBuffer(&sBuffer);
     ASSERT_NE(nativeWindowBuffer, nullptr);
-    rsSurface1->mSurfaceList.emplace_back(nativeWindowBuffer);
-    auto ret = rsSurface1->GetCurrentBuffer();
-    EXPECT_TRUE(ret != nullptr);
     res = RSHdrUtil::SetMetadata(RSHDRUtilConst::HDR_CAST_OUT_COLORSPACE, renderFrame, true);
     EXPECT_EQ(GSERROR_OK, res);
     RSHdrUtil::SetMetadata(RSHDRUtilConst::HDR_CAST_OUT_COLORSPACE, renderFrame, false);
-    cSurface->UnregisterConsumerListener();
+    RSHdrUtil::UnregisterConsumerListener();
 }
 
 /**
@@ -1329,10 +1317,9 @@ HWTEST_F(RSHdrUtilTest, SetMetadata002, TestSize.Level2)
     res = RSHdrUtil::SetMetadata(sBuffer.GetRefPtr(), RSHDRUtilConst::HDR_CAPTURE_HDR_COLORSPACE,
         HDI::Display::Graphic::Common::V1_0::CM_HDR_Metadata_Type::CM_IMAGE_HDR_VIVID_SINGLE);
     EXPECT_EQ(GSERROR_OK, res);
-    cSurface->UnregisterConsumerListener();
+    RSHdrUtil::UnregisterConsumerListener();
 }
 #endif
-
 
 /**
  * @tc.name: IsHDRCast
@@ -1401,14 +1388,7 @@ HWTEST_F(RSHdrUtilTest, SetColorSpaceConverterDisplayParameter, TestSize.Level1)
         targetColorSpace, screenId, dynamicRangeMode, hdrProperties);
     EXPECT_EQ(parameter.tmoNits, RSLuminanceConst::DEFAULT_CAPTURE_HDR_NITS);
     EXPECT_EQ(ret, true);
-
-    hdrProperties.screenshotType = RSPaintFilterCanvas::ScreenshotType::SDR_SCREENSHOT;
-    hdrProperties.isHDREnabledVirtualScreen = true;
-    ret = RSColorSpaceConvert::Instance().SetColorSpaceConverterDisplayParameter(sBuffer, parameter,
-        targetColorSpace, screenId, dynamicRangeMode, hdrProperties);
-    EXPECT_EQ(parameter.tmoNits, RSLuminanceConst::DEFAULT_CAPTURE_HDR_NITS);
-    EXPECT_EQ(ret, true);
-    cSurface->UnregisterConsumerListener();
+    RSHdrUtil::UnregisterConsumerListener();
 }
 #endif
 
@@ -1700,4 +1680,5 @@ HWTEST_F(RSHdrUtilTest, UpdateBrightnessFactorTest006, TestSize.Level1)
 
     EXPECT_FLOAT_EQ(canvasNode->GetRenderProperties().GetCanvasNodeHDRBrightnessFactor(), defaultFactor);
 }
+#endif
 } // namespace OHOS::Rosen

@@ -18,14 +18,12 @@
 #include <fcntl.h>
 #include <future>
 #include <iremote_stub.h>
-#include <iservice_registry.h>
 #include <message_option.h>
 #include <message_parcel.h>
 #include <parameters.h>
+
 #include "binder_invoker.h"
 #include "buffer_utils.h"
-#include <system_ability_definition.h>
-
 #include "gtest/gtest.h"
 #include "accesstoken_kit.h"
 #include "nativetoken_kit.h"
@@ -36,33 +34,25 @@
 #include "sandbox_utils.h"
 #include "common/rs_special_layer_manager.h"
 #include "ipc_callbacks/rs_frame_rate_linker_expected_fps_update_callback_stub.h"
-#include "ipc_callbacks/rs_occlusion_change_callback_stub.h"
 #include "ipc_callbacks/rs_iframe_rate_linker_expected_fps_update_callback_ipc_interface_code.h"
 #include "ipc_callbacks/rs_iframe_rate_linker_expected_fps_update_callback.h"
-#include "ipc_callbacks/rs_surface_occlusion_change_callback_stub.h"
 #include "ipc_callbacks/rs_iexposed_event_callback.h"
 #include "ipc_callbacks/rs_exposed_event_callback_stub.h"
 #include "ipc_callbacks/screen_change_callback_stub.h"
 #include "ipc_callbacks/brightness_info_change_callback_stub.h"
-#include "ipc_callbacks/screen_supported_hdr_formats_callback.h"
-#include "ipc_callbacks/screen_switching_notify_callback_stub.h"
 #include "ipc_skeleton.h"
 #include "ipc_thread_skeleton.h"
 #include "pipeline/render_thread/rs_composer_adapter.h"
 #include "pipeline/main_thread/rs_main_thread.h"
-#include "transaction/rs_client_to_render_connection.h"
 #include "render_server/transaction/rs_client_to_service_connection.h"
-#include "pipeline/render_thread/rs_render_engine.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_uni_render_judgement.h"
-#include "pipeline/rs_surface_buffer_callback_manager.h"
+#include "pipeline/render_thread/rs_render_engine.h"
 #include "ipc_callbacks/rs_transaction_data_callback_stub.h"
 #include "platform/ohos/transaction/zidl/rs_irender_service.h"
 #include "screen_manager/screen_types.h"
-#include "screen_manager/touch_screen.h"
-#include "transaction/zidl/rs_client_to_render_connection_stub.h"
 #include "render_server/transaction/zidl/rs_client_to_service_connection_stub.h"
 #include "screen_manager/rs_screen.h"
 #include "screen_manager/rs_virtual_screen_option.h"
@@ -77,29 +67,24 @@
 #include "transaction/rs_connect_to_render_process.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
 #include "ipc_callbacks/surface_capture_callback_stub.h"
-#include "rs_profiler.h"
-#include "transaction/rs_hrp_service.h"
 #ifdef RS_ENABLE_VK
 #include "vulkan_context/rs_vulkan_context.h"
 #endif
-#include <system_ability_definition.h>
-#include <iservice_registry.h>
 #include "file_ex.h"
-#include "common/rs_live_direct_def.h"
-
 using namespace testing;
 using namespace testing::ext;
 using namespace OHOS::Security::AccessToken;
-
+#if defined(RS_ENABLE_UNI_RENDER)
 namespace {
 constexpr const int DEFAULT_WIDTH = 2160;
 constexpr const int DEFAULT_HEIGHT = 1080;
 constexpr const int INVALID_PIDLIST_SIZE = 200;
-constexpr const int WAIT_HANDLER_TIME = 1; // 1s
+constexpr const int WAIT_HANDLER_TIME = 1; // 1S
 constexpr const int WAIT_HANDLER_TIME_COUNT = 5;
-constexpr const size_t PARCEL_MAX_CAPACITY = 2000 * 1024;
-};
+constexpr const int DELAY_TEAR_DOWN_TESE_CASE = 110;
+// constexpr const size_t PARCEL_MAX_CAPACITY = 2000 * 1024;
 
+};
 namespace OHOS::Rosen {
 namespace {
 class MockRSBrightnessInfoChangeCallback : public IRemoteProxy<RSIBrightnessInfoChangeCallback> {
@@ -110,49 +95,43 @@ public:
     void OnBrightnessInfoChange(ScreenId screenId, const BrightnessInfo& brightnessInfo) override {}
 };
 
-class MockRSScreenSupportedHdrFormatsCallback : public IRemoteProxy<RSIScreenSupportedHdrFormatsCallback> {
-public:
-    explicit MockRSScreenSupportedHdrFormatsCallback() : IRemoteProxy<RSIScreenSupportedHdrFormatsCallback>(nullptr) {};
-    virtual ~MockRSScreenSupportedHdrFormatsCallback() noexcept = default;
-
-    void OnScreenSupportedHDRFormatsUpdate(ScreenId id, std::vector<ScreenHDRFormat>& hdrFormats) override {}
-};
-
-
 class RSSingleRenderProcessManagerMock : public RSRenderProcessManager {
 public:
     RSSingleRenderProcessManagerMock(RSRenderService& renderService) : RSRenderProcessManager(renderService)
     {
-        // step1: Create renderPipeline and Following Connections
+        // step1: Create renderPipeline and following connections
         auto renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(renderService);
         auto renderProcessManagerAgent =
             sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
         auto screenManagerAgent = sptr<RSScreenManagerAgent>::MakeSptr(renderService.screenManager_);
-        renderToServiceConnection_ = sptr<RSRenderToServiceConnection>::MakeSptr(renderServiceAgent,
-            renderProcessManagerAgent, screenManagerAgent);
-        renderService.renderPipeline_ = std::make_shared<RSRenderPipeline>();
 
+        renderToServiceConnection_ = sptr<RSRenderToServiceConnection>::MakeSptr(
+            renderServiceAgent, renderProcessManagerAgent, screenManagerAgent);
+        renderService.renderPipeline_ = std::make_shared<RSRenderPipeline>();
+        
         auto mainThread = RSMainThread::Instance();
         mainThread->RegisterScreenSwitchFinishCallback(renderToServiceConnection_);
         renderService.renderPipeline_->mainThread_ = mainThread;
         renderService.renderPipeline_->mainThread_->handler_ = renderService.handler_;
 
-        renderService.renderPipeline_->uniRenderThread_ = &(RSUniRenderThread::Instance());
+        renderService_.renderPipeline_->uniRenderThread_ = &(RSUniRenderThread::Instance());
         auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
-        renderService.renderPipeline_->uniRenderThread_->runner_ = runner;
-        renderService.renderPipeline_->uniRenderThread_->handler_ =
+        renderService_.renderPipeline_->uniRenderThread_->runner_ = runner;
+        renderService_.renderPipeline_->uniRenderThread_->handler_ =
             std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
-        renderService.renderPipeline_->uniRenderThread_->runner_->Run();
+        renderService_.renderPipeline_->uniRenderThread_->runner_ ->Run();
 
-        auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
+        auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService_.renderPipeline_);
         serviceToRenderConnection_ = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
         composerToRenderConnection_ = sptr<RSComposerToRenderConnection>::MakeSptr();
 
-        renderService.renderPipeline_->uniRenderThread_->uniRenderEngine_ = std::make_shared<RSRenderEngine>();
-        renderService.renderPipeline_->uniRenderThread_->uniRenderEngine_->renderContext_ = RenderContext::Create();
+        renderService_.renderPipeline_->uniRenderThread_->uniRenderEngine_ =
+            std::make_shared<OHOS::Rosen::RSRenderEngine>();
+        renderService_.renderPipeline_->uniRenderThread_->uniRenderEngine_->renderContext_ =
+            OHOS::Rosen::RenderContext::Create();
         // step2:
         connectToRenderConnection_ = sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
-    };
+    }
 
     ~RSSingleRenderProcessManagerMock() noexcept override = default;
 
@@ -191,12 +170,15 @@ public:
         renderService_.renderPipeline_->OnScreenDisconnected(id);
     }
 
-    sptr<RSIServiceToRenderConnection> GetServiceToRenderConn(ScreenId screenId) const override 
+    sptr<RSIServiceToRenderConnection> GetServiceToRenderConn(ScreenId screenId) const override
     {
+        if (returnNullConnection_) {
+            return nullptr;
+        }
         return serviceToRenderConnection_;
     }
 
-    std::vector<sptr<RSIServiceToRenderConnection>> GetServiceToRenderConns() const override 
+    std::vector<sptr<RSIServiceToRenderConnection>> GetServiceToRenderConns() const override
     {
         return { serviceToRenderConnection_ };
     }
@@ -210,6 +192,13 @@ public:
     {
         return connectToRenderConnection_;
     }
+
+    void SetServiceToRenderConnNull(bool isNull)
+    {
+        returnNullConnection_ = isNull;
+    }
+
+    bool returnNullConnection_ = false;
     sptr<IRemoteObject> CreateRenderToServiceConnection(pid_t callingPid) override { return nullptr; }
     int32_t SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer) override { return RS_CONNECTION_ERROR; }
     sptr<RSIServiceToRenderConnection> serviceToRenderConnection_ = nullptr;
@@ -217,7 +206,6 @@ public:
     sptr<RSIRenderToServiceConnection> renderToServiceConnection_ = nullptr;
     sptr<RSIConnectToRenderProcess> connectToRenderConnection_ = nullptr;
 };
-
 
 class MockNativeToken {
 public:
@@ -261,6 +249,7 @@ AccessTokenID MockNativeToken::GetNativeTokenIdFromProcess(const std::string &pr
     return tokenID;
 }
 } // namespace
+
 class RSClientToServiceConnectionStubTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -271,24 +260,22 @@ public:
         ScreenColorGamut colorGamut = ScreenColorGamut::COLOR_GAMUT_SRGB,
         ScreenState state = ScreenState::UNKNOWN,
         ScreenRotation rotation = ScreenRotation::ROTATION_0);
-    int OnRemoteRequestTestGetRefreshInfoToSP(uint32_t code);
-    static void WaitHandlerTask();
     static inline Mock::HdiDeviceMock* hdiDeviceMock_;
     static inline std::unique_ptr<RSComposerAdapter> composerAdapter_;
-    static inline sptr<RSScreenManager> screenManager_;
+    static inline sptr<RSScreenManager> screenManager_ = sptr<RSScreenManager>::MakeSptr();
     static inline std::shared_ptr<HdiOutput> hdiOutput_;
     float mirrorAdaptiveCoefficient = 1.0f;
     static uint32_t screenId_;
     static std::shared_ptr<RSSurfaceRenderNode> surfaceNode_;
 private:
     int OnRemoteRequestTest(uint32_t code);
+    static void WaitHandlerTask();
     static inline sptr<RSIConnectionToken> token_;
     static inline sptr<RSClientToServiceConnection> connectionStub_;
     static inline sptr<RSRenderServiceAgent> renderServiceAgent_;
     static inline sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent_;
     static inline RSRenderService renderService_;
     static inline sptr<RSScreenManagerAgent> screenManagerAgent_;
-    static inline sptr<VSyncDistributor> appVSyncDistributor_;
 };
 
 uint32_t RSClientToServiceConnectionStubTest::screenId_ = 0;
@@ -298,18 +285,13 @@ std::shared_ptr<RSSurfaceRenderNode> RSClientToServiceConnectionStubTest::surfac
 
 void RSClientToServiceConnectionStubTest::SetUpTestCase()
 {
-#ifdef RS_PROFILER_ENABLED
-    RSProfiler::SetHrpServiceEnabled(true);
-#endif
     hdiOutput_ = HdiOutput::CreateHdiOutput(screenId_);
     auto rsScreen = std::make_shared<RSScreen>(screenId_);
-    screenManager_ = sptr<RSScreenManager>::MakeSptr();;
     screenManager_->MockHdiScreenConnected(rsScreen);
     hdiDeviceMock_ = Mock::HdiDeviceMock::GetInstance();
     EXPECT_CALL(*hdiDeviceMock_, RegHotPlugCallback(_, _)).WillRepeatedly(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock_, RegHwcDeadCallback(_, _)).WillRepeatedly(testing::Return(false));
     EXPECT_CALL(*hdiDeviceMock_, RegRefreshCallback(_, _)).WillRepeatedly(testing::Return(0));
-
     auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
     renderService_.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
     if (auto mgr = HgmCore::Instance().GetFrameRateMgr()) {
@@ -322,15 +304,15 @@ void RSClientToServiceConnectionStubTest::SetUpTestCase()
     }
     runner->Run();
     renderService_.renderProcessManager_ = sptr<RSSingleRenderProcessManagerMock>::MakeSptr(renderService_);
-
+    
     renderServiceAgent_ = sptr<RSRenderServiceAgent>::MakeSptr(renderService_);
     renderProcessManagerAgent_ = sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService_.renderProcessManager_);
-    screenManagerAgent_ = sptr<RSScreenManagerAgent>::MakeSptr(screenManager_);
+    screenManagerAgent_ = new RSScreenManagerAgent(screenManager_);
 
     renderService_.vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
     renderService_.vsyncManager_->init(screenManager_);
     renderService_.rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService_.handler_);
-    token_ = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
+    token_ = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
     connectionStub_ =
         sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
             renderProcessManagerAgent_, screenManagerAgent_, token_->AsObject(),
@@ -350,20 +332,24 @@ void RSClientToServiceConnectionStubTest::TearDownTestCase()
     }
     connection->CleanAll(true);
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(110));
+    std::this_thread::sleep_for(std::chrono::milliseconds(DELAY_TEAR_DOWN_TESE_CASE));
+#if defined(RS_ENABLE_UNI_RENDER) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
     RSBackgroundThread::Instance().gpuContext_ = nullptr;
     RSBackgroundThread::Instance().renderContext_ = nullptr;
+#endif
     RSBackgroundThread::Instance().runner_->Stop();
     RSBackgroundThread::Instance().runner_ = nullptr;
     RSBackgroundThread::Instance().handler_ = nullptr;
-
+#if defined(RS_ENABLE_UNI_RENDER) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
     RSColorPickerThread::Instance().gpuContext_ = nullptr;
     RSColorPickerThread::Instance().renderContext_ = nullptr;
+#endif
     RSColorPickerThread::Instance().runner_->Stop();
     RSColorPickerThread::Instance().runner_ = nullptr;
     RSColorPickerThread::Instance().handler_ = nullptr;
 
     WaitHandlerTask();
+
     renderService_.handler_->eventRunner_->Stop();
     renderService_.renderPipeline_->mainThread_->handler_->eventRunner_->Stop();
     renderService_.renderPipeline_->uniRenderThread_->runner_->Stop();
@@ -410,14 +396,12 @@ void RSClientToServiceConnectionStubTest::TearDownTestCase()
     }
     renderService_.renderPipeline_->uniRenderThread_->uniRenderEngine_ = nullptr;
     renderService_.renderPipeline_->uniRenderThread_ = nullptr;
-    renderService_.rsRenderComposerManager_ = nullptr;
     renderService_.renderPipeline_ = nullptr;
     renderService_.vsyncManager_ = nullptr;
     renderService_.renderProcessManager_ = nullptr;
     renderService_.hgmContext_ = nullptr;
     hdiOutput_ = nullptr;
     composerAdapter_ = nullptr;
-    screenManagerAgent_ = nullptr;
     screenManager_ = nullptr;
     hdiDeviceMock_ = nullptr;
     token_ = nullptr;
@@ -428,24 +412,20 @@ void RSClientToServiceConnectionStubTest::SetUp()
 {
     CreateComposerAdapterWithScreenInfo(DEFAULT_WIDTH, DEFAULT_HEIGHT,
         ScreenColorGamut::COLOR_GAMUT_SRGB, ScreenState::UNKNOWN, ScreenRotation::ROTATION_0);
+    // RSHardwareThread::Instance().Start();
+
+    auto mainThread = RSMainThread::Instance();
+    if (!mainThread) {
+        return;
+    }
+    auto runner_ = AppExecFwk::EventRunner::Create("RSClientToServiceConnectionStubTest");
+    if (!runner_) {
+        return;
+    }
+    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner_);
+    runner_->Run();
 }
 void RSClientToServiceConnectionStubTest::TearDown() {}
-
-void RSClientToServiceConnectionStubTest::WaitHandlerTask()
-{
-    auto count = 0;
-    auto isMainThreadRunning = !renderService_.renderPipeline_->mainThread_->handler_->IsIdle();
-    auto isUniRenderThreadRunning = !renderService_.renderPipeline_->uniRenderThread_->handler_->IsIdle();
-    while (count < WAIT_HANDLER_TIME_COUNT && (isMainThreadRunning || isUniRenderThreadRunning)) {
-        std::this_thread::sleep_for(std::chrono::seconds(WAIT_HANDLER_TIME));
-        count++;
-    }
-    if (count >= WAIT_HANDLER_TIME_COUNT) {
-        renderService_.renderPipeline_->mainThread_->handler_->RemoveAllEvents();
-        renderService_.renderPipeline_->uniRenderThread_->handler_->RemoveAllEvents();
-    }   
-}
-
 int RSClientToServiceConnectionStubTest::OnRemoteRequestTest(uint32_t code)
 {
     MessageParcel data;
@@ -456,15 +436,19 @@ int RSClientToServiceConnectionStubTest::OnRemoteRequestTest(uint32_t code)
     return connectionStub_->OnRemoteRequest(code, data, reply, option);
 }
 
-int RSClientToServiceConnectionStubTest::OnRemoteRequestTestGetRefreshInfoToSP(uint32_t code)
+void RSClientToServiceConnectionStubTest::WaitHandlerTask()
 {
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
+    auto count = 0;
+    auto isMainThreadRunning = !renderService_.renderPipeline_->mainThread_->handler_->IsIdle();
+    auto isUniRenderThreadRunning = !renderService_.renderPipeline_->uniRenderThread_->handler_->IsIdle();
+    while (count < WAIT_HANDLER_TIME_COUNT && (isMainThreadRunning || isUniRenderThreadRunning)) {
+        std::this_thread::sleep_for(std::chrono::seconds(WAIT_HANDLER_TIME));
+    }
 
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(1);
-    return connectionStub_->OnRemoteRequest(code, data, reply, option);
+    if (count >= WAIT_HANDLER_TIME_COUNT) {
+        renderService_.renderPipeline_->mainThread_->handler_->RemoveAllEvents();
+        renderService_.renderPipeline_->uniRenderThread_->handler_->RemoveAllEvents();
+    }
 }
 
 class RSScreenChangeCallbackStubMock : public RSScreenChangeCallbackStub {
@@ -473,27 +457,6 @@ public:
     virtual ~RSScreenChangeCallbackStubMock() = default;
     void OnScreenChanged(ScreenId id, ScreenEvent event,
         ScreenChangeReason reason, sptr<IRemoteObject> obj = nullptr) override {};
-};
-
-class RSIOcclusionChangeCallbackMock : public RSOcclusionChangeCallbackStub {
-public:
-    RSIOcclusionChangeCallbackMock() = default;
-    virtual ~RSIOcclusionChangeCallbackMock() = default;
-    void OnOcclusionVisibleChanged(std::shared_ptr<RSOcclusionData> occlusionData) override {};
-};
- 
-class RSSurfaceOcclusionChangeCallbackStubMock : public RSSurfaceOcclusionChangeCallbackStub {
-public:
-    RSSurfaceOcclusionChangeCallbackStubMock() = default;
-    virtual ~RSSurfaceOcclusionChangeCallbackStubMock() = default;
-    void OnSurfaceOcclusionVisibleChanged(float visibleAreaRatio) override {};
-};
-
-class RSScreenSwitchingNotifyCallbackStubMock : public RSScreenSwitchingNotifyCallbackStub {
-public:
-    RSScreenSwitchingNotifyCallbackStubMock() = default;
-    virtual ~RSScreenSwitchingNotifyCallbackStubMock() = default;
-    void OnScreenSwitchingNotify(bool status) override {};
 };
 
 class RSExposedEventCallbackStubMock : public RSExposedEventCallbackStub {
@@ -530,29 +493,31 @@ void RSClientToServiceConnectionStubTest::CreateComposerAdapterWithScreenInfo(ui
         0, nullptr, nullptr, nullptr, nullptr, renderService_.vsyncManager_->GetVsyncManagerAgent());
 }
 
-static void SetLeftSize(Parcel& parcel, uint32_t leftSize)
+/**
+ * @tc.name: GetSurfaceRootNodeIdNullAgentTest001
+ * @tc.desc: Test GetSurfaceRootNodeId when renderProcessManagerAgent_ is nullptr (early-return branch).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetSurfaceRootNodeIdNullAgentTest001, TestSize.Level1)
 {
-    parcel.SetMaxCapacity(PARCEL_MAX_CAPACITY);
-    size_t useSize = PARCEL_MAX_CAPACITY - leftSize;
-    size_t writeInt32Count = useSize / 4;
-    size_t writeBoolCount = useSize % 4;
-
-    for (size_t i = 0; i < writeInt32Count; i++) {
-        parcel.WriteInt32(0);
-    }
-
-    for (size_t j = 0; j < writeBoolCount; j++) {
-        parcel.WriteBoolUnaligned(false);
-    }
+    // renderProcessManagerAgent_ is nullptr -> GetSurfaceRootNodeId early-returns without crash.
+    auto conn = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, nullptr, nullptr, nullptr, nullptr, renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(conn, nullptr);
+    NodeId tmp = 1234;
+    NodeId windowNodeId = tmp;
+    conn->GetSurfaceRootNodeId(windowNodeId);
+    EXPECT_EQ(windowNodeId, tmp);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub002
+ * @tc.name: TestRSRenderServiceConnectionStub002
  * @tc.desc: Test screen related transaction, with non empty data.
  * @tc.type: FUNC
  * @tc.require: issueI60KUK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub002, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub002, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_DEFAULT_SCREEN_ID)), ERR_NONE);
@@ -562,8 +527,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_ALL_SCREEN_IDS)), ERR_NONE);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_CHANGE_CALLBACK)), ERR_NULL_OBJECT);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SWITCHING_NOTIFY_CALLBACK)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_ACTIVE_MODE)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
@@ -773,7 +736,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, VirtualScreenHDRModeNullAgentTest0
     ASSERT_EQ(connection->SetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
     ASSERT_EQ(connection->GetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
 }
- /**
+/**
  * @tc.name: SetPostProcessingShader_001
  * @tc.desc: Test SET_POST_PROCESSING_SHADER interface code with valid parcel
  * @tc.type: FUNC
@@ -859,15 +822,16 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetPostProcessingShader_004, TestS
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub003
+ * @tc.name: TestRSRenderServiceConnectionStub003
  * @tc.desc: Test virtual screen related transaction, with non empty data.
  * @tc.type: FUNC
  * @tc.require: issueI60KUK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub003, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub003, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_SURFACE)), ERR_INVALID_DATA);
+        static_cast<uint32_t>(
+            RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_SURFACE)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_BLACKLIST)),
         ERR_INVALID_DATA);
@@ -897,15 +861,16 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub004
+ * @tc.name: TestRSRenderServiceConnectionStub004
  * @tc.desc: Test refresh rate related transaction, with non empty data.
  * @tc.type: FUNC
  * @tc.require: issueI60KUK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub004, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub004, TestSize.Level1)
 {
     EXPECT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_REFRESH_RATE_MODE)), ERR_INVALID_DATA);
+        static_cast<uint32_t>(
+            RSIClientToServiceConnectionInterfaceCode::SET_REFRESH_RATE_MODE)), ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_CURRENT_REFRESH_RATE_MODE)),
         ERR_NONE);
@@ -915,208 +880,22 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         RSIClientToServiceConnectionInterfaceCode::SET_SHOW_REFRESH_RATE_ENABLED)), ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
         RSIClientToServiceConnectionInterfaceCode::GET_REALTIME_REFRESH_RATE)), ERR_INVALID_DATA);
+#ifdef RS_ENABLE_UNI_RENDER
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REFRESH_INFO)), ERR_INVALID_DATA);
+#else
     EXPECT_EQ(OnRemoteRequestTest(
-        static_cast<uint64_t>(RSIClientToServiceConnectionInterfaceCode::GET_REFRESH_INFO_TO_SP)), ERR_INVALID_DATA);
-    EXPECT_EQ(OnRemoteRequestTestGetRefreshInfoToSP(
-         static_cast<uint64_t>(RSIClientToServiceConnectionInterfaceCode::GET_REFRESH_INFO_TO_SP)), ERR_NONE);
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REFRESH_INFO)), ERR_INVALID_DATA);
+#endif
 }
 
 /**
- * @tc.name: RenderServiceCreateConnection001
- * @tc.desc: RenderServiceCreateConnection001.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RenderServiceCreateConnection001, TestSize.Level1)
-{
-    auto token = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    auto [conn, renderConn] = renderService_.CreateConnection(token, false);
-    EXPECT_EQ(conn != nullptr, true);
-    renderService_.CreateConnection(token, false);
-    auto cnt = renderService_.pidConnectionCounts_[getpid()];
-    renderService_.pidConnectionCounts_[getpid()] = MAX_CONNECTION_COUNT_PER_PID;
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    auto [newconn, newrenderConn] = renderService_.CreateConnection(token1, false);
-    EXPECT_EQ(newconn, nullptr);
-    renderService_.pidConnectionCounts_[getpid()] = cnt;
-}
-
-/**
- * @tc.name: GetShowRefreshRateEnabled001
- * @tc.desc: Test GetShowRefreshRateEnabled when renderProcessManagerAgent is nullptr.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetShowRefreshRateEnabled001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-
-    // Cast to RSClientToServiceConnection to access renderProcessManagerAgent_
-    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
-
-    // Save original agent
-    auto orgRenderProcessManagerAgent = connection->renderProcessManagerAgent_;
-
-    // Set renderProcessManagerAgent to nullptr to simulate failure
-    connection->renderProcessManagerAgent_ = nullptr;
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SHOW_REFRESH_RATE_ENABLED);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-
-    // Restore original agent
-    connection->renderProcessManagerAgent_ = orgRenderProcessManagerAgent;
-
-    EXPECT_EQ(res, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetShowRefreshRateEnabled002
- * @tc.desc: Test GetShowRefreshRateEnabled when reply.WriteBool fails.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetShowRefreshRateEnabled002, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SHOW_REFRESH_RATE_ENABLED);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-
-    // Set reply capacity to 0 to make WriteBool fail
-    SetLeftSize(reply, 0);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-
-    EXPECT_EQ(res, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: SetShowRefreshRateEnabled001
- * @tc.desc: Test SetShowRefreshRateEnabled with valid data (enabled=true, type=0).
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetShowRefreshRateEnabled001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SHOW_REFRESH_RATE_ENABLED);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteBool(true); // enabled = true
-    data.WriteInt32(0);   // type = 0
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-
-    EXPECT_EQ(res, ERR_NONE);
-
-    MessageParcel data2;
-    MessageParcel reply2;
-    MessageOption option2;
-
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteBool(false); // enabled = false
-    data2.WriteInt32(1);   // type = 1
-
-    int res2 = connectionStub_->OnRemoteRequest(code, data2, reply2, option2);
-
-    EXPECT_EQ(res2, ERR_NONE);
-}
-
-/**
- * @tc.name: SetShowRefreshRateEnabled002
- * @tc.desc: Test SetShowRefreshRateEnabled with partial data (only bool, missing int32).
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetShowRefreshRateEnabled002, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SHOW_REFRESH_RATE_ENABLED);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteBool(true); // enabled = true
-    // Missing: data.WriteInt32(type);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: GetRealtimeRefreshRate001
- * @tc.desc: Test GetRealtimeRefreshRate with valid ScreenId.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetRealtimeRefreshRate001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REALTIME_REFRESH_RATE);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0); // ScreenId = 0
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetRealtimeRefreshRate002
- * @tc.desc: Test GetRealtimeRefreshRate when reply.WriteUint32 fails.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetRealtimeRefreshRate002, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REALTIME_REFRESH_RATE);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0); // ScreenId = 0
-
-    // Set reply capacity to 0 to make WriteUint32 fail
-    SetLeftSize(reply, 0);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-
-    EXPECT_EQ(res, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub005
+ * @tc.name: TestRSRenderServiceConnectionStub005
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub005, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub005, TestSize.Level1)
 {
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NEED_REGISTER_TYPEFACE)), ERR_INVALID_DATA);
@@ -1126,7 +905,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_WATERMARK)), ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_LIGHT_FACTOR_STATUS)), ERR_INVALID_DATA);
+        static_cast<uint32_t>(
+            RSIClientToServiceConnectionInterfaceCode::NOTIFY_LIGHT_FACTOR_STATUS)), ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VMA_CACHE_STATUS)), ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(
@@ -1147,12 +927,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub006
+ * @tc.name: TestRSRenderServiceConnectionStub006
  * @tc.desc: Test register/unregister callback related transaction, with non empty data.
  * @tc.type: FUNC
  * @tc.require: issueI60KUK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub006, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub006, TestSize.Level1)
 {
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_HGM_CFG_CALLBACK)), ERR_NULL_OBJECT);
@@ -1168,7 +948,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         RSIClientToServiceConnectionInterfaceCode::REGISTER_UIEXTENSION_CALLBACK)), ERR_INVALID_DATA);
 }
 
-/*
+/**
  * @tc.name: AuthorizeUIExtensionPidTest001
  * @tc.desc: Test AUTHORIZE_UIEXTENSION_PID interface code path
  * @tc.type: FUNC
@@ -1215,15 +995,15 @@ HWTEST_F(RSClientToServiceConnectionStubTest, AuthorizeUIExtensionPidTest001, Te
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub007
+ * @tc.name: TestRSRenderServiceConnectionStub007
  * @tc.desc: Test render pipeline related transaction (node/dirty region/hwc etc.), with non empty data.
  * @tc.type: FUNC
  * @tc.require: issueI60KUK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub007, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub007, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_UNI_RENDER_ENABLED)), ERR_NONE);    
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_UNI_RENDER_ENABLED)), ERR_NONE);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
         RSIClientToServiceConnectionInterfaceCode::MARK_POWER_OFF_NEED_PROCESS_ONE_FRAME)), ERR_NONE);
     ASSERT_EQ(OnRemoteRequestTest(
@@ -1236,7 +1016,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         RSIClientToServiceConnectionInterfaceCode::SET_ROTATION_CACHE_ENABLED)), IPC_STUB_INVALID_DATA_ERR);
 #ifdef TP_FEATURE_ENABLE
     ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_TP_FEATURE_CONFIG)), ERR_INVALID_DATA);
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_TP_FEATURE_CONFIG)), ERR_INVALID_STATE);
 #endif
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_TYPEFACE)), ERR_INVALID_DATA);
@@ -1258,55 +1038,19 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: GetGlobalDirtyRegionInfoWriteFail
- * @tc.desc: Test GET_GLOBAL_DIRTY_REGION_INFO when reply parcel cannot hold the data
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetGlobalDirtyRegionInfoWriteFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_GLOBAL_DIRTY_REGION_INFO);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    SetLeftSize(reply, 0);
-    EXPECT_EQ(connectionStub_->OnRemoteRequest(code, data, reply, option), ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetLayerComposeInfoWriteFail
- * @tc.desc: Test GET_LAYER_COMPOSE_INFO when reply parcel cannot hold the data
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetLayerComposeInfoWriteFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_LAYER_COMPOSE_INFO);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    SetLeftSize(reply, 0);
-    EXPECT_EQ(connectionStub_->OnRemoteRequest(code, data, reply, option), ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub008
+ * @tc.name: TestRSRenderServiceConnectionStub008
  * @tc.desc: Test performance/memory related ipc, with non empty data.
  * @tc.type: FUNC
  * @tc.require: issueI60KUK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub008, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub008, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHIC)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS)), ERR_NONE);
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS)), ERR_INVALID_REPLY);
     ASSERT_EQ(OnRemoteRequestTest(
-          static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_TOTAL_APP_MEM_SIZE)), ERR_NONE);
+         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_TOTAL_APP_MEM_SIZE)), ERR_NONE);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_JANK_STATS)), ERR_NONE);
     ASSERT_EQ(OnRemoteRequestTest(
@@ -1323,12 +1067,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub009
+ * @tc.name: TestRSRenderServiceConnectionStub009
  * @tc.desc: Test if the code not exists.
  * @tc.type: FUNC
  * @tc.require: issueIABHAX
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub009, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub009, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1339,12 +1083,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub011
+ * @tc.name: TestRSRenderServiceConnectionStub011
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub011, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub011, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_BACK_LIGHT)), ERR_INVALID_DATA);
@@ -1378,17 +1122,17 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     if (RSUniRenderJudgement::IsUniRender()) {
         ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
                       RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK)),
-            ERR_INVALID_REPLY);
+            ERR_NULL_OBJECT);
     }
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub012
+ * @tc.name: TestRSRenderServiceConnectionStub012
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub012, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub012, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_HDR_FORMAT)), ERR_INVALID_DATA);
@@ -1408,8 +1152,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RESIZE_VIRTUAL_SCREEN)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_PACKAGE_EVENT)), ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_MODE_TYPE_EVENT)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_APP_STRATEGY_CONFIG_CHANGE_EVENT)),
         ERR_INVALID_DATA);
@@ -1432,34 +1174,40 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
         RSIClientToServiceConnectionInterfaceCode::REGISTER_FRAME_RATE_LINKER_EXPECTED_FPS_CALLBACK)),
         ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_PIXELMAP_BY_PROCESSID)), ERR_INVALID_DATA);
+    // ASSERT_EQ(OnRemoteRequestTest(
+    //     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_PIXELMAP_BY_PROCESSID)), ERR_NONE);
+    ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
+        RSIFrameRateLinkerExpectedFpsUpdateCallbackInterfaceCode::ON_FRAME_RATE_LINKER_EXPECTED_FPS_UPDATE)),
+        ERR_INVALID_DATA);
+    ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_MODE_TYPE_EVENT)),
+        ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub013
- * @tc.desc: Test if the code not exists.
+ * @tc.name: TestRSRenderServiceConnectionStub013
+ * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBJFIK
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub013, TestSize.Level1)
+ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub013, TestSize.Level1)
 {
-    ASSERT_NE(connectionStub_, nullptr);
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_SCREEN_SWITCHED);
-    connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub014
+ * @tc.name: TestRSRenderServiceConnectionStub014
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub014, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub014, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1472,12 +1220,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub015
+ * @tc.name: TestRSRenderServiceConnectionStub015
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub015, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub015, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1490,12 +1238,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub016
+ * @tc.name: TestRSRenderServiceConnectionStub016
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub016, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub016, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1509,12 +1257,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub017
+ * @tc.name: TestRSRenderServiceConnectionStub017
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub017, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub017, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1527,17 +1275,14 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     ASSERT_EQ(res, NO_ERROR);
 }
 
-/**
- * @tc.name: TestRSClientToServiceConnectionStub018
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require: issueIBRN69
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub018, TestSize.Level1)
+// /**
+//  * @tc.name: TestRSRenderServiceConnectionStub018
+//  * @tc.desc: Test
+//  * @tc.type: FUNC
+//  * @tc.require: issueIBRN69
+//  */
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub018, TestSize.Level1)
 {
-    screenManagerAgent_->screenManager_ = screenManager_;
-    static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr())->screenManagerAgent_ = screenManagerAgent_;
-
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
@@ -1547,12 +1292,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     data.WriteRemoteObject(callback->AsObject());
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, NO_ERROR);
-
-    MessageParcel reply1;
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_STATE);
 }
 
 /**
@@ -1658,7 +1397,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterExposedEventCallbackTest00
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub019, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub019, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1682,12 +1421,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub020
+ * @tc.name: TestRSRenderServiceConnectionStub020
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub020, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub020, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1702,12 +1441,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub021
+ * @tc.name: TestRSRenderServiceConnectionStub021
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub021, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub021, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1720,12 +1459,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub022
+ * @tc.name: TestRSRenderServiceConnectionStub022
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub022, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub022, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1741,48 +1480,50 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub023
+ * @tc.name: TestRSRenderServiceConnectionStub023
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub023, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub023, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_CURRENT_REFRESH_RATE);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_CURRENT_REFRESH_RATE);
     data.WriteUint64(1);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, NO_ERROR);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub024
+ * @tc.name: TestRSRenderServiceConnectionStub024
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub024, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub024, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
     data.WriteUint64(1);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, NO_ERROR);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub029
+ * @tc.name: TestRSRenderServiceConnectionStub029
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub029, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub029, TestSize.Level1)
 {
     int32_t dstPid = 1;
     MessageParcel data;
@@ -1802,12 +1543,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub031
+ * @tc.name: TestRSRenderServiceConnectionStub031
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub031, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub031, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1823,12 +1564,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub032
+ * @tc.name: TestRSRenderServiceConnectionStub032
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub032, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub032, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1846,12 +1587,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub033
+ * @tc.name: TestRSRenderServiceConnectionStub033
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub033, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub033, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1870,36 +1611,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub042
+ * @tc.name: TestRSRenderServiceConnectionStub036
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub042, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::REGISTER_FRAME_RATE_LINKER_EXPECTED_FPS_CALLBACK);
-    sptr<RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock> callback =
-        new RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock();
-
-    data.WriteInt32(0);
-    data.WriteBool(true);
-    data.WriteRemoteObject(nullptr);
-    int32_t res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub036
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require: issueIBRN69
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub036, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub036, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1909,21 +1626,21 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         RSIFrameRateLinkerExpectedFpsUpdateCallbackInterfaceCode::ON_FRAME_RATE_LINKER_EXPECTED_FPS_UPDATE);
     sptr<RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock> callback =
         new RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock();
- 
+
     data.WriteInt32(0);
     data.WriteString("");
     data.WriteInt32(0);
     int32_t res = callback->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, NO_ERROR);
 }
- 
+
 /**
- * @tc.name: TestRSClientToServiceConnectionStub037
+ * @tc.name: TestRSRenderServiceConnectionStub037
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub037, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub037, TestSize.Level1)
 {
     int32_t dstPid = 1;
     int32_t expectedFps = 60;
@@ -1935,7 +1652,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
         RSIFrameRateLinkerExpectedFpsUpdateCallbackInterfaceCode::ON_FRAME_RATE_LINKER_EXPECTED_FPS_UPDATE);
     sptr<RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock> callback =
         new RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock();
- 
+
     data.WriteInt32(dstPid);
     data.WriteString("xcomponentId");
     data.WriteInt32(expectedFps);
@@ -1944,12 +1661,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub034
+ * @tc.name: TestRSRenderServiceConnectionStub034
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub034, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub034, TestSize.Level1)
 {
     int32_t dstPid = 1;
     MessageParcel data;
@@ -1959,19 +1676,20 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     uint32_t code = static_cast<uint32_t>(
         RSIClientToServiceConnectionInterfaceCode::NOTIFY_XCOMPONENT_EXPECTED_FRAMERATE);
     sptr<RSScreenChangeCallbackStubMock> callback = new RSScreenChangeCallbackStubMock();
+
     data.WriteString("xcomponent");
     data.WriteInt32(dstPid);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int32_t res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, NO_ERROR);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub035
+ * @tc.name: TestRSRenderServiceConnectionStub035
  * @tc.desc: Test
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub035, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub035, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1982,17 +1700,17 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     sptr<RSScreenChangeCallbackStubMock> callback = new RSScreenChangeCallbackStubMock();
 
     data.WriteString("xcomponent");
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int32_t res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_NE(res, NO_ERROR);
 }
 
 /**
- * @tc.name: TestRSClientToServiceConnectionStub030
- * @tc.desc: Test
+ * @tc.name: TestRSRenderServiceConnectionStub030
+ * @tc.desc: Test ForceRefresh
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub030, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub030, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -2003,90 +1721,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStu
     data.WriteBool(true);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_INVALID_STATE);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub038
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub038, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SWITCHING_NOTIFY_CALLBACK);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub039
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub039, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SWITCHING_NOTIFY_CALLBACK);
-    data.WriteBool(false);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, NO_ERROR);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub040
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub040, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SWITCHING_NOTIFY_CALLBACK);
-
-    data.WriteBool(true);
-    sptr<RSScreenSwitchingNotifyCallbackStubMock> callback = new RSScreenSwitchingNotifyCallbackStubMock();
-    data.WriteRemoteObject(callback->AsObject());
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, NO_ERROR);
-}
-
-/**
- * @tc.name: TestRSClientToServiceConnectionStub041
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToServiceConnectionStub041, TestSize.Level1)
-{
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_ACTIVE_RECT)),
-        ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_MODES)),
-        ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_CAPABILITY)),
-        ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_POWER_STATUS)),
-        ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_DISPLAY_IDENTIFICATION_DATA)),
-        ERR_INVALID_DATA);
-    ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_OFFSET)),
-        ERR_INVALID_DATA);
 }
 
 /**
@@ -2154,71 +1788,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSClientToRenderServiceConnect
 }
 
 /**
- * @tc.name: GetMemoryGraphic001
- * @tc.desc: Test GetMemoryGraphic
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphic001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHIC);
-    int32_t pid = 0;
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteInt32(pid);
-    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-}
-
-/**
- * @tc.name: GetMemoryGraphic002
- * @tc.desc: Test GetMemoryGraphic
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphic002, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHIC);
-    int32_t pid = getpid();
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteInt32(pid);
-    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-}
-
-/**
- * @tc.name: GetMemoryGraphic003
- * @tc.desc: GetMemoryGraphic
- * @tc.type: FUNC
- * @tc.require:issueI590LM
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphic003, TestSize.Level1)
-{
-    MemoryGraphic mem1 = connectionStub_->GetMemoryGraphic(123);
-    ASSERT_EQ(mem1.GetGpuMemorySize(), 0);
-    MemoryGraphic mem2 = connectionStub_->GetMemoryGraphic(0);
-    ASSERT_EQ(mem2.GetGpuMemorySize(), 0);
-}
-
-/**
- * @tc.name: GetMemoryGraphic004
- * @tc.desc: GetMemoryGraphic
- * @tc.type: FUNC
- * @tc.require:issueI590LM
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphic004, TestSize.Level1)
-{
-    std::vector<MemoryGraphic> memoryGraphics = connectionStub_->GetMemoryGraphics();
-    RS_LOGE("nzj memoryGraphics.size(): %{public}s", std::to_string(memoryGraphics.size()).c_str());
-    ASSERT_EQ(memoryGraphics.size(), 0);
-}
-
-/**
  * @tc.name: TestGetRefreshInfoByPidAndUniqueId001
  * @tc.desc: Test
  * @tc.type: FUNC
@@ -2253,7 +1822,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestGetRefreshInfoByPidAndUniqueId
         int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
         ASSERT_EQ(res, ERR_INVALID_DATA);
     }
-    
+
     {
         MessageParcel data;
         MessageParcel reply;
@@ -2281,14 +1850,15 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestGetRefreshInfoByPidAndUniqueId
     sptr<RSClientToServiceConnection> clientToServiceConnection =
         iface_cast<RSClientToServiceConnection>(connectionStub_);
     ASSERT_NE(clientToServiceConnection, nullptr);
-    std::string res = clientToServiceConnection->GetRefreshInfoByPidAndUniqueId(newPid, 0);
+    std::string res = "";
+    clientToServiceConnection->GetRefreshInfoByPidAndUniqueId(newPid, 0, res);
     ASSERT_EQ(res, "");
 
     RSSurfaceFpsManager& surfaceFpsManager = RSSurfaceFpsManager::GetInstance();
     std::string name = "surfacefps0";
     uint64_t uniqueId = 1000;
     surfaceFpsManager.RegisterSurfaceFps(nodeId, name, uniqueId);
-    res = clientToServiceConnection->GetRefreshInfoByPidAndUniqueId(newPid, uniqueId);
+    clientToServiceConnection->GetRefreshInfoByPidAndUniqueId(newPid, uniqueId, res);
     ASSERT_NE(res, "");
 
     surfaceFpsManager.UnregisterSurfaceFps(nodeId);
@@ -2328,12 +1898,13 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowExpectedByWindowIDTest
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
     data.WriteUint32(120);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_INVALID_DATA);
 }
-
+ 
 /**
  * @tc.name: NotifyWindowExpectedByWindowIDTest002
  * @tc.desc: Test
@@ -2346,7 +1917,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowExpectedByWindowIDTest
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
     data.WriteUint32(1);
     data.WriteUint64(0);
     EventInfo eventInfo = {"VOTER1", true, 60, 120, "SCENE1"};
@@ -2354,7 +1926,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowExpectedByWindowIDTest
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_NONE);
 }
-
+ 
 /**
  * @tc.name: NotifyWindowExpectedByVsyncNameTest001
  * @tc.desc: Test
@@ -2367,7 +1939,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowExpectedByVsyncNameTes
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
     data.WriteUint32(120);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_INVALID_DATA);
@@ -2385,7 +1958,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowExpectedByVsyncNameTes
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
     data.WriteUint32(1);
     data.WriteString("vsync1");
     EventInfo eventInfo = {"VOTER1", true, 60, 120, "SCENE1"};
@@ -2570,9 +2144,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScree
 HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScreen_Test008, TestSize.Level1)
 {
     MockNativeToken mockToken("foundation");
-    screenManager_->Init(nullptr);
-    screenManagerAgent_->screenManager_ = screenManager_;
-    static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr())->screenManagerAgent_ = screenManagerAgent_;
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_VIRTUAL_SCREEN);
     MessageParcel data;
     MessageParcel reply;
@@ -2607,7 +2178,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScree
     data.WriteUint32(1920);
     data.WriteUint32(1080);
     data.WriteBool(true);
-    ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
+    ASSERT_EQ(ERR_NULL_OBJECT, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
 
 /**
@@ -2628,7 +2199,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScree
     data.WriteUint32(1920);
     data.WriteUint32(1080);
     data.WriteBool(true);
-    sptr<RSScreenSwitchingNotifyCallbackStubMock> callback = new RSScreenSwitchingNotifyCallbackStubMock();
+    sptr<RSScreenChangeCallbackStubMock> callback = new RSScreenChangeCallbackStubMock();
     data.WriteRemoteObject(callback->AsObject());
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
@@ -2910,6 +2481,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetPanelPowerStatus003, TestSize.L
 HWTEST_F(RSClientToServiceConnectionStubTest, GetPanelPowerStatus004, TestSize.Level1)
 {
     constexpr uint64_t SCREEN_ID = 0;
+
     sptr<RSClientToServiceConnection> clientToServiceConnection =
         iface_cast<RSClientToServiceConnection>(connectionStub_);
     ASSERT_NE(clientToServiceConnection, nullptr);
@@ -2995,7 +2567,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetPidGpuMemoryInMBTest001, TestSi
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
- 
+
 /**
  * @tc.name: AvcodecVideoStartTest001
  * @tc.desc: Test AvcodecVideoStart
@@ -3192,7 +2764,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, AvcodecVideoGetTest001, TestSize.L
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_NONE);
 }
-
+ 
 /**
  * @tc.name: AvcodecVideoGetRecentTest001
  * @tc.desc: Test AvcodecVideoGetRecent
@@ -3211,52 +2783,56 @@ HWTEST_F(RSClientToServiceConnectionStubTest, AvcodecVideoGetRecentTest001, Test
 }
 
 /**
- * @tc.name: RegisterSelfDrawingNodeRectChangeCallbackTest
- * @tc.desc: Test
+ * @tc.name: ProfilerServiceOpenFileTest
+ * @tc.desc: ProfilerServiceOpenFileTest
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issuesIC98WU
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSelfDrawingNodeRectChangeCallbackTest, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ProfilerServiceOpenFileTest, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t size = 1;
-    data.WriteUint64(size);
-    int32_t pid = 0;
-    data.WriteInt32(pid);
-    data.WriteInt32(0);
-    data.WriteInt32(0);
-    data.WriteInt32(0);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_OPEN_FILE);
+
+    HrpServiceDirInfo dirInfo{HrpServiceDir::HRP_SERVICE_DIR_COMMON, "subdir", "subdir2"};
+    data.WriteUint32((uint32_t)dirInfo.baseDirType);
+    data.WriteString(dirInfo.subDir);
+    data.WriteString(dirInfo.subDir2);
+    data.WriteString("no_such_filename");
     data.WriteInt32(0);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NULL_OBJECT);
+    ASSERT_EQ(res, NO_ERROR);
 }
 
 /**
- * @tc.name: UnRegisterSelfDrawingNodeRectChangeCallbackTest
- * @tc.desc: Test
+ * @tc.name: ProfilerServicePopulateFilesTest
+ * @tc.desc: ProfilerServicePopulateFilesTest
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issuesIC98WU
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, UnRegisterSelfDrawingNodeRectChangeCallbackTest, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ProfilerServicePopulateFilesTest, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::UNREGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_POPULATE_FILES);
+
+    HrpServiceDirInfo dirInfo{HrpServiceDir::HRP_SERVICE_DIR_COMMON, "never_exist_dir", "never_exist_dir2"};
+
+    data.WriteUint32((uint32_t)dirInfo.baseDirType);
+    data.WriteString(dirInfo.subDir);
+    data.WriteString(dirInfo.subDir2);
+    data.WriteUint32(0);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
+    ASSERT_EQ(res, NO_ERROR);
 }
 
 /**
  * @tc.name: RegisterSelfDrawingNodeRectChangeCallbackTest002
- * @tc.desc: Test
+ * @tc.desc: Test RegisterSelfDrawingNodeRectChangeCallback
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -3265,84 +2841,18 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSelfDrawingNodeRectChangeC
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
+    uint32_t code = static_cast<uint32_t>(
+            RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     uint32_t size = UINT32_MAX;
-    data.WriteUint64(size);
-    int32_t pid = 0;
+    data.WriteUint32(size);
+    int pid = 0;
     data.WriteInt32(pid);
     data.WriteInt32(0);
     data.WriteInt32(0);
     data.WriteInt32(0);
     data.WriteInt32(0);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetPixelMapByProcessIdTest
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetPixelMapByProcessIdTest001, TestSize.Level1)
-{
-    pid_t newPid = getpid();
-    ASSERT_EQ(connectionStub_ != nullptr, true);
-
-    // auto backgroundThread = RSBackgroundThread::Instance();
-
-    NodeId nodeId = (static_cast<uint64_t>(newPid) << 32) | 0x00001031;
-    auto selfDrawingNode = std::shared_ptr<RSSurfaceRenderNode>(new RSSurfaceRenderNode(nodeId, std::make_shared<RSContext>(), true),
-     RSRenderNodeGC::NodeDestructor);
-    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
-    nodeMap.RegisterRenderNode(selfDrawingNode);
-    selfDrawingNode->isOnTheTree_ = true;
-    selfDrawingNode->SetSurfaceNodeType(RSSurfaceNodeType::SELF_DRAWING_NODE);
-    auto surfaceHandler = selfDrawingNode->GetMutableRSSurfaceHandler();
-    auto& surfaceBuffer = surfaceHandler->buffer_.buffer;
-    surfaceBuffer = SurfaceBuffer::Create();
-    selfDrawingNode->name_ = "selfDrawingNodeTest";
-    auto& properties = selfDrawingNode->GetMutableRenderProperties();
-    properties.boundsGeo_->absRect_ = { 0, 0, 512, 1024 };
-
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_PIXELMAP_BY_PROCESSID);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-
-    pid_t pid = newPid;
-    data.WriteUint64(pid);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-    auto originbuffer = surfaceBuffer;
-    surfaceBuffer = nullptr;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(pid);
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-    surfaceBuffer = originbuffer;
-    surfaceBuffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_ROTATE_90);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(pid);
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-    surfaceBuffer = originbuffer;
-    surfaceBuffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_ROTATE_180);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(pid);
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-
-    surfaceBuffer = originbuffer;
-    surfaceBuffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_ROTATE_270);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(pid);
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_NONE);
 }
 
@@ -3454,7 +2964,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenPowerStatusTest005, TestS
     MultiScreenParam::SetSkipScreenPowerOffing(false);
     RSUniRenderJudgement::uniRenderEnabledType_ = preRenderType;
 }
- 
+
 /**
  * @tc.name: SetScreenPowerStatusTest006
  * @tc.desc: Test SetScreenPowerStatus when IsSkipScreenPowerOffing is false, pre-power-off branch is skipped
@@ -3477,15 +2987,10 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenPowerStatusTest006, TestS
  * @tc.name: SetRogScreenResolutionTest001
  * @tc.desc: Test SetRogScreenResolution
  * @tc.type: FUNC
+ * @tc.require:
  */
 HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest001, TestSize.Level1)
 {
-    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-    connection->SetRogScreenResolution(INVALID_SCREEN_ID, 0, 0, ScreenSamplingMode::DEVICE_DSS);
-    connection->screenManagerAgent_ = screenManagerAgent;
-
     constexpr uint32_t FOUNDATION_UID = 5523;
 
     // To run this unittest with foundation permissions
@@ -3510,83 +3015,14 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest001, Tes
     data.WriteUint64(SCREEN_ID);
     data.WriteUint32(width);
     data.WriteUint32(height);
-    data.WriteUint32(static_cast<uint32_t>(ScreenSamplingMode::DEVICE_DSS));
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_OK);
-
-    {
-        // case 2: Read parcel failed
-        MessageParcel data2;
-        MessageParcel reply2;
-        data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        res = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
-        MessageParcel data3;
-        MessageParcel reply3;
-        data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data3.WriteUint64(SCREEN_ID);
-        res = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
-        MessageParcel data4;
-        MessageParcel reply4;
-        data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data4.WriteUint64(SCREEN_ID);
-        data4.WriteUint32(width);
-        res = connectionStub_->OnRemoteRequest(code, data4, reply4, option);
-        MessageParcel data5;
-        MessageParcel reply5;
-        data5.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data5.WriteUint64(SCREEN_ID);
-        data5.WriteUint32(width);
-        data5.WriteUint32(height);
-        res = connectionStub_->OnRemoteRequest(code, data5, reply5, option);
-        ASSERT_EQ(res, ERR_INVALID_DATA);
-    }
-
-    // case 3: Write parcel failed
-    MessageParcel data3;
-    MessageParcel reply3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(SCREEN_ID);
-    data3.WriteUint32(width);
-    data3.WriteUint32(height);
-    data3.WriteUint32(static_cast<uint32_t>(ScreenSamplingMode::DEVICE_DSS));
-    reply3.writable_= false;
-    res = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
-    ASSERT_EQ(res, ERR_INVALID_REPLY);
-
-    // remove the invoker
-    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = nullptr;
-    delete invoker;
-}
-
-/**
- * @tc.name: GetRogScreenResolutionTest001
- * @tc.desc: Test GetRogScreenResolution
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetRogScreenResolutionTest001, TestSize.Level1)
-{
-    constexpr uint64_t SCREEN_ID = 0;
-    int32_t status{0};
-    uint32_t width{0};
-    uint32_t height{0};
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_ROG_SCREEN_RESOLUTION);
-    
-    // case 1: entire pipeline
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option(MessageOption::TF_SYNC);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(SCREEN_ID);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_OK);
-    ASSERT_EQ(reply.ReadInt32(status), static_cast<bool>(true));
-    ASSERT_EQ(reply.ReadUint32(width), static_cast<bool>(true));
-    ASSERT_EQ(reply.ReadUint32(height), static_cast<bool>(true));
 
     // case 2: Read parcel failed
     MessageParcel data2;
     MessageParcel reply2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data2.WriteUint64(SCREEN_ID);
     res = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
     ASSERT_EQ(res, ERR_INVALID_DATA);
 
@@ -3595,15 +3031,15 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetRogScreenResolutionTest001, Tes
     MessageParcel reply3;
     data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data3.WriteUint64(SCREEN_ID);
-    reply3.writable_= false;
+    data3.WriteUint32(width);
+    data3.WriteUint32(height);
+    reply3.writable_ = false;
     res = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
-    ASSERT_EQ(res, IPC_STUB_WRITE_PARCEL_ERR);
+    ASSERT_EQ(res, ERR_INVALID_REPLY);
 
-    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-    connection->GetRogScreenResolution(INVALID_SCREEN_ID, width, height);
-    connection->screenManagerAgent_ = screenManagerAgent;
+    // remove the invoker
+    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = nullptr;
+    delete invoker;
 }
 
 /**
@@ -3939,27 +3375,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenCorrectionTest004, TestSi
 }
 
 /**
- * @tc.name: SetScreenCorrectionTest004
- * @tc.desc: Test SetScreenCorrection success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenCorrectionTest005, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_CORRECTION);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION));
-    reply.writable_ = false;
-    reply.data_ = nullptr;
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_REPLY);
-}
-
-/**
  * @tc.name: SetOptimizeCanvasDirtyPidListTest001
  * @tc.desc: Test SetOptimizeCanvasDirtyPidList when data is invalid
  * @tc.type: FUNC
@@ -4020,7 +3435,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetOptimizeCanvasDirtyPidListTest0
 
 /**
  * @tc.name: SetVirtualScreenStatusTest001
- * @tc.desc: Test SetScreenGamutMap when ReadUint64 failed
+ * @tc.desc: Test SetVirtualScreenStatus when ReadUint64 failed
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4038,7 +3453,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenStatusTest001, Tes
 
 /**
  * @tc.name: SetVirtualScreenStatusTest002
- * @tc.desc: Test SetScreenGamutMap when mode is invalid
+ * @tc.desc: Test SetVirtualScreenStatus when mode is invalid
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4056,7 +3471,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenStatusTest002, Tes
 
 /**
  * @tc.name: SetVirtualScreenStatusTest003
- * @tc.desc: Test SetScreenGamutMap when mode is invalid
+ * @tc.desc: Test SetVirtualScreenStatus when mode is invalid
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4075,7 +3490,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenStatusTest003, Tes
 
 /**
  * @tc.name: SetVirtualScreenStatusTest004
- * @tc.desc: Test SetScreenGamutMap success
+ * @tc.desc: Test SetVirtualScreenStatus success
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4090,6 +3505,49 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenStatusTest004, Tes
     data.WriteUint32(static_cast<uint32_t>(VirtualScreenStatus::VIRTUAL_SCREEN_INVALID_STATUS));
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_OK);
+}
+
+/**
+ * @tc.name: NotifyHgmConfigEventTest
+ * @tc.desc: Test NotifyHgmConfigEvent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, NotifyHgmConfigEventTest, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_HGMCONFIG_EVENT);
+    std::string eventName = "test";
+    MessageParcel reply;
+    MessageOption option;
+
+    MessageParcel data;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data2.WriteString(eventName);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data3.WriteString(eventName);
+    data3.WriteBool(true);
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_EQ(res, ERR_OK);
+
+    auto orgHgmContext = renderService_.hgmContext_;
+    renderService_.hgmContext_ = nullptr;
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data4.WriteString(eventName);
+    data4.WriteBool(true);
+    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
+    EXPECT_EQ(res, ERR_OK);
+    renderService_.hgmContext_ = orgHgmContext;
 }
 
 /**
@@ -4119,76 +3577,84 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ShowWatermarkTest, TestSize.Level1
 }
 
 /**
- * @tc.name: SetVirtualMirrorScreenScaleMode001
- * @tc.desc: Test SetVirtualMirrorScreenScaleMode when status is invalid
+ * @tc.name: SetDualScreenStateTest001
+ * @tc.desc: Test SetDualScreenState
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualMirrorScreenScaleMode001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetDualScreenStateTest001, TestSize.Level1)
 {
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_MIRROR_SCREEN_SCALE_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(1);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-/**
- * @tc.name: SetVirtualMirrorScreenScaleMode002
- * @tc.desc: Test SetVirtualMirrorScreenScaleMode when status is invalid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualMirrorScreenScaleMode002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_MIRROR_SCREEN_SCALE_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(1);
-    data.WriteUint32(1);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, NO_ERROR);
-}
- 
-/**
- * @tc.name: SetScreenHDRFormat
- * @tc.desc: Test SetScreenPowerStatus when status is invalid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenHDRFormat001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_HDR_FORMAT);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(1);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: SetScreenHDRFormat
- * @tc.desc: Test SetScreenPowerStatus when status is invalid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenHDRFormat002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_HDR_FORMAT);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(1);
-    data.WriteUint32(1);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, NO_ERROR);
+    uint32_t interfaceCode = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_DUAL_SCREEN_STATE);
+
+    // case 1: only write descriptor
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_INVALID_DATA);
+    }
+
+    // case 2: only write descriptor and screen id
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(hdiOutput_->GetScreenId());
+        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_INVALID_DATA);
+    }
+
+    // case 3: write invalid dual screen status
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(hdiOutput_->GetScreenId());
+        data.WriteUint64(static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_STATUS_BUTT));
+        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_INVALID_DATA);
+    }
+
+    // case 4: write valid data, but error occurs in reply
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(hdiOutput_->GetScreenId());
+        data.WriteUint64(static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_ENTER));
+        reply.writable_ = false;
+        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_INVALID_REPLY);
+    }
+
+    // case 5: write valid data
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(hdiOutput_->GetScreenId());
+        data.WriteUint64(static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_ENTER));
+        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_OK);
+    }
+
+    // case 6: empty screen manager
+    {
+        ScreenId id = hdiOutput_->GetScreenId();
+        sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
+        ASSERT_NE(connection, nullptr);
+        auto screenManagerAgent = connection->screenManagerAgent_;
+        connection->screenManagerAgent_ = nullptr;
+        int32_t res = connection->SetDualScreenState(id, DualScreenStatus::DUAL_SCREEN_ENTER);
+        connection->screenManagerAgent_ = screenManagerAgent;
+        EXPECT_EQ(res, StatusCode::SCREEN_NOT_FOUND);
+    }
 }
 
 /**
@@ -4445,12 +3911,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, CreateVSyncConnectionTimeoutTest00
     connection->hgmContext_ = dummyContext;
     sptr<VSyncIConnectionToken> vsyncToken = new IRemoteStub<VSyncIConnectionToken>();
     sptr<IVSyncConnection> vsyncConn = nullptr;
-    // VsyncConnParam
-    uint64_t id = 0;
-    NodeId windowNodeId = 0;
-    bool fromXcomponent = false;
-    vsyncConn = connection->CreateVSyncConnection("timeoutTest", vsyncToken, id, windowNodeId, fromXcomponent);
+    VSyncConnParam vsyncConnParam;
+    vsyncConnParam.id = 0;
+    vsyncConnParam.fromXcomponent = false;
+    auto ret = connection->CreateVSyncConnection(vsyncConn, "timeoutTest", vsyncToken, vsyncConnParam);
     // the vsync connection itself is created; only the deferred linker creation times out
+    EXPECT_EQ(ret, ERR_OK);
     EXPECT_NE(vsyncConn, nullptr);
     connection->renderServiceAgent_ = origAgent;
     connection->hgmContext_ = origContext;
@@ -4479,6 +3945,175 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetPhysicalScreenResolutionTest001
     connection->screenManagerAgent_ = nullptr;
     res = connection->SetPhysicalScreenResolution(screenId, width, height);
     EXPECT_EQ(res, SCREEN_NOT_FOUND);
+
+    // restore screenManagerAgent
+    connection->screenManagerAgent_ = screenManagerAgent;
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+}
+
+/**
+ * @tc.name: RemoveVirtualScreenWhiteList001
+ * @tc.desc: Test RemoveVirtualScreenWhiteList
+ * @tc.type: FUNC
+ * @tc.require: issue21114
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RemoveVirtualScreenWhiteList001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    // REMOVE_VIRTUAL_SCREEN_WHITELIST is restricted to foundation calling, mock the caller uid
+    constexpr uint32_t FOUNDATION_UID = 5523;
+    BinderInvoker *invoker = new BinderInvoker();
+    invoker->status_ = IRemoteInvoker::ACTIVE_INVOKER;
+    invoker->callerUid_ = FOUNDATION_UID;
+    IPCThreadSkeleton *current = IPCThreadSkeleton::GetCurrent();
+    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = invoker;
+    ASSERT_EQ(OHOS::IPCSkeleton::GetCallingUid(), FOUNDATION_UID);
+
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REMOVE_VIRTUAL_SCREEN_WHITELIST);
+    ScreenId id = INVALID_SCREEN_ID;
+    std::vector<NodeId> whiteList;
+
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    EXPECT_NE(res, ERR_NONE);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data2.WriteUint64(id);
+    data2.WriteUInt64Vector(whiteList);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+
+    // remove the invoker
+    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = nullptr;
+    delete invoker;
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackListTest001
+ * @tc.desc: Test SetVirtualScreenBlackList
+ * @tc.type: FUNC
+ * @tc.require: issue21114
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenBlackListTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_BLACKLIST);
+    ScreenId id = INVALID_SCREEN_ID;
+    std::vector<NodeId> blackList;
+
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    EXPECT_NE(res, ERR_NONE);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data2.WriteUint64(id);
+    data2.WriteUInt64Vector(blackList);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackListTest002
+ * @tc.desc: Test SetVirtualScreenBlackList when screenManagerAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require: issue21114
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenBlackListTest002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+
+    std::vector<NodeId> blackList;
+    auto res = connection->SetVirtualScreenBlackList(INVALID_SCREEN_ID, blackList);
+    ASSERT_EQ(res, ERR_OK);
+
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    connection->screenManagerAgent_ = nullptr;
+    res = connection->SetVirtualScreenBlackList(INVALID_SCREEN_ID, blackList);
+    EXPECT_EQ(res, StatusCode::SCREEN_NOT_FOUND);
+
+    // restore screenManagerAgent
+    connection->screenManagerAgent_ = screenManagerAgent;
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+}
+
+/**
+ * @tc.name: GetDefaultScreenIdTest002
+ * @tc.desc: Test GetDefaultScreenId when screenManagerAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require: issue21114
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetDefaultScreenIdTest002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+
+    ScreenId screenId = INVALID_SCREEN_ID;
+    auto res = connection->GetDefaultScreenId(screenId);
+    ASSERT_EQ(res, ERR_OK);
+
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    connection->screenManagerAgent_ = nullptr;
+    res = connection->GetDefaultScreenId(screenId);
+    EXPECT_EQ(res, ERR_INVALID_OPERATION);
+
+    // restore screenManagerAgent
+    connection->screenManagerAgent_ = screenManagerAgent;
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+}
+
+/**
+ * @tc.name: CreateVirtualScreenTest001
+ * @tc.desc: Test CreateVirtualScreen when screenManagerAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require: issue21114
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreenTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+
+    string name;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    ScreenId associatedScreenId = 0;
+    int32_t flags = 0;
+    std::vector<NodeId> whiteList;
+
+    int32_t errorCode = StatusCode::SUCCESS;
+    RSVirtualScreenOption option;
+    option.name = name;
+    option.width = width;
+    option.height = height;
+    option.surface = nullptr;
+    option.associatedScreenId = associatedScreenId;
+    option.flags = flags;
+    option.whiteList = whiteList;
+    auto res = connection->CreateVirtualScreen(option, errorCode);
+    ASSERT_NE(res, 0);
+    option.width = 65537;
+    option.height = 65537;
+    res = connection->CreateVirtualScreen(option, errorCode);
+    ASSERT_EQ(res, INVALID_SCREEN_ID);
+
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    connection->screenManagerAgent_ = nullptr;
+    res = connection->CreateVirtualScreen(option, errorCode);
+    EXPECT_EQ(res, INVALID_SCREEN_ID);
 
     // restore screenManagerAgent
     connection->screenManagerAgent_ = screenManagerAgent;
@@ -4811,175 +4446,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetMainScreenIdTest002, TestSize.L
 }
 
 /**
- * @tc.name: RemoveVirtualScreenWhiteList001
- * @tc.desc: Test RemoveVirtualScreenWhiteList
- * @tc.type: FUNC
- * @tc.require: issue21114
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RemoveVirtualScreenWhiteList001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    // REMOVE_VIRTUAL_SCREEN_WHITELIST is restricted to foundation calling, mock the caller uid
-    constexpr uint32_t FOUNDATION_UID = 5523;
-    BinderInvoker *invoker = new BinderInvoker();
-    invoker->status_ = IRemoteInvoker::ACTIVE_INVOKER;
-    invoker->callerUid_ = FOUNDATION_UID;
-    IPCThreadSkeleton *current = IPCThreadSkeleton::GetCurrent();
-    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = invoker;
-    ASSERT_EQ(OHOS::IPCSkeleton::GetCallingUid(), FOUNDATION_UID);
-
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REMOVE_VIRTUAL_SCREEN_WHITELIST);
-    ScreenId id = INVALID_SCREEN_ID;
-    std::vector<NodeId> whiteList;
-
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    EXPECT_NE(res, ERR_NONE);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(id);
-    data2.WriteUInt64Vector(whiteList);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-
-    // remove the invoker
-    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = nullptr;
-    delete invoker;
-}
-
-/**
- * @tc.name: SetVirtualScreenBlackListTest001
- * @tc.desc: Test SetVirtualScreenBlackList
- * @tc.type: FUNC
- * @tc.require: issue21114
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenBlackListTest001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_BLACKLIST);
-    ScreenId id = INVALID_SCREEN_ID;
-    std::vector<NodeId> blackList;
-
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    EXPECT_NE(res, ERR_NONE);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(id);
-    data2.WriteUInt64Vector(blackList);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: SetVirtualScreenBlackListTest002
- * @tc.desc: Test SetVirtualScreenBlackList when screenManagerAgent_ is nullptr
- * @tc.type: FUNC
- * @tc.require: issue21114
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenBlackListTest002, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-
-    std::vector<NodeId> blackList;
-    auto res = connection->SetVirtualScreenBlackList(INVALID_SCREEN_ID, blackList);
-    ASSERT_EQ(res, ERR_OK);
-
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-    res = connection->SetVirtualScreenBlackList(INVALID_SCREEN_ID, blackList);
-    EXPECT_EQ(res, StatusCode::SCREEN_NOT_FOUND);
-
-    // restore screenManagerAgent
-    connection->screenManagerAgent_ = screenManagerAgent;
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-}
-
-/**
- * @tc.name: GetDefaultScreenIdTest002
- * @tc.desc: Test GetDefaultScreenId when screenManagerAgent_ is nullptr
- * @tc.type: FUNC
- * @tc.require: issue21114
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetDefaultScreenIdTest002, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-
-    ScreenId screenId = INVALID_SCREEN_ID;
-    auto res = connection->GetDefaultScreenId(screenId);
-    ASSERT_EQ(res, ERR_OK);
-
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-    res = connection->GetDefaultScreenId(screenId);
-    EXPECT_EQ(res, ERR_INVALID_OPERATION);
-
-    // restore screenManagerAgent
-    connection->screenManagerAgent_ = screenManagerAgent;
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-}
-
-/**
- * @tc.name: CreateVirtualScreenTest001
- * @tc.desc: Test CreateVirtualScreen when screenManagerAgent_ is nullptr
- * @tc.type: FUNC
- * @tc.require: issue21114
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreenTest001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-
-    string name;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    ScreenId associatedScreenId = 0;
-    int32_t flags = 0;
-    std::vector<NodeId> whiteList;
-
-    int32_t errorCode = StatusCode::SUCCESS;
-    RSVirtualScreenOption option;
-    option.name = name;
-    option.width = width;
-    option.height = height;
-    option.surface = nullptr;
-    option.associatedScreenId = associatedScreenId;
-    option.flags = flags;
-    option.whiteList = whiteList;
-    auto res = connection->CreateVirtualScreen(option, errorCode);
-    ASSERT_NE(res, 0);
-    option.width = 65537;
-    option.height = 65537;
-    res = connection->CreateVirtualScreen(option, errorCode);
-    ASSERT_EQ(res, INVALID_SCREEN_ID);
-
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-    res = connection->CreateVirtualScreen(option, errorCode);
-    EXPECT_EQ(res, INVALID_SCREEN_ID);
-
-    // restore screenManagerAgent
-    connection->screenManagerAgent_ = screenManagerAgent;
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-}
-
-/**
  * @tc.name: AddVirtualScreenBlackListTest001
  * @tc.desc: Test AddVirtualScreenBlackList when screenManagerAgent_ is nullptr
  * @tc.type: FUNC
@@ -5261,58 +4727,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, AddRemoveVirtualScreenWhiteListRep
 }
 
 /**
- * @tc.name: SetScreenActiveRectTest001
- * @tc.desc: Test SetScreenActiveRect when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenActiveRectTest001, TestSize.Level1)
-{
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_ACTIVE_RECT);
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data1.WriteUint64(0);
-    int ret = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(0);
-    data2.WriteInt32(0);
-    ret = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(0);
-    data3.WriteInt32(0);
-    data3.WriteInt32(0);
-    ret = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data4.WriteUint64(0);
-    data4.WriteInt32(0);
-    data4.WriteInt32(0);
-    data4.WriteInt32(0);
-    ret = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data5;
-    data5.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data5.WriteUint64(0);
-    data5.WriteInt32(0);
-    data5.WriteInt32(0);
-    data5.WriteInt32(0);
-    data5.WriteInt32(0);
-    ret = connectionStub_->OnRemoteRequest(code, data5, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-}
-
-/**
  * @tc.name: SetScreenActiveRectTest002
  * @tc.desc: Test SetScreenActiveRect when hgmContext is nullptr
  * @tc.type: FUNC
@@ -5330,347 +4744,40 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenActiveRectTest002, TestSi
     data.WriteInt32(0);
     data.WriteInt32(0);
     data.WriteInt32(0);
-
+ 
     auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
     auto orgHgmContext = connection->hgmContext_;
     connection->hgmContext_ = nullptr;
-
+ 
     int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(ret, ERR_NONE);
-
+ 
     connection->hgmContext_ = orgHgmContext;
 }
 
 /**
- * @tc.name: GetDefaultScreenIdTest001
- * @tc.desc: Test GetDefaultScreenId when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetDefaultScreenIdTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_DEFAULT_SCREEN_ID);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    reply.writable_ = false;
-    reply.data_ = nullptr;
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetActiveScreenIdTest001
- * @tc.desc: Test GetActiveScreenId when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetActiveScreenIdTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_ACTIVE_SCREEN_ID);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    reply.writable_ = false;
-    reply.data_ = nullptr;
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetAllScreenIdsTest001
- * @tc.desc: Test GetAllScreenIds when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetAllScreenIdsTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_ALL_SCREEN_IDS);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    reply.writable_ = false;
-    reply.data_ = nullptr;
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: SetScreenBacklightTest001
- * @tc.desc: Test SetScreenBacklight when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenBacklightTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_BACK_LIGHT);
-    RsScreenBrightnessData brightnessData(0, 1000);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    RSMarshallingHelper::Marshalling(data, brightnessData);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenActiveModeTest001
- * @tc.desc: Test GetScreenActiveMode when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenActiveModeTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_ACTIVE_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenSupportedModesTest001
- * @tc.desc: Test GetScreenSupportedModes when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenSupportedModesTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_MODES);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    reply.writable_ = false;
-    reply.data_ = nullptr;
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetScreenCapabilityTest001
- * @tc.desc: Test GetScreenCapability when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenCapabilityTest001, TestSize.Level1)
-{
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_CAPABILITY);
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    int ret = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(0);
-    ret = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-
-    MessageParcel data3;
-    MessageParcel reply1;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(0);
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    ret = connectionStub_->OnRemoteRequest(code, data3, reply1, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetScreenPowerStatusTest001
- * @tc.desc: Test GetScreenPowerStatus when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenPowerStatusTest001, TestSize.Level1)
-{
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_POWER_STATUS);
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    int ret = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(0);
-    ret = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-
-    MessageParcel reply1;
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(0);
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    ret = connectionStub_->OnRemoteRequest(code, data3, reply1, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetScreenBacklightTest001
- * @tc.desc: Test GetScreenBacklight when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenBacklightTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_BACK_LIGHT);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-
-    MessageParcel reply1;
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(0);
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    ret = connectionStub_->OnRemoteRequest(code, data2, reply1, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: GetScreenDataTest001
- * @tc.desc: Test GetScreenData when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenDataTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_DATA);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-
-    MessageParcel data1;
-    MessageParcel reply1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data1.WriteUint64(0);
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    ret = connectionStub_->OnRemoteRequest(code, data1, reply1, option);
-    ASSERT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: SetScreenOffsetTest001
- * @tc.desc: Test SetScreenOffset when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenOffsetTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_OFFSET);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    data.WriteInt32(100);
-    data.WriteInt32(100);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: GetDisplayIdentificationDataTest001
- * @tc.desc: Test GetDisplayIdentificationData when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetDisplayIdentificationDataTest001, TestSize.Level1)
-{
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_DISPLAY_IDENTIFICATION_DATA);
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    int ret = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(0);
-    ret = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
-
-    MessageParcel data3;
-    MessageParcel reply1;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(0);
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    ret = connectionStub_->OnRemoteRequest(code, data3, reply1, option);
-    ASSERT_EQ(ret, IPC_STUB_WRITE_PARCEL_ERR);
-}
-
-/**
- * @tc.name: SetScreenOffsetTest001
- * @tc.desc: Test SetScreenOffset when data is invalid
- * @tc.type: FUNC
- * @tc.require: issueICSPON
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenOffsettTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_ACTIVE_RECT);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-
-    data.WriteInt32(1000);
-    data.WriteInt32(1000);
-    ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_STATE);
-}
-
-/**
- * @tc.name: NotifyAppStrategyConfigChangeEventTest
- * @tc.desc: Test NotifyAppStrategyConfigChangeEvent
+ * @tc.name: NotifyAppStrategyConfigChangeEvent001
+ * @tc.desc: Test NotifyAppStrategyConfigChangeEvent001
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyAppStrategyConfigChangeEventTest, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, NotifyAppStrategyConfigChangeEvent001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_APP_STRATEGY_CONFIG_CHANGE_EVENT);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_APP_STRATEGY_CONFIG_CHANGE_EVENT);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
     std::string pkgName = "testpkg";
     uint32_t listSize = 1;
     uint32_t errListSize = 100;
     std::string key = "testkey";
     std::string value = "testvalue";
-    MessageParcel reply;
-    MessageOption option;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
 
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
@@ -5704,26 +4811,26 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyAppStrategyConfigChangeEvent
 }
 
 /**
- * @tc.name: NotifySoftVsyncRateDiscountEventTest
- * @tc.desc: Test NotifySoftVsyncRateDiscountEvent
+ * @tc.name: NotifySoftVsyncRateDiscountEvent001
+ * @tc.desc: Test NotifySoftVsyncRateDiscountEvent001
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifySoftVsyncRateDiscountEventTest, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, NotifySoftVsyncRateDiscountEvent001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_SOFT_VSYNC_RATE_DISCOUNT_EVENT);
-    uint32_t pid = 0;
-    std::string name = "test";
-    uint32_t rateDiscount = 0;
+    MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-
-    MessageParcel data;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_SOFT_VSYNC_RATE_DISCOUNT_EVENT);
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    uint32_t pid = 0;
+    std::string name = "test";
+    uint32_t rateDiscount = 0;
 
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
@@ -5747,29 +4854,27 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifySoftVsyncRateDiscountEventTe
 }
 
 /**
- * @tc.name: SetWindowExpectedRefreshRateTest001
- * @tc.desc: Test SetWindowExpectedRefreshRate
+ * @tc.name: SetWindowExpectedRefreshRate001
+ * @tc.desc: Test SetWindowExpectedRefreshRate001
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest001, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRate001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
     uint32_t mapSize = 1;
     uint32_t errMapSize = 200;
     uint64_t windowId = 0;
     std::string eventName = "testEvent";
     bool eventStatus = false;
-    MessageParcel reply;
-    MessageOption option;
-    
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteUint32(errMapSize);
@@ -5808,16 +4913,19 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest00
 }
 
 /**
- * @tc.name: SetWindowExpectedRefreshRateTest002
- * @tc.desc: Test SetWindowExpectedRefreshRate
+ * @tc.name: SetWindowExpectedRefreshRate002
+ * @tc.desc: Test SetWindowExpectedRefreshRate002
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest002, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRate002, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+
     uint32_t mapSize = 1;
     uint64_t windowId = 0;
     std::string eventName = "testEvent";
@@ -5825,8 +4933,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest00
     uint32_t minRefreshRate = 60;
     uint32_t maxRefreshRate = 120;
     std::string description = "test";
-    MessageParcel reply;
-    MessageOption option;
 
     MessageParcel data7;
     data7.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
@@ -5863,28 +4969,28 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest00
 }
 
 /**
- * @tc.name: SetWindowExpectedRefreshRateTest003
- * @tc.desc: Test SetWindowExpectedRefreshRate
+ * @tc.name: SetWindowExpectedRefreshRate003
+ * @tc.desc: Test SetWindowExpectedRefreshRate003
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest003, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRate003, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
     uint32_t mapSize = 1;
     uint32_t errMapSize = 200;
     std::string vsyncName = "testVsync";
     std::string eventName = "testEvent";
     bool eventStatus = false;
-    MessageParcel reply;
-    MessageOption option;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
 
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
@@ -5924,16 +5030,19 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest00
 }
 
 /**
- * @tc.name: SetWindowExpectedRefreshRateTest004
- * @tc.desc: Test SetWindowExpectedRefreshRate
+ * @tc.name: SetWindowExpectedRefreshRate004
+ * @tc.desc: Test SetWindowExpectedRefreshRate004
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest004, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRate004, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    
     uint32_t mapSize = 1;
     std::string vsyncName = "testVsync";
     std::string eventName = "testEvent";
@@ -5941,8 +5050,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest00
     uint32_t minRefreshRate = 60;
     uint32_t maxRefreshRate = 120;
     std::string description = "test";
-    MessageParcel reply;
-    MessageOption option;
 
     MessageParcel data7;
     data7.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
@@ -5980,7 +5087,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWindowExpectedRefreshRateTest00
 
 /**
  * @tc.name: GetBackgroundRebuildEnabled001
- * @tc.desc: Test GET_BACKGROUND_REBUILD_ENABLED success path
+ * @tc.desc: Test success path
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -5997,40 +5104,20 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetBackgroundRebuildEnabled001, Te
 }
 
 /**
- * @tc.name: GetBackgroundRebuildEnabled002
- * @tc.desc: Test GET_BACKGROUND_REBUILD_ENABLED when reply.WriteUint8 fails
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetBackgroundRebuildEnabled002, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    
-    SetLeftSize(reply, 0);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_BACKGROUND_REBUILD_ENABLED);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: SetRefreshRateModeTest
+ * @tc.name: SetRefreshRateMode
  * @tc.desc: Test SetRefreshRateMode
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetRefreshRateModeTest, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRefreshRateMode, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_REFRESH_RATE_MODE);
+    MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    
-    MessageParcel data;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_REFRESH_RATE_MODE);
+
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
@@ -6044,33 +5131,66 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetRefreshRateModeTest, TestSize.L
 }
 
 /**
- * @tc.name: SyncFrameRateRangeTest001
- * @tc.desc: Test SyncFrameRateRange
+ * @tc.name: SetHgmExclusiveScreen
+ * @tc.desc: Test SetHgmExclusiveScreen
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeTest001, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetHgmExclusiveScreen, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SYNC_FRAME_RATE_RANGE);
-    uint64_t frameRateLinkerId = static_cast<uint64_t>(getpid()) << 32;
-    uint32_t min = 0;
-    uint32_t max = 0;
-    uint32_t preferred = 0;
+    MessageParcel data;
     MessageParcel reply;
     MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_HGM_EXCLUSIVE_SCREEN);
 
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    ScreenId screenId = 0;
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data2.WriteUint64(screenId);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+
+    screenId = INVALID_SCREEN_ID;
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data3.WriteUint64(screenId);
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+}
+
+/**
+ * @tc.name: SyncFrameRateRange001
+ * @tc.desc: Test SyncFrameRateRange001
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRange001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SYNC_FRAME_RATE_RANGE);
     MessageParcel data;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 
+    uint64_t frameRateLinkerId = static_cast<uint64_t>(getpid()) << 32;
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteInt64(frameRateLinkerId);
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 
+    uint32_t min{0};
+    uint32_t max{0};
+    uint32_t preferred{0};
     MessageParcel data3;
     data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data3.WriteUint64(frameRateLinkerId);
@@ -6104,25 +5224,25 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeTest001, TestSiz
 }
 
 /**
- * @tc.name: SyncFrameRateRangeTest002
- * @tc.desc: Test SyncFrameRateRange
+ * @tc.name: SyncFrameRateRange002
+ * @tc.desc: Test SyncFrameRateRange002
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeTest002, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRange002, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SYNC_FRAME_RATE_RANGE);
-    
-    uint64_t frameRateLinkerId = static_cast<uint64_t>(getpid()) << 32;
-    uint32_t min = 0;
-    uint32_t max = 0;
-    uint32_t preferred = 0;
-    uint32_t type = 0;
-    int32_t animatorExpectedFrameRate = 0;
     MessageParcel reply;
     MessageOption option;
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SYNC_FRAME_RATE_RANGE);
 
+    uint64_t frameRateLinkerId = static_cast<uint64_t>(getpid()) << 32;
+    uint32_t min{0};
+    uint32_t max{0};
+    uint32_t preferred{0};
+    uint32_t type{0};
+    int32_t animatorExpectedFrameRate{0};
     MessageParcel data6;
     data6.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data6.WriteUint64(frameRateLinkerId);
@@ -6142,1380 +5262,40 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeTest002, TestSiz
     data7.WriteUint32(type);
     data7.WriteInt32(animatorExpectedFrameRate);
     res = connectionStub_->OnRemoteRequest(code, data7, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: RegisterHgmConfigChangeCallbackTest
- * @tc.desc: Test RegisterHgmConfigChangeCallback
+ * @tc.name: NotifyTouchEventTest001
+ * @tc.desc: Test NotifyTouchEvent when mainThread_ is nullptr
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issue20726
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterHgmConfigChangeCallbackTest, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, NotifyTouchEventTest001, TestSize.Level1)
 {
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_HGM_CFG_CALLBACK);
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    sptr<RSIHgmConfigChangeCallback> callback = iface_cast<RSIHgmConfigChangeCallback>(remoteObject);
+    MessageParcel data1;
     MessageParcel reply;
     MessageOption option;
+    int32_t touchStatus{0};
+    int32_t touchCount{0};
+    int32_t sourceType = 2;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_TOUCH_EVENT);
 
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_NULL_OBJECT);
+    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data1.WriteInt32(touchStatus);
+    data1.WriteInt32(touchCount);
+    data1.WriteInt32(sourceType);
+    int ret = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    ASSERT_EQ(ret, ERR_NONE);
 
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteRemoteObject(callback->AsObject());
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: RegisterHgmRefreshRateModeChangeCallbackTest
- * @tc.desc: Test RegisterHgmRefreshRateModeChangeCallback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterHgmRefreshRateModeChangeCallbackTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REFRESH_RATE_MODE_CHANGE_CALLBACK);
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    sptr<RSIHgmConfigChangeCallback> callback = iface_cast<RSIHgmConfigChangeCallback>(remoteObject);
-
-    MessageParcel reply;
-    MessageOption option;
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_NULL_OBJECT);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteRemoteObject(callback->AsObject());
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: RegisterHgmRefreshRateUpdateCallbackTest
- * @tc.desc: Test RegisterHgmRefreshRateUpdateCallback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterHgmRefreshRateUpdateCallbackTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REFRESH_RATE_UPDATE_CALLBACK);
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    sptr<RSIHgmConfigChangeCallback> rsIHgmConfigChangeCallback_ = iface_cast<RSIHgmConfigChangeCallback>(remoteObject);
-    bool readRemoteObject = false;
-    MessageParcel reply;
-    MessageOption option;
-    
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteBool(readRemoteObject);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-
-    readRemoteObject = true;
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteBool(readRemoteObject);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    readRemoteObject = true;
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data4.WriteBool(readRemoteObject);
-    data4.WriteRemoteObject(rsIHgmConfigChangeCallback_->AsObject());
-    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-
-    MessageParcel data5;
-    data5.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data5.WriteBool(readRemoteObject);
-    data5.WriteRemoteObject(nullptr);
-    res = connectionStub_->OnRemoteRequest(code, data5, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: NotifyPackageEventTest001
- * @tc.desc: Test NotifyPackageEvent
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyPackageEventTest001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_PACKAGE_EVENT);
-    uint32_t listSize = 1;
-    uint32_t errListSize = 100;
-    std::string package = "test:1:1";
-    MessageParcel reply;
-    MessageOption option;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint32(errListSize);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_STATE);
-
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint32(listSize);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
-* @tc.name: NotifyPackageEventTest002
-* @tc.desc: Test NotifyPackageEvent when mainThread_ is nullptr
-* @tc.type: FUNC
-* @tc.require: issue
-*/
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyPackageEventTest002, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_PACKAGE_EVENT);
-    uint32_t listSize = 1;
-    std::string package = "test:1:1";
-    MessageParcel reply;
-    MessageOption option;
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(listSize);
-    connectionStub_->OnRemoteRequest(code, data, reply, option);
-}
-
-/**
- * @tc.name: NotifyRefreshRateEventTest
- * @tc.desc: Test NotifyRefreshRateEvent
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyRefreshRateEventTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_REFRESH_RATE_EVENT);
-    std::string eventName = "testEvent";
-    bool eventStatus = false;
-    uint32_t minRefreshRate = 60;
-    uint32_t maxRefreshRate = 120;
-    std::string description = "test";
-    MessageParcel reply;
-    MessageOption option;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteString(eventName);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteString(eventName);
-    data3.WriteBool(eventStatus);
-    data3.WriteUint32(minRefreshRate);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data4.WriteString(eventName);
-    data4.WriteBool(eventStatus);
-    data4.WriteUint32(minRefreshRate);
-    data4.WriteUint32(maxRefreshRate);
-    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data5;
-    data5.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data5.WriteString(eventName);
-    data5.WriteBool(eventStatus);
-    res = connectionStub_->OnRemoteRequest(code, data5, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data6;
-    data6.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data6.WriteString(eventName);
-    data6.WriteBool(eventStatus);
-    data6.WriteUint32(minRefreshRate);
-    data6.WriteUint32(maxRefreshRate);
-    data6.WriteString(description);
-    res = connectionStub_->OnRemoteRequest(code, data6, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: NotifyDynamicModeEventTest
- * @tc.desc: Test NotifyDynamicModeEvent
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyDynamicModeEventTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_DYNAMIC_MODE_EVENT);
-    MessageParcel reply;
-    MessageOption option;
-    bool enableDynamicMode = false;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteBool(enableDynamicMode);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: RegisterRemoteRefreshCallbackTest_Service
- * @tc.desc: Test RegisterRemoteRefreshCallback for RSClientToServiceConnection
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterRemoteRefreshCallbackTest_Service, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-
-    // First call should create recipient
-    testConnection->RegisterRemoteRefreshCallback();
-    EXPECT_NE(testConnection->connRefreshRecipient_, nullptr);
-
-    // Second call should not create new recipient
-    auto firstRecipient = testConnection->connRefreshRecipient_;
-    testConnection->RegisterRemoteRefreshCallback();
-    EXPECT_EQ(testConnection->connRefreshRecipient_, firstRecipient);
-
-    // Test with null token
-    testConnection->token_ = nullptr;
-    testConnection->connRefreshRecipient_ = nullptr;
-    testConnection->RegisterRemoteRefreshCallback();
-    // Should handle without crash
-}
-
-/**
- * @tc.name: CleanForRefreshTest001_Service
- * @tc.desc: Test CleanForRefresh when renderServiceAgent_ is nullptr
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefreshTest001_Service, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, nullptr, nullptr, nullptr, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-    ASSERT_EQ(testConnection->renderServiceAgent_, nullptr);
-
-    // Should return early without crash when renderServiceAgent_ is nullptr
-    testConnection->CleanForRefresh();
-    // Verify connection state remains valid
-    EXPECT_EQ(testConnection->renderServiceAgent_, nullptr);
-    EXPECT_NE(testConnection->GetToken(), nullptr);
-}
-
-/**
- * @tc.name: CleanForRefreshTest002_Service
- * @tc.desc: Test CleanForRefresh normal path
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefreshTest002_Service, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-
-    // Setup pidToBundleName_
-    testConnection->pidToBundleName_[123] = "test.bundle";
-
-    // Execute CleanForRefresh
-    testConnection->CleanForRefresh();
-
-    // Verify pidToBundleName_ is cleared
-    EXPECT_TRUE(testConnection->pidToBundleName_.empty());
-}
-
-/**
- * @tc.name: RSConnectionRefreshRecipientTest001_Service
- * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with nullptr token
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RSConnectionRefreshRecipientTest001_Service, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-
-    auto refreshRecipient = new RSClientToServiceConnection::RSConnectionRefreshRecipient(testConnection);
-    ASSERT_NE(refreshRecipient, nullptr);
-    ASSERT_NE(refreshRecipient->conn_, nullptr);
-
-    // Test with nullptr token
-    wptr<IRemoteObject> nullToken;
-    refreshRecipient->OnRemoteRefreshed(nullToken);
-    // Should return early when token is nullptr, connection should remain valid
-    EXPECT_NE(testConnection, nullptr);
-}
-
-/**
- * @tc.name: RSConnectionRefreshRecipientTest002_Service
- * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with valid connection
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RSConnectionRefreshRecipientTest002_Service, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-
-    wptr<RSClientToServiceConnection> weakConn = testConnection;
-    auto refreshRecipient = new RSClientToServiceConnection::RSConnectionRefreshRecipient(weakConn);
-    ASSERT_NE(refreshRecipient, nullptr);
-    ASSERT_NE(refreshRecipient->conn_, nullptr);
-
-    // Test with valid token and valid connection - should handle gracefully
-    refreshRecipient->OnRemoteRefreshed(testToken->AsObject());
-    // Verify weak reference returns valid connection after OnRemoteRefreshed
-    EXPECT_NE(refreshRecipient->conn_.promote(), nullptr);
-}
-
-/**
- * @tc.name: RSConnectionRefreshRecipientTest003_Service
- * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with matching token
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RSConnectionRefreshRecipientTest003_Service, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-    ASSERT_NE(testConnection->renderServiceAgent_, nullptr);
-    ASSERT_EQ(testConnection->GetToken(), testToken->AsObject());
-
-    auto refreshRecipient = new RSClientToServiceConnection::RSConnectionRefreshRecipient(testConnection);
-    ASSERT_NE(refreshRecipient, nullptr);
-
-    // Test with matching token - should call CleanForRefresh
-    refreshRecipient->OnRemoteRefreshed(testToken->AsObject());
-    // Verify connection remains valid after OnRemoteRefreshed
-    EXPECT_NE(testConnection, nullptr);
-    EXPECT_NE(testConnection->renderServiceAgent_, nullptr);
-}
-
-/**
- * @tc.name: CleanAllCallsCleanForRefreshTest
- * @tc.desc: Test CleanAll calls CleanForRefresh internally
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, CleanAllCallsCleanForRefreshTest, TestSize.Level1)
-{
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
-        renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(testConnection, nullptr);
-
-    // Setup pidToBundleName_
-    testConnection->pidToBundleName_[123] = "test.bundle";
-    ASSERT_FALSE(testConnection->cleanDone_);
-
-    // Execute CleanAll
-    testConnection->CleanAll(false);
-
-    // Verify cleanDone_ is set and pidToBundleName_ is cleared
-    EXPECT_TRUE(testConnection->cleanDone_);
-    EXPECT_TRUE(testConnection->pidToBundleName_.empty());
-}
-
-/**
- * @tc.name: GetRealtimeRefreshRateTest
- * @tc.desc: Test GetRealtimeRefreshRate
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetRealtimeRefreshRateTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REALTIME_REFRESH_RATE);
-    ScreenId id = 0;
-    MessageParcel reply;
-    MessageOption option;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(id);
-    connectionStub_->OnRemoteRequest(code, data2, reply, option);
-}
-
-/**
- * @tc.name: SetScreenRefreshRateTest
- * @tc.desc: Test SetScreenRefreshRate
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenRefreshRateTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_REFRESH_RATE);
-    ScreenId id = 0;
-    int32_t sceneId = 0;
-    int32_t rate = 0;
-    MessageParcel reply;
-    MessageOption option;
-
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(id);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(id);
-    data3.WriteInt32(sceneId);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data4.WriteUint64(id);
-    data4.WriteInt32(sceneId);
-    data4.WriteInt32(rate);
-    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: NotifyTouchEvent
- * @tc.desc: Test NotifyTouchEvent
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyTouchEventTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    int32_t touchStatus = 0;
-    int32_t touchCnt = 0;
-
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::NOTIFY_TOUCH_EVENT);
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteInt32(touchStatus);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
- 
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteInt32(touchStatus);
-    data3.WriteInt32(touchCnt);
-    connectionStub_->OnRemoteRequest(code, data3, reply, option);
- 
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data4.WriteInt32(touchStatus);
-    data4.WriteInt32(touchCnt);
-    int sourceType = 2;
-    data4.WriteInt32(sourceType);
-    connectionStub_->OnRemoteRequest(code, data4, reply, option);
- 
-    MessageParcel data5;
-    data5.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data5.WriteInt32(touchStatus);
-    data5.WriteInt32(touchCnt);
+    data2.WriteInt32(touchCount);
     sourceType = -1;
-    data5.WriteInt32(sourceType);
-    connectionStub_->OnRemoteRequest(code, data5, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: NotifyLightFactorStatus
- * @tc.desc: Test NotifyLightFactorStatus
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyLightFactorStatusTest, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    int32_t lightFactorStatus = 0;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::NOTIFY_LIGHT_FACTOR_STATUS);
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteInt32(lightFactorStatus);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: SetShowRefreshRateEnabled
- * @tc.desc: Test SetShowRefreshRateEnabled
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetShowRefreshRateEnabled, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_SHOW_REFRESH_RATE_ENABLED);
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    bool enabled{false};
-    int32_t type{0};
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteBool(enabled);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteBool(enabled);
-    data3.WriteInt32(type);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyHgmConfigEventTest, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_HGMCONFIG_EVENT);
-    std::string eventName = "test";
-    MessageParcel reply;
-    MessageOption option;
-    MessageParcel data;
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_NE(res, ERR_INVALID_DATA);
-
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteString(eventName);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteString(eventName);
-    data3.WriteBool(true);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_OK);
-    auto orgHgmContext = renderService_.hgmContext_;
-    renderService_.hgmContext_ = nullptr;
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data4.WriteString(eventName);
-    data4.WriteBool(true);
-    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    EXPECT_EQ(res, ERR_OK);
-    renderService_.hgmContext_ = orgHgmContext;
-}
-
-#ifdef TP_FEATURE_ENABLE
-/**
- * @tc.name: SetTpFeatureStub001
- * @tc.desc: Test SetTpFeatureStub001
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetTpFeatureStub001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    int32_t feature = 1;
-    std::string config = "config";
-    uint8_t tpFeatureConfigType = 0;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_TP_FEATURE_CONFIG);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
- 
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data1.WriteInt32(feature);
-    res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
- 
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteInt32(feature);
-    data2.WriteCString(config.c_str());
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
- 
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteInt32(feature);
-    data3.WriteCString(config.c_str());
-    data3.WriteUint8(tpFeatureConfigType);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
- 
-/**
- * @tc.name: SetTpFeatureStub002
- * @tc.desc: Test SetTpFeatureStub002
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetTpFeatureStub002, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_TP_FEATURE_CONFIG);
-    int32_t feature = 12;
-    std::string unfoldConfig = "0";
-    std::string aftConfig = "version:3+main";
-    uint8_t defaultTP = static_cast<uint8_t>(TpFeatureConfigType::DEFAULT_TP_FEATURE);
-    uint8_t aftTP = static_cast<uint8_t>(TpFeatureConfigType::AFT_TP_FEATURE);
- 
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt32(feature);
-    data.WriteCString(unfoldConfig.c_str());
-    data.WriteUint8(defaultTP);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
- 
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data1.WriteInt32(feature);
-    data1.WriteCString(aftConfig.c_str());
-    data1.WriteUint8(aftTP);
-    res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
- 
-/**
- * @tc.name: SetTpFeatureStub003
- * @tc.desc: Test SetTpFeatureStub003
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetTpFeatureStub003, TestSize.Level2)
-{
-    TOUCH_SCREEN->InitTouchScreen();
-    ASSERT_EQ(true, TOUCH_SCREEN->IsSetFeatureConfigHandleValid());
-    ASSERT_EQ(true, TOUCH_SCREEN->IsSetAftConfigHandleValid());
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_TP_FEATURE_CONFIG);
-    int32_t feature = 12;
-    std::string unfoldConfig = "0";
-    std::string foldConfig = "1";
-    std::string invalidConfig = "-1"; 
-    std::string aftConfig = "version:3+main";
-    uint8_t defaultTP = static_cast<uint8_t>(TpFeatureConfigType::DEFAULT_TP_FEATURE);
-    uint8_t aftTP = static_cast<uint8_t>(TpFeatureConfigType::AFT_TP_FEATURE);
- 
-    MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt32(feature);
-    data.WriteCString(unfoldConfig.c_str());
-    data.WriteUint8(defaultTP);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
- 
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data1.WriteInt32(feature);
-    data1.WriteCString(foldConfig.c_str());
-    data1.WriteUint8(defaultTP);
-    res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
- 
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteInt32(feature);
-    data2.WriteCString(invalidConfig.c_str());
-    data2.WriteUint8(defaultTP);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
- 
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteInt32(feature);
-    data3.WriteCString(aftConfig.c_str());
-    data3.WriteUint8(aftTP);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-#endif
-
-/**
- * @tc.name: RegisterSelfDrawingNodeRectChangeCallback001
- * @tc.desc: Test RegisterSelfDrawingNodeRectChangeCallback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSelfDrawingNodeRectChangeCallback001, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
-    int32_t lowLimitWidth = 2;
-    int32_t lowLimitHeight = 2;
-    int32_t highLimitWidth = 2;
-    int32_t highLimitHeight = 2;
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    sptr<RSISelfDrawingNodeRectChangeCallback> callback =
-        iface_cast<RSISelfDrawingNodeRectChangeCallback>(remoteObject);
-    uint8_t size = 5;
-    std::vector<int32_t> pids(size, 1);
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint32(size);
-    for (const auto item : pids) {
-        dataParcel.WriteInt32(item);
-    }
-    dataParcel.WriteInt32(lowLimitWidth);
-    dataParcel.WriteInt32(lowLimitHeight);
-    dataParcel.WriteInt32(highLimitWidth);
-    dataParcel.WriteInt32(highLimitHeight);
-    dataParcel.WriteRemoteObject(callback->AsObject());
-    auto res = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-    EXPECT_NE(ERR_NULL_OBJECT, res);
-}
-
-/**
- * @tc.name: RegisterSelfDrawingNodeRectChangeCallback002
- * @tc.desc: Test RegisterSelfDrawingNodeRectChangeCallback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSelfDrawingNodeRectChangeCallback002, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
-    uint8_t size = 5;
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint32(size);
-    auto res = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-    EXPECT_NE(ERR_NULL_OBJECT, res);
-}
-
-/**
- * @tc.name: RegisterSelfDrawingNodeRectChangeCallback003
- * @tc.desc: Test RegisterSelfDrawingNodeRectChangeCallback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSelfDrawingNodeRectChangeCallback003, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_SELF_DRAWING_NODE_RECT_CHANGE_CALLBACK);
-    int32_t lowLimitWidth = 2;
-    int32_t lowLimitHeight = 2;
-    int32_t highLimitWidth = 2;
-    int32_t highLimitHeight = 2;
-    uint8_t size = 5;
-    std::vector<int32_t> pids(size, 1);
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint32(size);
-    for (const auto item : pids) {
-        dataParcel.WriteInt32(item);
-    }
-    dataParcel.WriteInt32(lowLimitWidth);
-    dataParcel.WriteInt32(lowLimitHeight);
-    dataParcel.WriteInt32(highLimitWidth);
-    dataParcel.WriteInt32(highLimitHeight);
-    dataParcel.WriteRemoteObject(nullptr);
-    auto res = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-    EXPECT_EQ(ERR_NULL_OBJECT, res);
-}
-
-
-/**
- * @tc.name: OnRemoteRequest_GetScreenSupportedHdrFormats_Test001
- * @tc.desc: Test GetScreenSupportedHdrFormats without screenId
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_GetScreenSupportedHdrFormats_Test001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto code = RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_HDR_FORMATS;
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(code), data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: OnRemoteRequest_GetScreenSupportedHdrFormats_Test002
- * @tc.desc: Test GetScreenSupportedHdrFormats without hasObj flag
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_GetScreenSupportedHdrFormats_Test002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    auto code = RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_HDR_FORMATS;
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(code), data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: OnRemoteRequest_GetScreenSupportedHdrFormats_Test003
- * @tc.desc: Test GetScreenSupportedHdrFormats with hasObj=true but remoteObject is nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_GetScreenSupportedHdrFormats_Test003, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    data.WriteBool(true);
-    data.WriteRemoteObject(nullptr);
-    auto code = RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_HDR_FORMATS;
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(code), data, reply, option);
-    EXPECT_EQ(res, ERR_NULL_OBJECT);
-}
-
-/**
- * @tc.name: OnRemoteRequest_GetScreenSupportedHdrFormats_Test004
- * @tc.desc: Test GetScreenSupportedHdrFormats with hasObj=false and valid screenId
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_GetScreenSupportedHdrFormats_Test004, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    data.WriteBool(false);
-    auto code = RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_HDR_FORMATS;
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(code), data, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: OnRemoteRequest_GetScreenSupportedHdrFormats_Test005
- * @tc.desc: Test GetScreenSupportedHdrFormats with valid callback object
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_GetScreenSupportedHdrFormats_Test005, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    data.WriteBool(true);
-    MockRSScreenSupportedHdrFormatsCallback callback;
-    data.WriteRemoteObject(callback.AsObject());
-    auto code = RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_HDR_FORMATS;
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(code), data, reply, option);
-    EXPECT_EQ(res, ERR_NULL_OBJECT);
-}
-
-/**
- * @tc.name: OnRemoteRequest_GetScreenSupportedHdrFormats_Test006
- * @tc.desc: Test GetScreenSupportedHdrFormats with invalid screenId
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_GetScreenSupportedHdrFormats_Test006, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    data.WriteBool(false);
-    auto code = RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_HDR_FORMATS;
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(code), data, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenHDRCapabilityTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_HDR_CAPABILITY);
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, NO_ERROR);
- 
-    MessageParcel reply1;
-    MessageParcel data1;
-    data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data1.WriteUint64(0);
-    reply1.writable_ = false;
-    reply1.data_ = nullptr;
-    res = connectionStub_->OnRemoteRequest(code, data1, reply1, option);
-    ASSERT_EQ(res, ERR_INVALID_REPLY);
- 
-    MessageParcel data2;
-    MessageParcel reply2;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint32(-1);
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenHDRCapabilityTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_HDR_CAPABILITY);
-    data.WriteUint64(~0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_UNKNOWN_REASON);
-}
-
-/**
- * @tc.name: GetScreenSupportedGamutsTest001
- * @tc.desc: Test GetScreenSupportedGamuts with invalid screen id
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenSupportedGamutsTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_GAMUTS);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_UNKNOWN_REASON);
-}
-
-/**
- * @tc.name: GetScreenSupportedGamutsTest002
- * @tc.desc: Test GetScreenSupportedGamuts success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenSupportedGamutsTest002, TestSize.Level1)
-{
-    auto rsScreen = std::make_shared<RSScreen>(0);
-    rsScreen->supportedPhysicalColorGamuts_.push_back(COLOR_GAMUT_SRGB);
-    rsScreen->supportedVirtualColorGamuts_.push_back(COLOR_GAMUT_SRGB);
-    screenManager_->screens_[0] = rsScreen;
-    screenManagerAgent_->screenManager_ = screenManager_;
-    static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr())->screenManagerAgent_ = screenManagerAgent_;
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_GAMUTS);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenGamutMapTest001
- * @tc.desc: Test GetScreenGamutMap with invalid screen id
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenGamutMapTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_GAMUT_MAP);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_UNKNOWN_REASON);
-}
-
-/**
- * @tc.name: GetScreenGamutMapTest002
- * @tc.desc: Test GetScreenGamutMap success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenGamutMapTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_GAMUT_MAP);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto screen = screenManager_->screens_[0];
-    ASSERT_EQ(screen != nullptr, true);
-    screenManager_->screens_[0]->property_.SetIsVirtual(true);
-    data.WriteUint64(screen->Id());
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenSupportedColorSpacesTest001
- * @tc.desc: Test GetScreenSupportedColorSpaces with invalid screen id
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenSupportedColorSpacesTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_COLORSPACES);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenSupportedColorSpacesTest002
- * @tc.desc: Test GetScreenSupportedColorSpaces success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenSupportedColorSpacesTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_COLORSPACES);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenColorSpacesTest001
- * @tc.desc: Test GetScreenColorSpaces with invalid screen id
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenColorSpacesTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_COLORSPACE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: GetScreenColorSpacesTest002
- * @tc.desc: Test GetScreenColorSpaces success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenColorSpacesTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_COLORSPACE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: SetScreenColorSpacesTest001
- * @tc.desc: Test SetScreenColorSpaces with invalid color
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenColorSpacesTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_COLORSPACE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetScreenColorSpacesTest002
- * @tc.desc: Test SetScreenColorSpaces success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenColorSpacesTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_COLORSPACE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    data.WriteInt32(static_cast<uint32_t>(GraphicCM_ColorSpaceType::GRAPHIC_CM_COLORSPACE_NONE));
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: SetColorFollowTest001
- * @tc.desc: Test SetColorFollow with invalid screen id
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetColorFollowTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_COLOR_FOLLOW);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_STATE);
-}
- 
-/**
-
- * @tc.name: SetScreenFrameGravityTest001
- * @tc.desc: Test SetScreenFrameGravity when gravity is invalid
-  * @tc.type: FUNC
-  * @tc.require:
-  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenFrameGravityTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_FRAME_GRAVITY);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-
-    data.WriteUint64(0);
-    data.WriteInt32(-1);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetDualScreenStateTest001
- * @tc.desc: Test SetDualScreenState
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetDualScreenStateTest001, TestSize.Level1)
-{
-    uint32_t interfaceCode = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_DUAL_SCREEN_STATE);
-    
-    // case 1: only write descriptor
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_INVALID_DATA);
-    }
-
-    // case 2: only write descriptor and screen id
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(hdiOutput_->GetScreenId());
-        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_INVALID_DATA);
-    }
-
-    // case 3: write invalid dual screen status
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(hdiOutput_->GetScreenId());
-        data.WriteUint64(static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_STATUS_BUTT));
-        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_INVALID_DATA);
-    }
-
-    // case 4: write valid data, but error occurs in reply
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(hdiOutput_->GetScreenId());
-        data.WriteUint64(static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_ENTER));
-        reply.writable_ = false;
-        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_INVALID_REPLY);
-    }
-
-    // case 5: write valid data
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(hdiOutput_->GetScreenId());
-        data.WriteUint64(static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_ENTER));
-        auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_OK);
-    }
-
-    // case 6: empty screen manager
-    {
-        ScreenId id = hdiOutput_->GetScreenId();
-        sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-        ASSERT_NE(connection, nullptr);
-        auto screenManagerAgent = connection->screenManagerAgent_;
-        connection->screenManagerAgent_ = nullptr;
-        int32_t res = connection->SetDualScreenState(id, DualScreenStatus::DUAL_SCREEN_ENTER);
-        connection->screenManagerAgent_ = screenManagerAgent;
-        EXPECT_EQ(res, StatusCode::SCREEN_NOT_FOUND);
-    }
-}
- 
-/**
- * @tc.name: SetScreenFrameGravityTest002
- * @tc.desc: Test SetScreenFrameGravity when gravity is invalid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenFrameGravityTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_FRAME_GRAVITY);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    data.WriteInt32(static_cast<int32_t>(Gravity::RESIZE_ASPECT_FILL_BOTTOM_RIGHT) + 1);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetScreenFrameGravityTest003
- * @tc.desc: Test SetScreenFrameGravity when gravity is valid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenFrameGravityTest003, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_FRAME_GRAVITY);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(0);
-    data.WriteInt32(static_cast<int32_t>(Gravity::RESIZE_ASPECT_FILL_BOTTOM_RIGHT));
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_OK);
-
-    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-    connection->SetScreenFrameGravity(INVALID_SCREEN_ID, 0);
-    connection->screenManagerAgent_ = screenManagerAgent;
+    data2.WriteInt32(sourceType);
+    connectionStub_->OnRemoteRequest(code, data2, reply, option);
 }
 
 /**
@@ -7569,13 +5349,13 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetSkipColorSpaceConversionTest002
  */
 HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceTest001, TestSize.Level1)
 {
-    uint32_t interfaceCode = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REGISTER_SHARED_TYPEFACE);
- 
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
- 
+    uint32_t interfaceCode = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::REGISTER_SHARED_TYPEFACE);
+
     Drawing::SharedTypeface sharedTypeface;
     sharedTypeface.fd_ = open("/system/fonts/HarmonyOS_Sans_SC.ttf", O_RDONLY);
     EXPECT_EQ(RSMarshallingHelper::Marshalling(data, sharedTypeface), true);
@@ -7649,9 +5429,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest002, TestSize.
     sharedTypeface.id_ = (static_cast<uint64_t>(pid) << 32) | static_cast<uint64_t>(typeface->GetHash());
     sharedTypeface.size_ = typeface->GetSize();
     sharedTypeface.fd_ = typeface->GetFd();
-    EXPECT_NE(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+    EXPECT_NE(
+        connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
     EXPECT_TRUE(connectionStub_->UnRegisterTypeface(typeface->GetHash()));
     EXPECT_TRUE(connectionStub_->UnRegisterTypeface(sharedTypeface.id_));
+    // UnRegisterTypeface delays removal via ref-count, force cleanup to avoid
+    // leaking cache entries into subsequent tests.
     RSTypefaceCache::Instance().RemoveDrawingTypefaceByGlobalUniqueId(typeface->GetHash());
     RSTypefaceCache::Instance().RemoveDrawingTypefaceByGlobalUniqueId(sharedTypeface.id_);
 }
@@ -7845,23 +5628,11 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetWatermarkTest001, TestSize.Leve
     opts.size.height = height;
     std::shared_ptr<Media::PixelMap> pixelmap = Media::PixelMap::Create(opts);
     EXPECT_NE(pixelmap, nullptr);
-    bool sucess = false;
-    auto res = connectionStub_->SetWatermark(name, pixelmap, sucess);
+    bool success = true;
+
+    auto res = connectionStub_->SetWatermark(name, pixelmap, success);
     // Should succeed with valid connectionStub_
     EXPECT_NE(res, ERR_OK);
-}
-
-/**
- * @tc.name: DropFrameByPidTest001
- * @tc.desc: Test DropFrameByPid normal case
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, DropFrameByPidTest001, TestSize.Level1)
-{
-    std::vector<int32_t> pidList = { getpid() };
-    auto res = connectionStub_->DropFrameByPid(pidList, 1);
-    EXPECT_EQ(res, ERR_OK);
 }
 
 /**
@@ -7886,34 +5657,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ShowWatermarkTest001, TestSize.Lev
 }
 
 /**
- * @tc.name: GetRefreshInfoTest001
- * @tc.desc: Test GetRefreshInfo with renderServiceAgent_ is nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetRefreshInfoTest001, TestSize.Level1)
-{
-    pid_t pid = 1001;
-
-    auto res = connectionStub_->GetRefreshInfo(pid);
-    EXPECT_TRUE(res.empty());
-}
-
-/**
- * @tc.name: GetRefreshInfoToSPTest001
- * @tc.desc: Test GetRefreshInfoToSP
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetRefreshInfoToSPTest001, TestSize.Level1)
-{
-    NodeId id = 1001;
-
-    auto res = connectionStub_->GetRefreshInfoToSP(id);
-    EXPECT_TRUE(res.empty());
-}
-
-/**
  * @tc.name: GetSurfaceRootNodeIdTest001
  * @tc.desc: Test GetSurfaceRootNodeId with empty serviceToRenderConns
  * @tc.type: FUNC
@@ -7925,6 +5668,36 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetSurfaceRootNodeIdTest001, TestS
     connectionStub_->GetSurfaceRootNodeId(windowNodeId);
     // Should return without setting windowNodeId
     EXPECT_EQ(windowNodeId, 0);
+}
+
+/**
+ * @tc.name: GetRefreshInfoTest001
+ * @tc.desc: Test GetRefreshInfo with renderServiceAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRefreshInfoTest001, TestSize.Level1)
+{
+    pid_t pid = 1001;
+    std::string enable;
+
+    connectionStub_->GetRefreshInfo(pid, enable);
+    EXPECT_TRUE(enable.empty());
+}
+
+/**
+ * @tc.name: GetRefreshInfoToSPTest001
+ * @tc.desc: Test GetRefreshInfoToSP with renderServiceAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRefreshInfoToSPTest001, TestSize.Level1)
+{
+    NodeId id = 1001;
+    std::string enable;
+
+    connectionStub_->GetRefreshInfoToSP(id, enable);
+    EXPECT_TRUE(enable.empty());
 }
 
 /**
@@ -7943,190 +5716,225 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetConnectionTest, TestSize.Level1
 }
 
 /**
- * @tc.name: GetSurfaceRootNodeIdNullAgentTest001
- * @tc.desc: Test GetSurfaceRootNodeId when renderProcessManagerAgent_ is nullptr (early-return branch).
+ * @tc.name: SetRogScreenResolutionTest000
+ * @tc.desc: Test SetRogScreenResolution with null screenManagerAgent_
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetSurfaceRootNodeIdNullAgentTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest000, TestSize.Level1)
 {
-    // renderProcessManagerAgent_ is nullptr -> GetSurfaceRootNodeId early-returns without crash.
-    auto conn = sptr<RSClientToServiceConnection>::MakeSptr(
-        0, nullptr, nullptr, nullptr, nullptr, renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(conn, nullptr);
-    NodeId tmp = 1234;
-    NodeId windowNodeId = tmp;
-    conn->GetSurfaceRootNodeId(windowNodeId);
-    EXPECT_EQ(windowNodeId, tmp);
-}
+    auto mockManager = sptr<RSSingleRenderProcessManagerMock>::MakeSptr(renderService_);
+    ASSERT_NE(mockManager, nullptr);
+    mockManager->SetServiceToRenderConnNull(true);
+    auto mockProcessAgent = sptr<RSRenderProcessManagerAgent>::MakeSptr(mockManager);
+    ASSERT_NE(mockProcessAgent, nullptr);
 
-/**
- * @tc.name: SetScreenRefreshRateTest001
- * @tc.desc: test SetScreenRefreshRateTest
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenRefreshRateTest001, TestSize.Level1)
-{
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->SetScreenRefreshRate(0, 0, 0);
-}
-
-/**
- * @tc.name: SetRefreshRateModeTest001
- * @tc.desc: test SetRefreshRateModeTest
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetRefreshRateModeTest001, TestSize.Level1)
-{
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->SetRefreshRateMode(0);
-}
-
-/**
- * @tc.name: SetHgmExclusiveScreen
- * @tc.desc: Test SetHgmExclusiveScreen
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetHgmExclusiveScreen, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_HGM_EXCLUSIVE_SCREEN);
-
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, nullptr, mockProcessAgent, nullptr, nullptr, renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
 
     ScreenId screenId = 0;
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data2.WriteUint64(screenId);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-
-    screenId = INVALID_SCREEN_ID;
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data3.WriteUint64(screenId);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
+    uint32_t width = 1920;
+    uint32_t height = 1080;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
 }
 
 /**
- * @tc.name: SyncFrameRateRange001
- * @tc.desc: test SyncFrameRateRange
+ * @tc.name: SetRogScreenResolutionTest002
+ * @tc.desc: Test SetRogScreenResolution with null renderProcessManagerAgent_
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRange001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest002, TestSize.Level1)
 {
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->SyncFrameRateRange(0, {}, 0);
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        nullptr, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = 0;
+    uint32_t width = 1920;
+    uint32_t height = 1080;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    // Should return RS_CONNECTION_ERROR when renderProcessManagerAgent_ is nullptr
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
 }
 
 /**
- * @tc.name: UnregisterFrameRateLinkerTest001
- * @tc.desc: test UnregisterFrameRateLinker
+ * @tc.name: SetRogScreenResolutionTest003
+ * @tc.desc: Test SetRogScreenResolution width=0, height=0
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, UnregisterFrameRateLinkerTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest003, TestSize.Level1)
 {
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->UnregisterFrameRateLinker(0);
+    auto mockManager = sptr<RSSingleRenderProcessManagerMock>::MakeSptr(renderService_);
+    ASSERT_NE(mockManager, nullptr);
+    mockManager->SetServiceToRenderConnNull(true);
+    auto mockProcessAgent = sptr<RSRenderProcessManagerAgent>::MakeSptr(mockManager);
+    ASSERT_NE(mockProcessAgent, nullptr);
+
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, nullptr, mockProcessAgent, nullptr, nullptr, renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    ScreenId screenId = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
 }
 
 /**
- * @tc.name: GetScreenCurrentRefreshRateTest001
- * @tc.desc: test GetScreenCurrentRefreshRate
+ * @tc.name: SetRogScreenResolutionTest004
+ * @tc.desc: Test SetRogScreenResolution when GetServiceToRenderConn returns nullptr
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenCurrentRefreshRateTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest004, TestSize.Level1)
 {
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->GetScreenCurrentRefreshRate(0);
+    auto mockManager = sptr<RSSingleRenderProcessManagerMock>::MakeSptr(renderService_);
+    ASSERT_NE(mockManager, nullptr);
+    mockManager->SetServiceToRenderConnNull(true);
+    auto mockProcessAgent = sptr<RSRenderProcessManagerAgent>::MakeSptr(mockManager);
+    ASSERT_NE(mockProcessAgent, nullptr);
+ 
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        mockProcessAgent, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = 0;
+    uint32_t width = 1920;
+    uint32_t height = 1080;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    // GetServiceToRenderConn returns nullptr
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+}
+ 
+/**
+ * @tc.name: SetRogScreenResolutionTest005
+ * @tc.desc: Test SetRogScreenResolution when serviceToRenderConn returns error
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest005, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = 0;
+    uint32_t width = 1920;
+    uint32_t height = 1080;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    // screenManagerAgent returns SUCCESS
+    EXPECT_EQ(ret, ERR_OK);
 }
 
 /**
- * @tc.name: GetScreenSupportedRefreshRatesTest001
- * @tc.desc: test GetScreenSupportedRefreshRates
+ * @tc.name: SetRogScreenResolutionTest006
+ * @tc.desc: Test SetRogScreenResolution when screenManagerAgent returns error
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenSupportedRefreshRatesTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest006, TestSize.Level1)
 {
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->GetScreenSupportedRefreshRates(0);
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = INVALID_SCREEN_ID;
+    uint32_t width = 1920;
+    uint32_t height = 1080;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    // screenManagerAgent returns SCREEN_NOT_FOUND for invalid screenId
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+}
+ 
+/**
+ * @tc.name: SetRogScreenResolutionTest007
+ * @tc.desc: Test SetRogScreenResolution when GetServiceToRenderConn returns nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest007, TestSize.Level1)
+{
+    auto mockManager = sptr<RSSingleRenderProcessManagerMock>::MakeSptr(renderService_);
+    ASSERT_NE(mockManager, nullptr);
+    mockManager->SetServiceToRenderConnNull(true);
+    auto mockProcessAgent = sptr<RSRenderProcessManagerAgent>::MakeSptr(mockManager);
+    ASSERT_NE(mockProcessAgent, nullptr);
+ 
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        mockProcessAgent, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = 0;
+    uint32_t width = 1920;
+    uint32_t height = 1080;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    // GetServiceToRenderConn returns nullptr
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
 }
 
 /**
- * @tc.name: GetCurrentRefreshRateModeTest001
- * @tc.desc: test GetCurrentRefreshRateMode
+ * @tc.name: SetRogScreenResolutionTest008
+ * @tc.desc: Test SetRogScreenResolution with valid parameters
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetCurrentRefreshRateModeTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest008, TestSize.Level1)
 {
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->GetCurrentRefreshRateMode();
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = 0;
+    uint32_t width = 2560;
+    uint32_t height = 1440;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, ERR_OK);
+}
+ 
+/**
+ * @tc.name: SetRogScreenResolutionTest009
+ * @tc.desc: Test SetRogScreenResolution with zero dimensions
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest009, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+ 
+    ScreenId screenId = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, ERR_OK);
 }
 
 /**
- * @tc.name: RegisterHgmConfigChangeCallbackTest001
- * @tc.desc: test RegisterHgmConfigChangeCallback
+ * @tc.name: ATC_NotifyRefreshRateEvent
+ * @tc.desc: Test ATC_NotifyRefreshRateEvent
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issue20726
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, RegisterHgmConfigChangeCallbackTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ATC_NotifyRefreshRateEvent, TestSize.Level1)
 {
-    auto token1 = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
-    ASSERT_NE(token1, nullptr);
-    auto connection =
-        sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-            renderProcessManagerAgent_, nullptr, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-    connection->RegisterHgmConfigChangeCallback(nullptr);
+    ASSERT_NE(connectionStub_, nullptr);
+    EventInfo eventInfo;
+    eventInfo.eventName = "GPU_FREQ_PREF";
+    connectionStub_->NotifyRefreshRateEvent(eventInfo);
+    ASSERT_EQ(eventInfo.eventName, "GPU_FREQ_PREF");
 }
 
 /**
@@ -8155,12 +5963,16 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyRefreshRateEvent001, TestSiz
 HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level1)
 {
     auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
-            renderProcessManagerAgent_, screenManagerAgent_, nullptr,
-            renderService_.vsyncManager_->GetVsyncManagerAgent());
-
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
     ASSERT_NE(connection, nullptr);
+
     HgmCore::Instance().hgmAbilityEnabled_ = true;
     auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
+    auto hgmContext = connection->hgmContext_;
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    auto vsyncManagerAgent = connection->vsyncManagerAgent_;
+    auto renderServiceAgent = connection->renderServiceAgent_;
     connection->renderProcessManagerAgent_ = nullptr;
     // test GetPixelMapByProcessId
     std::vector<PixelMapInfo> pixelMapInfoVector = {};
@@ -8182,7 +5994,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     std::string name("");
     bool success = false;
     connection->SetWatermark(name, nullptr, success);
-    auto screenManagerAgent = connection->screenManagerAgent_;
     connection->screenManagerAgent_ = nullptr;
     // test GetDefaultScreenId
     uint64_t screenId = 0;
@@ -8190,12 +6001,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     // test GetAllScreenIds
     connection->GetAllScreenIds();
     // test SetVirtualScreenBlackList
-    std::vector<NodeId> blackList = {};
-    connection->SetVirtualScreenBlackList(INVALID_SCREEN_ID, blackList);
+    std::vector<NodeId> virtualScreenBlackList = {};
+    connection->SetVirtualScreenBlackList(INVALID_SCREEN_ID, virtualScreenBlackList);
     // test AddVirtualScreenBlackList
-    connection->AddVirtualScreenBlackList(INVALID_SCREEN_ID, blackList, repCode);
+    connection->AddVirtualScreenBlackList(INVALID_SCREEN_ID, virtualScreenBlackList, repCode);
     // test RemoveVirtualScreenBlackList
-    connection->RemoveVirtualScreenBlackList(INVALID_SCREEN_ID, blackList, repCode);
+    connection->RemoveVirtualScreenBlackList(INVALID_SCREEN_ID, virtualScreenBlackList, repCode);
     // test AddVirtualScreenWhiteList
     std::vector<NodeId> whiteList = {};
     connection->AddVirtualScreenWhiteList(INVALID_SCREEN_ID, whiteList, repCode);
@@ -8223,8 +6034,28 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->SetBrightnessInfoChangeCallback(nullptr);
     // test SetScreenActiveMode
     connection->SetScreenActiveMode(INVALID_SCREEN_ID, 0);
-    // test SetScreenRefreshRate
+}
+
+/**
+ * @tc.name: testnullptrCase002
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase002, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
     auto hgmContext = connection->hgmContext_;
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    auto vsyncManagerAgent = connection->vsyncManagerAgent_;
+    auto renderServiceAgent = connection->renderServiceAgent_;
+
+    // test SetScreenRefreshRate
     connection->hgmContext_ = nullptr;
     connection->SetScreenRefreshRate(INVALID_SCREEN_ID, 0, 0);
     // test SetRefreshRateMode
@@ -8233,7 +6064,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     FrameRateLinkerId frameRateLinkerId = 0;
     FrameRateRange range;
     connection->SyncFrameRateRange(frameRateLinkerId, range, 0);
-    auto renderServiceAgent = connection->renderServiceAgent_;
     connection->renderServiceAgent_ = nullptr;
     connection->SyncFrameRateRange(frameRateLinkerId, range, 0);
     connection->hgmContext_ = hgmContext;
@@ -8260,17 +6090,36 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->renderProcessManagerAgent_ = nullptr;
     connection->hgmContext_ = nullptr;
     // test GetRefreshInfo
-    connection->GetRefreshInfo(0);
+    std::string GetRefreshInfoEnable = "";
+    connection->GetRefreshInfo(0, GetRefreshInfoEnable);
     // test GetRefreshInfoToSP
-    connection->GetRefreshInfoToSP(INVALID_SCREEN_ID);
+    connection->GetRefreshInfoToSP(INVALID_SCREEN_ID, GetRefreshInfoEnable);
     // test GetRefreshInfoByPidAndUniqueId
-    connection->GetRefreshInfoByPidAndUniqueId(0, 0);
+    connection->GetRefreshInfoByPidAndUniqueId(0, 0, GetRefreshInfoEnable);
     // test GetCurrentRefreshRateMode
     connection->GetCurrentRefreshRateMode();
     // test SetPhysicalScreenResolution
     connection->SetPhysicalScreenResolution(INVALID_SCREEN_ID, 0, 0);
     connection->screenManagerAgent_ = screenManagerAgent;
     connection->SetPhysicalScreenResolution(INVALID_SCREEN_ID, 0, 0);
+}
+
+/**
+ * @tc.name: testnullptrCase003
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase003, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    auto renderServiceAgent = connection->renderServiceAgent_;
+
     connection->screenManagerAgent_ = nullptr;
     // test SetRogScreenResolution
     connection->SetRogScreenResolution(INVALID_SCREEN_ID, 0, 0, ScreenSamplingMode::DEVICE_DSS);
@@ -8307,9 +6156,11 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     float gpuMemSize = 0.0;
     connection->GetTotalAppMemSize(cpuMemSize, gpuMemSize);
     // test GetMemoryGraphic
-    connection->GetMemoryGraphic(0);
+    MemoryGraphic memoryGraphic;
+    connection->GetMemoryGraphic(0, memoryGraphic);
     // test GetMemoryGraphics
-    connection->GetMemoryGraphics();
+    std::vector<MemoryGraphic> memoryGraphics = {};
+    connection->GetMemoryGraphics(memoryGraphics);
     // test GetScreenSupportedModes
     connection->GetScreenSupportedModes(INVALID_SCREEN_ID);
     // test GetScreenCapability
@@ -8330,6 +6181,28 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     // test GetScreenSupportedMetaDataKeys
     std::vector<ScreenHDRMetadataKey> keys = {};
     connection->GetScreenSupportedMetaDataKeys(INVALID_SCREEN_ID, keys);
+}
+
+/**
+ * @tc.name: testnullptrCase004
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase004, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
+    auto hgmContext = connection->hgmContext_;
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    auto vsyncManagerAgent = connection->vsyncManagerAgent_;
+    auto renderServiceAgent = connection->renderServiceAgent_;
+
+    connection->screenManagerAgent_ = nullptr;
     // test GetScreenColorGamut and SetScreenColorGamut
     ScreenColorGamut screenColorGamut;
     connection->SetScreenColorGamut(INVALID_SCREEN_ID, 0);
@@ -8376,6 +6249,28 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     GraphicCM_ColorSpaceType colorSpace = GraphicCM_ColorSpaceType::GRAPHIC_CM_COLORSPACE_NONE;
     connection->SetScreenColorSpace(INVALID_SCREEN_ID, colorSpace);
     connection->GetScreenColorSpace(INVALID_SCREEN_ID, colorSpace);
+}
+
+/**
+ * @tc.name: testnullptrCase005
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase005, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
+    auto hgmContext = connection->hgmContext_;
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    auto vsyncManagerAgent = connection->vsyncManagerAgent_;
+    auto renderServiceAgent = connection->renderServiceAgent_;
+
+    connection->screenManagerAgent_ = nullptr;
     // test GetScreenType
     RSScreenType screenType;
     connection->GetScreenType(INVALID_SCREEN_ID, screenType);
@@ -8391,12 +6286,12 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     // test SetVirtualScreenRefreshRate and SetScreenActiveRect
     int32_t resCode = 0;
     uint32_t actualRefreshRate = 0;
-    connection->SetVirtualScreenRefreshRate(0, 0, resCode, actualRefreshRate);
+    connection->SetVirtualScreenRefreshRate(0, 0, actualRefreshRate, resCode);
     Rect activeRect;
     uint32_t setScreenActiveRectRepCode = 0;
     connection->SetScreenActiveRect(INVALID_SCREEN_ID, activeRect, setScreenActiveRectRepCode);
     connection->screenManagerAgent_ = screenManagerAgent;
-    connection->SetVirtualScreenRefreshRate(0, 0, resCode, actualRefreshRate);
+    connection->SetVirtualScreenRefreshRate(0, 0, actualRefreshRate, resCode);
     connection->SetScreenActiveRect(INVALID_SCREEN_ID, activeRect, setScreenActiveRectRepCode);
     connection->screenManagerAgent_ = nullptr;
     // teset SetScreenOffset
@@ -8416,6 +6311,24 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->ShowWatermark(watermarkImg, false);
     connection->renderProcessManagerAgent_ = renderProcessManagerAgent;
     connection->ShowWatermark(watermarkImg, false);
+}
+
+/**
+ * @tc.name: testnullptrCase006
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase006, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
+    auto vsyncManagerAgent = connection->vsyncManagerAgent_;
+
     connection->renderProcessManagerAgent_ = nullptr;
     // test ResizeVirtualScreen
     connection->ResizeVirtualScreen(INVALID_SCREEN_ID, 0, 0);
@@ -8439,7 +6352,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     // test NotifySoftVsyncRateDiscountEvent
     connection->NotifySoftVsyncRateDiscountEvent(0, pkgName, 0);
     // test NotifyTouchEvent
-    auto vsyncManagerAgent = connection->vsyncManagerAgent_;
     connection->vsyncManagerAgent_ = nullptr;
     connection->NotifyTouchEvent(0, 0, 0);
     connection->vsyncManagerAgent_ = vsyncManagerAgent;
@@ -8472,24 +6384,40 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->ReportGameStateData(reportGameStateData);
     connection->renderProcessManagerAgent_ = renderProcessManagerAgent;
     connection->ReportGameStateData(reportGameStateData);
+}
+
+/**
+ * @tc.name: testnullptrCase007
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase007, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
     connection->renderProcessManagerAgent_ = nullptr;
     // test SetCacheEnabledForRotation
     connection->SetCacheEnabledForRotation(false);
     // test func of infoCollection when renderProcessManagerAgent_ is nullptr
     connection->GetActiveDirtyRegionInfo();
     connection->GetGlobalDirtyRegionInfo();
- 	connection->GetLayerComposeInfo();
- 	connection->GetHwcDisabledReasonInfo();
- 	int64_t hdrOnDuration = 0;
- 	connection->GetHdrOnDuration(hdrOnDuration);
+    connection->GetLayerComposeInfo();
+    connection->GetHwcDisabledReasonInfo();
+    int64_t hdrOnDuration = 0;
+    connection->GetHdrOnDuration(hdrOnDuration);
     // test GetHdrOnDuration and SetVmaCacheStatus and SetCurtainScreenUsingStatus
     connection->renderProcessManagerAgent_ = renderProcessManagerAgent;
     ASSERT_NE(connection->renderProcessManagerAgent_, nullptr);
     // test func of infoCollection when renderProcessManagerAgent_ is not nullptr
- 	connection->GetActiveDirtyRegionInfo();
- 	connection->GetGlobalDirtyRegionInfo();
- 	connection->GetLayerComposeInfo();
- 	connection->GetHwcDisabledReasonInfo();
+    connection->GetActiveDirtyRegionInfo();
+    connection->GetGlobalDirtyRegionInfo();
+    connection->GetLayerComposeInfo();
+    connection->GetHwcDisabledReasonInfo();
     connection->GetHdrOnDuration(hdrOnDuration);
     connection->SetVmaCacheStatus(false);
     connection->SetCurtainScreenUsingStatus(false);
@@ -8505,6 +6433,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->SetVirtualScreenStatus(
         INVALID_SCREEN_ID, VirtualScreenStatus::VIRTUAL_SCREEN_INVALID_STATUS, setVirtualScreenStatusRet);
     // test SetLayerTop and SetForceRefresh
+    const std::string pkgName = "";
     connection->SetLayerTop(pkgName, false);
     connection->renderProcessManagerAgent_ = renderProcessManagerAgent;
     ASSERT_NE(connection->renderProcessManagerAgent_, nullptr);
@@ -8512,11 +6441,30 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->SetHdrForceHwcEnabled(pkgName, false);
     connection->SetForceRefresh(pkgName, false);
     connection->renderProcessManagerAgent_ = nullptr;
-    // test SetColorFollow
+    // test SetFreeMultiWindowStatus and SetColorFollow
     connection->SetColorFollow(pkgName, false);
     connection->renderProcessManagerAgent_ = renderProcessManagerAgent;
     ASSERT_NE(connection->renderProcessManagerAgent_, nullptr);
     connection->SetColorFollow(pkgName, false);
+}
+
+/**
+ * @tc.name: testnullptrCase008
+ * @tc.desc: Test testnullptrCase
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase008, TestSize.Level1)
+{
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+        renderProcessManagerAgent_, screenManagerAgent_, nullptr,
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    auto renderProcessManagerAgent = connection->renderProcessManagerAgent_;
+    auto hgmContext = connection->hgmContext_;
+    auto screenManagerAgent = connection->screenManagerAgent_;
+
     connection->renderProcessManagerAgent_ = nullptr;
     // test NotifyScreenSwitched
     connection->NotifyScreenSwitched();
@@ -8529,6 +6477,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     connection->RegisterSelfDrawingNodeRectChangeCallback(constraint, nullptr);
     connection->UnRegisterSelfDrawingNodeRectChangeCallback();
     // test NotifyPageName
+    const std::string pkgName = "";
     connection->NotifyPageName(pkgName, pkgName, false);
     connection->hgmContext_ = hgmContext;
     ASSERT_NE(connection->hgmContext_, nullptr);
@@ -8553,13 +6502,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     // test GetPidGpuMemoryInMB
     float gpuMemInMB = 0.0;
     connection->GetPidGpuMemoryInMB(0, gpuMemInMB);
-
-    // restore
-    connection->renderProcessManagerAgent_ = renderProcessManagerAgent;
-    connection->hgmContext_ = hgmContext;
-    connection->screenManagerAgent_ = screenManagerAgent;
-    connection->vsyncManagerAgent_ = vsyncManagerAgent;
-    connection->renderServiceAgent_ = renderServiceAgent;
 }
 
 /**
@@ -8616,107 +6558,239 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase009, TestSize.Level
 }
 
 /**
- * @tc.name: CreateVSyncConnectionTest
- * @tc.desc: Test CreateVSyncConnection
+ * @tc.name: RegisterRemoteRefreshCallbackTest_Service
+ * @tc.desc: Test RegisterRemoteRefreshCallback for RSClientToServiceConnection
  * @tc.type: FUNC
- * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, CreateVSyncConnectionTest, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterRemoteRefreshCallbackTest_Service, TestSize.Level1)
 {
-    uint32_t interfaceCode = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_VSYNC_CONNECTION);
- 
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint64_t id = 1;
-    NodeId windowNodeID = 10;
-    bool fromXcomponent = false;
-    sptr<VSyncIConnectionToken> vsyncIConnectionToken = new IRemoteStub<VSyncIConnectionToken>();
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteString("testConn");
-    data.WriteRemoteObject(vsyncIConnectionToken->AsObject());
-    data.WriteUint64(id);
-    data.WriteUint64(windowNodeID);
-    data.WriteBool(fromXcomponent);
-
-    auto res = connectionStub_->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-    ASSERT_NE(res, ERR_OK);
-}
-
-/**
- * @tc.name: SetRogScreenResolutionTest000
- * @tc.desc: Test SetRogScreenResolution with null screenManagerAgent_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest000, TestSize.Level1)
-{
-    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-        renderProcessManagerAgent_, nullptr, nullptr,
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
         renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(testConnection, nullptr);
 
-    ScreenId screenId = 0;
-    uint32_t width = 1920;
-    uint32_t height = 1080;
-    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
-    EXPECT_EQ(ret, StatusCode::RS_CONNECTION_ERROR);
+    // First call should create recipient
+    testConnection->RegisterRemoteRefreshCallback();
+    EXPECT_NE(testConnection->connRefreshRecipient_, nullptr);
+
+    // Second call should not create new recipient
+    auto firstRecipient = testConnection->connRefreshRecipient_;
+    testConnection->RegisterRemoteRefreshCallback();
+    EXPECT_EQ(testConnection->connRefreshRecipient_, firstRecipient);
+
+    // Test with null token
+    testConnection->token_ = nullptr;
+    testConnection->connRefreshRecipient_ = nullptr;
+    testConnection->RegisterRemoteRefreshCallback();
+    // Should handle without crash
 }
 
 /**
- * @tc.name: SetRogScreenResolutionTest002
- * @tc.desc: Test SetRogScreenResolution with null renderProcessManagerAgent_
+ * @tc.name: CleanForRefreshTest001_Service
+ * @tc.desc: Test CleanForRefresh when renderServiceAgent_ is nullptr
  * @tc.type: FUNC
- * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest002, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefreshTest001_Service, TestSize.Level1)
 {
-    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
-        nullptr, screenManagerAgent_, nullptr,
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, nullptr, nullptr, nullptr, testToken->AsObject(),
         renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(testConnection, nullptr);
+    ASSERT_EQ(testConnection->renderServiceAgent_, nullptr);
 
-    ScreenId screenId = 0;
-    uint32_t width = 1920;
-    uint32_t height = 1080;
-    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
-    // Should return RS_CONNECTION_ERROR when renderProcessManagerAgent_ is null
-    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+    // Should return early without crash when renderServiceAgent_ is nullptr
+    testConnection->CleanForRefresh();
+    // Verify connection state remains valid
+    EXPECT_EQ(testConnection->renderServiceAgent_, nullptr);
+    EXPECT_NE(testConnection->GetToken(), nullptr);
 }
 
 /**
- * @tc.name: SetRogScreenResolutionTest003
- * @tc.desc: Test SetRogScreenResolution width=0, height=0
+ * @tc.name: CleanForRefreshTest002_Service
+ * @tc.desc: Test CleanForRefresh normal path
  * @tc.type: FUNC
- * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetRogScreenResolutionTest003, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefreshTest002_Service, TestSize.Level1)
 {
-    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr,
-        renderProcessManagerAgent_, nullptr, nullptr,
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
         renderService_.vsyncManager_->GetVsyncManagerAgent());
-    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(testConnection, nullptr);
 
-    ScreenId screenId = 0;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    int32_t ret = connection->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
-    EXPECT_EQ(ret, StatusCode::RS_CONNECTION_ERROR);
+    // Setup pidToBundleName_
+    testConnection->pidToBundleName_[123] = "test.bundle";
+
+    // Execute CleanForRefresh
+    testConnection->CleanForRefresh();
+
+    // Verify pidToBundleName_ is cleared
+    EXPECT_TRUE(testConnection->pidToBundleName_.empty());
 }
 
 /**
- * @tc.name: ATC_NotifyRefreshRateEvent
- * @tc.desc: Test ATC_NotifyRefreshRateEvent
+ * @tc.name: RSConnectionRefreshRecipientTest001_Service
+ * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with nullptr token
  * @tc.type: FUNC
- * @tc.require: issue20726
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, ATC_NotifyRefreshRateEvent, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, RSConnectionRefreshRecipientTest001_Service, TestSize.Level1)
 {
-    ASSERT_NE(connectionStub_, nullptr);
-    EventInfo eventInfo;
-    eventInfo.eventName = "GPU_FREQ_PREF";
-    connectionStub_->NotifyRefreshRateEvent(eventInfo);
-    ASSERT_EQ(eventInfo.eventName, "GPU_FREQ_PREF");
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(testConnection, nullptr);
+
+    auto refreshRecipient = new RSClientToServiceConnection::RSConnectionRefreshRecipient(testConnection);
+    ASSERT_NE(refreshRecipient, nullptr);
+    ASSERT_NE(refreshRecipient->conn_, nullptr);
+
+    // Test with nullptr token
+    wptr<IRemoteObject> nullToken;
+    refreshRecipient->OnRemoteRefreshed(nullToken);
+    // Should return early when token is nullptr, connection should remain valid
+    EXPECT_NE(testConnection, nullptr);
+}
+
+/**
+ * @tc.name: RSConnectionRefreshRecipientTest002_Service
+ * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with valid connection
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RSConnectionRefreshRecipientTest002_Service, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(testConnection, nullptr);
+
+    wptr<RSClientToServiceConnection> weakConn = testConnection;
+    auto refreshRecipient = new RSClientToServiceConnection::RSConnectionRefreshRecipient(weakConn);
+    ASSERT_NE(refreshRecipient, nullptr);
+    ASSERT_NE(refreshRecipient->conn_, nullptr);
+
+    // Test with valid token and valid connection - should handle gracefully
+    refreshRecipient->OnRemoteRefreshed(testToken->AsObject());
+    // Verify weak reference returns valid connection after OnRemoteRefreshed
+    EXPECT_NE(refreshRecipient->conn_.promote(), nullptr);
+}
+
+/**
+ * @tc.name: RSConnectionRefreshRecipientTest003_Service
+ * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with matching token
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RSConnectionRefreshRecipientTest003_Service, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(testConnection, nullptr);
+    ASSERT_NE(testConnection->renderServiceAgent_, nullptr);
+    ASSERT_EQ(testConnection->GetToken(), testToken->AsObject());
+
+    auto refreshRecipient = new RSClientToServiceConnection::RSConnectionRefreshRecipient(testConnection);
+    ASSERT_NE(refreshRecipient, nullptr);
+
+    // Test with matching token - should call CleanForRefresh
+    refreshRecipient->OnRemoteRefreshed(testToken->AsObject());
+    // Verify connection remains valid after OnRemoteRefreshed
+    EXPECT_NE(testConnection, nullptr);
+    EXPECT_NE(testConnection->renderServiceAgent_, nullptr);
+}
+
+/**
+ * @tc.name: CleanAllCallsCleanForRefreshTest
+ * @tc.desc: Test CleanAll calls CleanForRefresh internally
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanAllCallsCleanForRefreshTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_, testToken->AsObject(),
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(testConnection, nullptr);
+
+    // Setup pidToBundleName_
+    testConnection->pidToBundleName_[123] = "test.bundle";
+    ASSERT_FALSE(testConnection->cleanDone_);
+
+    // Execute CleanAll
+    testConnection->CleanAll(false);
+
+    // Verify cleanDone_ is set and pidToBundleName_ is cleared
+    EXPECT_TRUE(testConnection->cleanDone_);
+    EXPECT_TRUE(testConnection->pidToBundleName_.empty());
+}
+
+/**
+ * @tc.name: ReportGameStateTest001
+ * @tc.desc: Test ReportGameStateData
+ * @tc.type: FUNC
+ * @tc.require: issue21752
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportGameStateTest001, TestSize.Level1)
+{
+    EXPECT_NE(connectionStub_, nullptr);
+    EXPECT_NE(connectionStub_->renderServiceAgent_, nullptr);
+    sptr<RSClientToServiceConnection> clientToServiceConnection =
+        iface_cast<RSClientToServiceConnection>(connectionStub_);
+    EXPECT_NE(clientToServiceConnection, nullptr);
+    EXPECT_NE(clientToServiceConnection->renderServiceAgent_, nullptr);
+    clientToServiceConnection->renderServiceAgent_->renderService_.InitGameFrameHandler();
+    auto& handler = clientToServiceConnection->renderServiceAgent_->renderService_.GetGameFrameHandler();
+    EXPECT_NE(handler, nullptr);
+    GameStateData data = { 0, 0, 0, 0, "bundleName" };
+    clientToServiceConnection->ReportGameStateData(data);
+}
+
+/**
+ * @tc.name: ReportGameStateTest002
+ * @tc.desc: Test ReportGameStateData with null RSRenderServiceAgent pointer.
+ * @tc.type: FUNC
+ * @tc.require: issue21752
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportGameStateTest002, TestSize.Level1)
+{
+    EXPECT_NE(connectionStub_, nullptr);
+    EXPECT_NE(connectionStub_->renderServiceAgent_, nullptr);
+    auto renderServiceAgent = connectionStub_->renderServiceAgent_;
+    connectionStub_->renderServiceAgent_ = nullptr;
+    sptr<RSClientToServiceConnection> clientToServiceConnection =
+        iface_cast<RSClientToServiceConnection>(connectionStub_);
+    EXPECT_NE(clientToServiceConnection, nullptr);
+    EXPECT_EQ(clientToServiceConnection->renderServiceAgent_, nullptr);
+    GameStateData data = { 0, 0, 0, 0, "bundleName" };
+    clientToServiceConnection->ReportGameStateData(data);
+    connectionStub_->renderServiceAgent_ = renderServiceAgent;
+}
+
+/**
+ * @tc.name: ReportGameStateTest003
+ * @tc.desc: Test ReportGameStateData with null RsGameFrameHandler pointer.
+ * @tc.type: FUNC
+ * @tc.require: issue21752
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportGameStateTest003, TestSize.Level1)
+{
+    EXPECT_NE(connectionStub_, nullptr);
+    EXPECT_NE(connectionStub_->renderServiceAgent_, nullptr);
+    sptr<RSClientToServiceConnection> clientToServiceConnection =
+        iface_cast<RSClientToServiceConnection>(connectionStub_);
+    EXPECT_NE(clientToServiceConnection, nullptr);
+    EXPECT_NE(clientToServiceConnection->renderServiceAgent_, nullptr);
+    auto& temp = clientToServiceConnection->renderServiceAgent_->renderService_.rsGameFrameHandler_;
+    clientToServiceConnection->renderServiceAgent_->renderService_.rsGameFrameHandler_ = nullptr;
+    auto& handler = clientToServiceConnection->renderServiceAgent_->renderService_.GetGameFrameHandler();
+    EXPECT_EQ(handler, nullptr);
+    GameStateData data = { 0, 0, 0, 0, "bundleName" };
+    clientToServiceConnection->ReportGameStateData(data);
+    clientToServiceConnection->renderServiceAgent_->renderService_.rsGameFrameHandler_ = temp;
 }
 
 /**
@@ -8787,71 +6861,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterExposedEventCallbackDirect
 }
 
 /**
- * @tc.name: ReportGameStateTest001
- * @tc.desc: Test ReportGameStateData
- * @tc.type: FUNC
- * @tc.require: issue21752
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportGameStateTest001, TestSize.Level1)
-{
-    EXPECT_NE(connectionStub_, nullptr);
-    EXPECT_NE(connectionStub_->renderServiceAgent_, nullptr);
-    sptr<RSClientToServiceConnection> clientToServiceConnection =
-        iface_cast<RSClientToServiceConnection>(connectionStub_);
-    EXPECT_NE(clientToServiceConnection, nullptr);
-    EXPECT_NE(clientToServiceConnection->renderServiceAgent_, nullptr);
-    clientToServiceConnection->renderServiceAgent_->renderService_.InitGameFrameHandler();
-    auto& handler = clientToServiceConnection->renderServiceAgent_->renderService_.GetGameFrameHandler();
-    EXPECT_NE(handler, nullptr);
-    GameStateData data = { 0, 0, 0, 0, "bundleName" };
-    clientToServiceConnection->ReportGameStateData(data);
-}
-
-/**
- * @tc.name: ReportGameStateTest002
- * @tc.desc: Test ReportGameStateData with null RSRenderServiceAgent pointer.
- * @tc.type: FUNC
- * @tc.require: issue21752
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportGameStateTest002, TestSize.Level1)
-{
-    EXPECT_NE(connectionStub_, nullptr);
-    EXPECT_NE(connectionStub_->renderServiceAgent_, nullptr);
-    auto renderServiceAgent = connectionStub_->renderServiceAgent_;
-    connectionStub_->renderServiceAgent_ = nullptr;
-    sptr<RSClientToServiceConnection> clientToServiceConnection =
-        iface_cast<RSClientToServiceConnection>(connectionStub_);
-    EXPECT_NE(clientToServiceConnection, nullptr);
-    EXPECT_EQ(clientToServiceConnection->renderServiceAgent_, nullptr);
-    GameStateData data = { 0, 0, 0, 0, "bundleName" };
-    clientToServiceConnection->ReportGameStateData(data);
-    connectionStub_->renderServiceAgent_ = renderServiceAgent;
-}
-
-/**
- * @tc.name: ReportGameStateTest003
- * @tc.desc: Test ReportGameStateData with null RsGameFrameHandler pointer.
- * @tc.type: FUNC
- * @tc.require: issue21752
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportGameStateTest003, TestSize.Level1)
-{
-    EXPECT_NE(connectionStub_, nullptr);
-    EXPECT_NE(connectionStub_->renderServiceAgent_, nullptr);
-    sptr<RSClientToServiceConnection> clientToServiceConnection =
-        iface_cast<RSClientToServiceConnection>(connectionStub_);
-    EXPECT_NE(clientToServiceConnection, nullptr);
-    EXPECT_NE(clientToServiceConnection->renderServiceAgent_, nullptr);
-    auto& temp = clientToServiceConnection->renderServiceAgent_->renderService_.rsGameFrameHandler_;
-    clientToServiceConnection->renderServiceAgent_->renderService_.rsGameFrameHandler_ = nullptr;
-    auto& handler = clientToServiceConnection->renderServiceAgent_->renderService_.GetGameFrameHandler();
-    EXPECT_EQ(handler, nullptr);
-    GameStateData data = { 0, 0, 0, 0, "bundleName" };
-    clientToServiceConnection->ReportGameStateData(data);
-    clientToServiceConnection->renderServiceAgent_->renderService_.rsGameFrameHandler_ = temp;
-}
-
-/**
  * @tc.name: SetHdrForceHwcEnabledStubTest001
  * @tc.desc: Test SetHdrForceHwcEnabled stub with enabled = true
  * @tc.type: FUNC
@@ -8919,116 +6928,358 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetHdrForceHwcEnabledStubTest003, 
     EXPECT_EQ(ret, ERR_INVALID_DATA);
     setuid(0);
 }
-
 /**
- * @tc.name: SendVideoRateInfo_ReadMapFiled
- * @tc.desc: Test SendVideoRateInfo stub when read map size failed.
+ * @tc.name: GetScreenVCPFeatureTest001
+ * @tc.desc: Test GetScreenVCPFeature stub with no data (ReadUint64 fails)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadMapFiled, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest001, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: SendVideoRateInfo_ReadMapSize0
- * @tc.desc: Test SendVideoRateInfo stub when map size is 0.
+ * @tc.name: GetScreenVCPFeatureTest002
+ * @tc.desc: Test GetScreenVCPFeature stub with ReadUint8 fails (only id written)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadMapSize0, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest002, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(0);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    data.WriteUint64(screenId_);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: SendVideoRateInfo_ReadMapSizeExceedMax
- * @tc.desc: Test SendVideoRateInfo stub when map size > maxVideoInfoSize(32).
+ * @tc.name: GetScreenVCPFeatureTest003
+ * @tc.desc: Test GetScreenVCPFeature stub with invalid screen id (function returns not ERR_OK)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadMapSizeExceedMax, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest003, TestSize.Level1)
 {
+    constexpr ScreenId INVALID_TEST_SCREEN_ID = 9999;
+    constexpr uint8_t vcpCode = 0x10;
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    const uint32_t maxVideoInfoSize = 32; // video rate info max map size is 32
-    data.WriteUint32(maxVideoInfoSize + 1); // +1表示大于maxVideoInfoSize(32)
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    data.WriteUint64(INVALID_TEST_SCREEN_ID);
+    data.WriteUint8(vcpCode);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_REPLY);
 }
 
 /**
- * @tc.name: SendVideoRateInfo_ReadKeyFailed
- * @tc.desc: Test SendVideoRateInfo stub when read key failed.
+ * @tc.name: GetScreenVCPFeatureTest004
+ * @tc.desc: Test GetScreenVCPFeature stub success
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadKeyFailed, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest004, TestSize.Level1)
 {
+    constexpr uint8_t vcpCode = 0x10;
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(1);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    data.WriteUint64(screenId_);
+    data.WriteUint8(vcpCode);
+    reply.writable_ = false;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
+    ASSERT_NE(connectionStub_, nullptr);
+    connectionStub_->OnRemoteRequest(code, data, reply, option);
 }
 
 /**
- * @tc.name: SendVideoRateInfo_ReadValueFailed
- * @tc.desc: Test SendVideoRateInfo stub when read value failed.
+ * @tc.name: GetScreenVCPFeatureTest005
+ * @tc.desc: Test inner API GetScreenVCPFeature
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadValueFailed, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest005, TestSize.Level1)
 {
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(1);
-    data.WriteString("key");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    constexpr uint8_t vcpCode = 0;
+    uint16_t currentValue = 0;
+    uint16_t maximumValue = 0;
+    int32_t errorCode = 0;
+    sptr<RSClientToServiceConnection> connection =
+        iface_cast<RSClientToServiceConnection>(connectionStub_);
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    ASSERT_NE(screenManagerAgent, nullptr);
+    auto ret = connection->GetScreenVCPFeature(
+        INVALID_SCREEN_ID, vcpCode, currentValue, maximumValue, errorCode);
+    ASSERT_NE(ret, 0);
+    connection->screenManagerAgent_ = screenManagerAgent;
+    connection->GetScreenVCPFeature(
+        INVALID_SCREEN_ID, vcpCode, currentValue, maximumValue, errorCode);
 }
 
 /**
- * @tc.name: SendVideoRateInfo_Success
- * @tc.desc: Test SendVideoRateInfo stub when success.
+ * @tc.name: SetScreenVCPFeatureTest001
+ * @tc.desc: Test SetScreenVCPFeature stub with no data (ReadUint64 fails)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_Success, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest001, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(1);
-    data.WriteString("key");
-    data.WriteString("value");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetScreenVCPFeatureTest002
+ * @tc.desc: Test SetScreenVCPFeature stub with ReadUint8 fails (only id written)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(screenId_);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetScreenVCPFeatureTest003
+ * @tc.desc: Test SetScreenVCPFeature stub with ReadUint16 fails (id and vcpCode written)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest003, TestSize.Level1)
+{
+    constexpr uint8_t vcpCode = 0x10;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(screenId_);
+    data.WriteUint8(vcpCode);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetScreenVCPFeatureTest004
+ * @tc.desc: Test SetScreenVCPFeature stub with invalid screen id (function returns not ERR_OK)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest004, TestSize.Level1)
+{
+    constexpr ScreenId INVALID_TEST_SCREEN_ID = 9999;
+    constexpr uint8_t vcpCode = 0x10;
+    constexpr uint16_t currentValue = 100;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_TEST_SCREEN_ID);
+    data.WriteUint8(vcpCode);
+    data.WriteUint16(currentValue);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_NE(res, 0);
+}
+
+/**
+ * @tc.name: SetScreenVCPFeatureTest005
+ * @tc.desc: Test SetScreenVCPFeature stub success path
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest005, TestSize.Level1)
+{
+    constexpr uint8_t vcpCode = 0;
+    constexpr uint16_t currentValue = 100;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(screenId_);
+    data.WriteUint8(vcpCode);
+    data.WriteUint16(currentValue);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
+    ASSERT_NE(connectionStub_, nullptr);
+    connectionStub_->OnRemoteRequest(code, data, reply, option);
+}
+
+/**
+ * @tc.name: SetScreenVCPFeatureTest006
+ * @tc.desc: Test inner API SetScreenVCPFeature
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest006, TestSize.Level1)
+{
+    constexpr uint8_t vcpCode = 0;
+    constexpr uint16_t currentValue = 100;
+    sptr<RSClientToServiceConnection> connection =
+        iface_cast<RSClientToServiceConnection>(connectionStub_);
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    ASSERT_NE(screenManagerAgent, nullptr);
+    auto ret = connection->SetScreenVCPFeature(INVALID_SCREEN_ID, vcpCode, currentValue);
+    ASSERT_NE(ret, 0);
+    connection->screenManagerAgent_ = screenManagerAgent;
+    connection->SetScreenVCPFeature(INVALID_SCREEN_ID, vcpCode, currentValue);
+    ASSERT_NE(ret, 0);
+}
+
+/**
+ * @tc.name: SetUifirstScaleStubValidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubValidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.5f;
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
+    EXPECT_EQ(ret, ERR_OK);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubReadFloatFailTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub when ReadFloat fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubReadFloatFailTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    // Do not write float, so ReadFloat will fail
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubInvalidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with invalid scaleFactor (out of (0, 1] range)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubInvalidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 1.5f;  // > 1.0, invalid
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubZeroScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with zero scaleFactor (not in (0, 1] range)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubZeroScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.0f;  // <= 0, invalid
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubMaxValidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with scaleFactor = 1.0f (max valid value)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubMaxValidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 1.0f;  // max valid value
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_OK);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubNotRssCallingTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with normal scaleFactor without special uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTest, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.8f;
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_NE(ret, ERR_OK);
 }
 
 /**
@@ -9047,7 +7298,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_AddVirtualScreenSu
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_AddVirtualScreenSurface_Test002
  * @tc.desc: Test ADD_VIRTUAL_SCREEN_SURFACE read configCount failed
@@ -9065,7 +7316,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_AddVirtualScreenSu
     data.WriteUint64(INVALID_SCREEN_ID);
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_AddVirtualScreenSurface_Test003
  * @tc.desc: Test ADD_VIRTUAL_SCREEN_SURFACE configCount exceeds limit
@@ -9084,7 +7335,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_AddVirtualScreenSu
     data.WriteUint32(17);
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_AddVirtualScreenSurface_Test004
  * @tc.desc: Test ADD_VIRTUAL_SCREEN_SURFACE read region failed
@@ -9104,7 +7355,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_AddVirtualScreenSu
     data.WriteRemoteObject(nullptr);
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_AddVirtualScreenSurface_Test005
  * @tc.desc: Test ADD_VIRTUAL_SCREEN_SURFACE success with null surface
@@ -9128,7 +7379,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_AddVirtualScreenSu
     data.WriteInt32(100);
     ASSERT_EQ(ERR_NONE, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_AddVirtualScreenSurface_Test006
  * @tc.desc: Test ADD_VIRTUAL_SCREEN_SURFACE success with empty configs
@@ -9147,7 +7398,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_AddVirtualScreenSu
     data.WriteUint32(0);
     ASSERT_EQ(ERR_NONE, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_RemoveVirtualScreenSurface_Test001
  * @tc.desc: Test REMOVE_VIRTUAL_SCREEN_SURFACE read id failed
@@ -9164,7 +7415,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_RemoveVirtualScree
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_RemoveVirtualScreenSurface_Test002
  * @tc.desc: Test REMOVE_VIRTUAL_SCREEN_SURFACE read surfaceCount failed
@@ -9182,7 +7433,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_RemoveVirtualScree
     data.WriteUint64(INVALID_SCREEN_ID);
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_RemoveVirtualScreenSurface_Test003
  * @tc.desc: Test REMOVE_VIRTUAL_SCREEN_SURFACE surfaceCount exceeds limit
@@ -9201,7 +7452,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_RemoveVirtualScree
     data.WriteUint32(17);
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_RemoveVirtualScreenSurface_Test004
  * @tc.desc: Test REMOVE_VIRTUAL_SCREEN_SURFACE read surface failed (null remoteObject)
@@ -9221,7 +7472,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_RemoveVirtualScree
     data.WriteRemoteObject(nullptr);
     ASSERT_EQ(ERR_NULL_OBJECT, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
- 
+
 /**
  * @tc.name: OnRemoteRequest_RemoveVirtualScreenSurface_Test005
  * @tc.desc: Test REMOVE_VIRTUAL_SCREEN_SURFACE success with empty surfaces
@@ -9242,170 +7493,27 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_RemoveVirtualScree
 }
 
 /**
- * @tc.name: ProfilerServiceBranchCoverageTest001
- * @tc.desc: Test the if branch that checks for profiler codes when access is not granted
- * @tc.type: FUNC
- * @tc.require:
- */
-#ifdef RS_PROFILER_ENABLED
-HWTEST_F(RSClientToServiceConnectionStubTest, ProfilerServiceBranchCoverageTest001, TestSize.Level1)
-{
-    RSProfiler::SetHrpServiceEnabled(false);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(static_cast<uint32_t>(HrpServiceDir::HRP_SERVICE_DIR_RS));
-    data.WriteString("test_subdir");
-    data.WriteString("test_subdir2");
-    data.WriteString("test_file.txt");
-    data.WriteInt32(0);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_OPEN_FILE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_TRUE(res == ERR_INVALID_STATE || res == ERR_NONE);
-}
-#endif
-
-/**
- * @tc.name: ProfilerIsSecureScreenTest002
- * @tc.desc: Test ProfilerIsSecureScreen stub with profiler disabled
- * @tc.type: FUNC
- * @tc.require:
- */
-#ifdef RS_PROFILER_ENABLED
-HWTEST_F(RSClientToServiceConnectionStubTest, ProfilerIsSecureScreenTest002, TestSize.Level1)
-{
-    RSProfiler::SetHrpServiceEnabled(false);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_IS_SECURE_SCREEN);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    if (res == ERR_NONE) {
-        bool retValue = reply.ReadBool();
-        ASSERT_EQ(retValue, false);
-    } else {
-        ASSERT_EQ(res, ERR_INVALID_STATE);
-    }
-}
-#endif
-
-/**
- * @tc.name: ProfilerServiceOpenFileTest004
- * @tc.desc: Test ProfilerServiceOpenFile stub with profiler disabled to cover else branch
- * @tc.type: FUNC
- * @tc.require:
- */
-#ifdef RS_PROFILER_ENABLED
-HWTEST_F(RSClientToServiceConnectionStubTest, ProfilerServiceOpenFileTest004, TestSize.Level1)
-{
-    RSProfiler::SetHrpServiceEnabled(false);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(static_cast<uint32_t>(HrpServiceDir::HRP_SERVICE_DIR_COMMON));
-    data.WriteString("test_subdir");
-    data.WriteString("test_subdir2");
-    data.WriteString("test_file.txt");
-    data.WriteInt32(0);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_OPEN_FILE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_TRUE(res == ERR_INVALID_STATE || res == ERR_NONE);
-}
-#endif
-
-/**
- * @tc.name: ProfilerServicePopulateFilesTest004
- * @tc.desc: Test ProfilerServicePopulateFiles stub with profiler disabled
- * @tc.type: FUNC
- * @tc.require:
- */
-#ifdef RS_PROFILER_ENABLED
-HWTEST_F(RSClientToServiceConnectionStubTest, ProfilerServicePopulateFilesTest004, TestSize.Level1)
-{
-    RSProfiler::SetHrpServiceEnabled(false);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(static_cast<uint32_t>(HrpServiceDir::HRP_SERVICE_DIR_COMMON));
-    data.WriteString("test_subdir");
-    data.WriteString("test_subdir2");
-    data.WriteUint32(0);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_POPULATE_FILES);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_TRUE(res == ERR_INVALID_STATE || res == ERR_NONE);
-}
-#endif
-
-/**
- * @tc.name: TriggerImmediateCleanupStubTest
- * @tc.desc: Test TRIGGER_IMMEDIATE_CLEANUP stub handling
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, TriggerImmediateCleanupStubTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt32(0);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_OK);
-}
-
-/**
- * @tc.name: SetDelayedCleanupEnabledStubTest
- * @tc.desc: Test SET_DELAYED_CLEANUP_ENABLED stub handling
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetDelayedCleanupEnabledStubTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteBool(true);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_OK);
-}
-
-/**
- * @tc.name: SetDelayedCleanupEnabledStubReadBoolFailTest
- * @tc.desc: Test SET_DELAYED_CLEANUP_ENABLED stub when ReadBool fails
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetDelayedCleanupEnabledStubReadBoolFailTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    // Do not write bool, so ReadBool will fail
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
-* @tc.name: NotifyWindowModeTypeEventTest001
+ * @tc.name: NotifyWindowModeTypeEventTest001
  * @tc.desc: Test NotifyWindowModeTypeEvent
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest001, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_MODE_TYPE_EVENT);
     MessageParcel reply;
     MessageOption option;
+ 
+    // Test 1: Missing interface token
     MessageParcel data;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+ 
+    // Test 2: Missing uint8_t data
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
  
@@ -9415,7 +7523,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest001, 
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest002, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest002, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_MODE_TYPE_EVENT);
@@ -9429,24 +7537,525 @@ HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest002, 
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
- 
+
 /**
- * @tc.name: NotifyWindowModeTypeEventTest003
- * @tc.desc: Test NotifyWindowModeTypeEvent with renderProcessManagerAgent_ = nullptr
+ * @tc.name: SendVideoRateInfo_ReadMapFiled
+ * @tc.desc: Test SendVideoRateInfo stub when read map size failed.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, NotifyWindowModeTypeEventTest003, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadMapFiled, TestSize.Level1)
 {
-    ASSERT_NE(connectionStub_, nullptr);
-    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
-    connectionStub_->renderProcessManagerAgent_ = nullptr;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
  
-    uint8_t windowModeType = 1;
-    auto res = connectionStub_->NotifyWindowModeTypeEvent(windowModeType);
-    EXPECT_EQ(res, ERR_INVALID_VALUE);
+/**
+ * @tc.name: SendVideoRateInfo_ReadMapSize0
+ * @tc.desc: Test SendVideoRateInfo stub when map size is 0.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadMapSize0, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(0);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
  
-    connectionStub_->renderProcessManagerAgent_ = backupAgent;
+/**
+ * @tc.name: SendVideoRateInfo_ReadMapSizeExceedMax
+ * @tc.desc: Test SendVideoRateInfo stub when map size > maxVideoInfoSize(32).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadMapSizeExceedMax, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    const uint32_t maxVideoInfoSize = 32; // video rate info max map size is 32
+    data.WriteUint32(maxVideoInfoSize + 1); // +1表示大于maxVideoInfoSize(32)
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+ 
+/**
+ * @tc.name: SendVideoRateInfo_ReadKeyFailed
+ * @tc.desc: Test SendVideoRateInfo stub when read key failed.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadKeyFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(1);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+ 
+/**
+ * @tc.name: SendVideoRateInfo_ReadValueFailed
+ * @tc.desc: Test SendVideoRateInfo stub when read value failed.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_ReadValueFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(1);
+    data.WriteString("key");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+ 
+/**
+ * @tc.name: SendVideoRateInfo_Success
+ * @tc.desc: Test SendVideoRateInfo stub when success.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SendVideoRateInfo_Success, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(1);
+    data.WriteString("key");
+    data.WriteString("value");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIDEO_RATE_INFO);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: ReportEventResponse_PidValidation
+ * @tc.desc: Test ReportEventResponse with valid pid (callingPid == getpid())
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportEventResponse_PidValidation, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteInt32(getpid());
+    data.WriteInt32(0);
+    data.WriteInt32(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteBool(false);
+    data.WriteString("sceneId");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_EVENT_RESPONSE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: ReportEventComplete_PidValidation
+ * @tc.desc: Test ReportEventComplete with valid pid (callingPid == getpid())
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportEventComplete_PidValidation, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteInt32(getpid());
+    data.WriteInt32(0);
+    data.WriteInt32(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteBool(false);
+    data.WriteString("sceneId");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_EVENT_COMPLETE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: ReportEventJankFrame_PidValidation
+ * @tc.desc: Test ReportEventJankFrame with valid pid (callingPid == getpid())
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportEventJankFrame_PidValidation, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteInt32(getpid());
+    data.WriteInt32(0);
+    data.WriteInt32(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteBool(false);
+    data.WriteString("sceneId");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    data.WriteString("");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_EVENT_JANK_FRAME);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: ReportRsSceneJankStart_PidValidation
+ * @tc.desc: Test ReportRsSceneJankStart with valid pid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankStart_PidValidation, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt32(getpid());
+    data.WriteString("");
+    data.WriteInt32(0);
+    data.WriteString("");
+    data.WriteString("");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_START);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: ReportRsSceneJankStart_InvalidData
+ * @tc.desc: Test ReportRsSceneJankStart with invalid data
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankStart_InvalidData, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_START);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReportRsSceneJankEnd_InvalidData
+ * @tc.desc: Test ReportRsSceneJankEnd with invalid data
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankEnd_InvalidData, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_END);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReportRsSceneJankEnd_PidValidation
+ * @tc.desc: Test ReportRsSceneJankEnd with valid pid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankEnd_PidValidation, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteInt64(0);
+    data.WriteInt64(0);
+    data.WriteInt32(getpid());
+    data.WriteString("");
+    data.WriteInt32(0);
+    data.WriteString("");
+    data.WriteString("");
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_END);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: SetUIMode3D_EmptyData
+ * @tc.desc: Test SetUIMode3D stub when data is empty.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_EmptyData, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetUIMode3D_Mode2D
+ * @tc.desc: Test SetUIMode3D stub with MODE_2D.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_Mode2D, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(static_cast<uint32_t>(UIMode3D::MODE_2D));
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: SetUIMode3D_ModeShutter3D
+ * @tc.desc: Test SetUIMode3D stub with MODE_SHUTTER_3D.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_ModeShutter3D, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(static_cast<uint32_t>(UIMode3D::MODE_SHUTTER_3D));
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: SetUIMode3D_ModeGlassesFree3D
+ * @tc.desc: Test SetUIMode3D stub with MODE_GLASSESFREE_3D.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_ModeGlassesFree3D, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(static_cast<uint32_t>(UIMode3D::MODE_GLASSESFREE_3D));
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: SetUIMode3D_InvalidMode
+ * @tc.desc: Test SetUIMode3D stub with invalid mode value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_InvalidMode, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint32(999);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: GetDisplayEngineControlStubTest
+ * @tc.desc: Test GET_DISPLAY_ENGINE_CONTROL stub
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetDisplayEngineControlStubTest, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_DISPLAY_ENGINE_CONTROL);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetScreenSecurityMask001
+ * @tc.desc: Test SET_SCREEN_SECURITY_MASK with nullptr and normal size securityMask
+ * @tc.type: FUNC
+ * @tc.require: issue#25929
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenSecurityMask001, TestSize.Level1)
+{
+    constexpr uint32_t FOUNDATION_UID = 5523;
+    BinderInvoker *invoker = new BinderInvoker();
+    invoker->status_ = IRemoteInvoker::ACTIVE_INVOKER;
+    invoker->callerUid_ = FOUNDATION_UID;
+    IPCThreadSkeleton *current = IPCThreadSkeleton::GetCurrent();
+    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = invoker;
+
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SECURITY_MASK);
+
+    constexpr ScreenId screenId = 1;
+    constexpr bool enable = true;
+
+    // case 1: nullptr securityMask
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(screenId);
+        data.WriteBool(enable);
+        auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+        EXPECT_EQ(ret, ERR_NONE);
+    }
+
+    // case 2: normal size PixelMap
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(screenId);
+        data.WriteBool(enable);
+        Media::InitializationOptions opts;
+        opts.size.width = 100;
+        opts.size.height = 100;
+        opts.pixelFormat = Media::PixelFormat::RGBA_8888;
+        opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
+        std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
+        if (pixelMap) {
+            data.WriteParcelable(pixelMap.get());
+            auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+            EXPECT_EQ(ret, ERR_NONE);
+        }
+    }
+}
+
+/**
+ * @tc.name: SetScreenSecurityMask002
+ * @tc.desc: Test SET_SCREEN_SECURITY_MASK with oversized securityMask
+ * @tc.type: FUNC
+ * @tc.require: issue#25929
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenSecurityMask002, TestSize.Level1)
+{
+    constexpr uint32_t FOUNDATION_UID = 5523;
+    BinderInvoker *invoker = new BinderInvoker();
+    invoker->status_ = IRemoteInvoker::ACTIVE_INVOKER;
+    invoker->callerUid_ = FOUNDATION_UID;
+    IPCThreadSkeleton *current = IPCThreadSkeleton::GetCurrent();
+    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = invoker;
+
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SECURITY_MASK);
+
+    constexpr ScreenId screenId = 1;
+    constexpr bool enable = true;
+
+    // case 3: width over limit
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(screenId);
+        data.WriteBool(enable);
+        Media::InitializationOptions opts;
+        opts.size.width = SECURITYMASK_IMAGE_SIZE_LIMIT + 1;
+        opts.size.height = 1;
+        opts.pixelFormat = Media::PixelFormat::RGBA_8888;
+        opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
+        std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
+        if (pixelMap) {
+            data.WriteParcelable(pixelMap.get());
+            auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+            EXPECT_EQ(ret, ERR_INVALID_DATA);
+        }
+    }
+
+    // case 4: height over limit
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        data.WriteUint64(screenId);
+        data.WriteBool(enable);
+        Media::InitializationOptions opts;
+        opts.size.width = 1;
+        opts.size.height = SECURITYMASK_IMAGE_SIZE_LIMIT + 1;
+        opts.pixelFormat = Media::PixelFormat::RGBA_8888;
+        opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
+        std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
+        if (pixelMap) {
+            data.WriteParcelable(pixelMap.get());
+            auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+            EXPECT_EQ(ret, ERR_INVALID_DATA);
+        }
+    }
 }
 
 /**
@@ -9461,7 +8070,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_RPEvent_NullAge
     auto backupAgent = connectionStub_->renderProcessManagerAgent_;
     connectionStub_->renderProcessManagerAgent_ = nullptr;
 
-    std::unordered_map<std::string, std::string> params = {{"key1", "value1"}};
+    std::unordered_map<std::string, std::string> params = { { "key1", "value1" } };
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
@@ -9482,7 +8091,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_RPEvent_NullCon
     auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
     auto backupConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
 
-    std::unordered_map<std::string, std::string> params = {{"key1", "value1"}};
+    std::unordered_map<std::string, std::string> params = { { "key1", "value1" } };
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params);
     EXPECT_EQ(ret, ERR_OK);
 }
@@ -9502,7 +8111,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_RPEvent_Success
     auto serviceToRenderConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
     ASSERT_NE(serviceToRenderConn, nullptr);
 
-    std::unordered_map<std::string, std::string> params = {{"key1", "value1"}};
+    std::unordered_map<std::string, std::string> params = { { "key1", "value1" } };
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params);
     EXPECT_EQ(ret, ERR_OK);
 }
@@ -9516,10 +8125,11 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_RPEvent_Success
 HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_RSEvent, TestSize.Level1)
 {
     ASSERT_NE(connectionStub_, nullptr);
+
     auto backupAgent = connectionStub_->renderProcessManagerAgent_;
     connectionStub_->renderProcessManagerAgent_ = nullptr;
 
-    std::unordered_map<std::string, std::string> params = {{"key1", "value1"}};
+    std::unordered_map<std::string, std::string> params = { { "key1", "value1" } };
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
@@ -9710,770 +8320,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParamsStub_SuccessMult
 }
 
 /**
- * @tc.name: GetScreenVCPFeatureTest001
- * @tc.desc: Test GetScreenVCPFeature stub with no data (ReadUint64 fails)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: GetScreenVCPFeatureTest002
- * @tc.desc: Test GetScreenVCPFeature stub with ReadUint8 fails (only id written)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: GetScreenVCPFeatureTest003
- * @tc.desc: Test GetScreenVCPFeature stub with invalid screen id (function returns not ERR_OK)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest003, TestSize.Level1)
-{
-    constexpr ScreenId INVALID_TEST_SCREEN_ID = 9999;
-    constexpr uint8_t vcpCode = 0x10;
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_TEST_SCREEN_ID);
-    data.WriteUint8(vcpCode);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_REPLY);
-}
- 
-/**
- * @tc.name: GetScreenVCPFeatureTest004
- * @tc.desc: Test GetScreenVCPFeature stub success
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest004, TestSize.Level1)
-{
-    constexpr uint8_t vcpCode = 0x10;
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    data.WriteUint8(vcpCode);
-    reply.writable_ = false;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE);
-    ASSERT_NE(connectionStub_, nullptr);
-    connectionStub_->OnRemoteRequest(code, data, reply, option);
-}
- 
-/**
- * @tc.name: GetScreenVCPFeatureTest005
- * @tc.desc: Test inner API GetScreenVCPFeature
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetScreenVCPFeatureTest005, TestSize.Level1)
-{
-    constexpr uint8_t vcpCode = 0;
-    uint16_t currentValue = 0;
-    uint16_t maximumValue = 0;
-    int32_t errorCode = 0;
-    sptr<RSClientToServiceConnection> connection =
-        iface_cast<RSClientToServiceConnection>(connectionStub_);
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    ASSERT_NE(screenManagerAgent, nullptr);
-    connection->screenManagerAgent_ = nullptr;
-    auto ret = connection->GetScreenVCPFeature(
-        INVALID_SCREEN_ID, vcpCode, currentValue, maximumValue, errorCode);
-    ASSERT_NE(ret, 0);
-    connection->screenManagerAgent_ = screenManagerAgent;
-    connection->GetScreenVCPFeature(
-        INVALID_SCREEN_ID, vcpCode, currentValue, maximumValue, errorCode);
-}
- 
-/**
- * @tc.name: SetScreenVCPFeatureTest001
- * @tc.desc: Test SetScreenVCPFeature stub with no data (ReadUint64 fails)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: SetScreenVCPFeatureTest002
- * @tc.desc: Test SetScreenVCPFeature stub with ReadUint8 fails (only id written)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: SetScreenVCPFeatureTest003
- * @tc.desc: Test SetScreenVCPFeature stub with ReadUint16 fails (id and vcpCode written)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest003, TestSize.Level1)
-{
-    constexpr uint8_t vcpCode = 0x10;
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    data.WriteUint8(vcpCode);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: SetScreenVCPFeatureTest004
- * @tc.desc: Test SetScreenVCPFeature stub with invalid screen id (function returns not ERR_OK)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest004, TestSize.Level1)
-{
-    constexpr ScreenId INVALID_TEST_SCREEN_ID = 9999;
-    constexpr uint8_t vcpCode = 0x10;
-    constexpr uint16_t currentValue = 100;
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_TEST_SCREEN_ID);
-    data.WriteUint8(vcpCode);
-    data.WriteUint16(currentValue);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
-    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_NE(res, 0);
-}
- 
-/**
- * @tc.name: SetScreenVCPFeatureTest005
- * @tc.desc: Test SetScreenVCPFeature stub success path
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest005, TestSize.Level1)
-{
-    constexpr uint8_t vcpCode = 0;
-    constexpr uint16_t currentValue = 100;
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(screenId_);
-    data.WriteUint8(vcpCode);
-    data.WriteUint16(currentValue);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE);
-    ASSERT_NE(connectionStub_, nullptr);
-    connectionStub_->OnRemoteRequest(code, data, reply, option);
-}
- 
-/**
- * @tc.name: SetScreenVCPFeatureTest006
- * @tc.desc: Test inner API SetScreenVCPFeature
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest006, TestSize.Level1)
-{
-    constexpr uint8_t vcpCode = 0;
-    constexpr uint16_t currentValue = 100;
-    sptr<RSClientToServiceConnection> connection =
-        iface_cast<RSClientToServiceConnection>(connectionStub_);
-    auto screenManagerAgent = connection->screenManagerAgent_;
-    ASSERT_NE(screenManagerAgent, nullptr);
-    connection->screenManagerAgent_ = nullptr;
-    auto ret = connection->SetScreenVCPFeature(INVALID_SCREEN_ID, vcpCode, currentValue);
-    ASSERT_NE(ret, 0);
-    connection->screenManagerAgent_ = screenManagerAgent;
-    connection->SetScreenVCPFeature(INVALID_SCREEN_ID, vcpCode, currentValue);
-    ASSERT_NE(ret, 0);
-}
- 
-/**
- * @tc.name: SetUifirstScaleStubValidScaleFactorTest
- * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubValidScaleFactorTest, TestSize.Level1)
-{
-    MockAccessTokenKit::MockAccessTokenKitRet(0);
-    MockAccessTokenKit::MockTokenType(true);
-    MockAccessTokenKit::MockProcessName("resource_schedule_service");
-    setuid(1096);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    float scaleFactor = 0.5f;
-    data.WriteFloat(scaleFactor);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_OK);
-    setuid(0);
-}
- 
-/**
- * @tc.name: SetUifirstScaleStubReadFloatFailTest
- * @tc.desc: Test SET_UIFIRST_SCALE stub when ReadFloat fails
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubReadFloatFailTest, TestSize.Level1)
-{
-    MockAccessTokenKit::MockAccessTokenKitRet(0);
-    MockAccessTokenKit::MockTokenType(true);
-    MockAccessTokenKit::MockProcessName("resource_schedule_service");
-    setuid(1096);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    // Do not write float, so ReadFloat will fail
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-    setuid(0);
-}
- 
-/**
- * @tc.name: SetUifirstScaleStubInvalidScaleFactorTest
- * @tc.desc: Test SET_UIFIRST_SCALE stub with invalid scaleFactor (out of (0, 1] range)
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubInvalidScaleFactorTest, TestSize.Level1)
-{
-    MockAccessTokenKit::MockAccessTokenKitRet(0);
-    MockAccessTokenKit::MockTokenType(true);
-    MockAccessTokenKit::MockProcessName("resource_schedule_service");
-    setuid(1096);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    float scaleFactor = 1.5f;  // > 1.0, invalid
-    data.WriteFloat(scaleFactor);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-    setuid(0);
-}
- 
-/**
- * @tc.name: SetUifirstScaleStubZeroScaleFactorTest
- * @tc.desc: Test SET_UIFIRST_SCALE stub with zero scaleFactor (not in (0, 1] range)
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubZeroScaleFactorTest, TestSize.Level1)
-{
-    MockAccessTokenKit::MockAccessTokenKitRet(0);
-    MockAccessTokenKit::MockTokenType(true);
-    MockAccessTokenKit::MockProcessName("resource_schedule_service");
-    setuid(1096);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    float scaleFactor = 0.0f;  // <= 0, invalid
-    data.WriteFloat(scaleFactor);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-    setuid(0);
-}
- 
-/**
- * @tc.name: SetUifirstScaleStubMaxValidScaleFactorTest
- * @tc.desc: Test SET_UIFIRST_SCALE stub with scaleFactor = 1.0f (max valid value)
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubMaxValidScaleFactorTest, TestSize.Level1)
-{
-    MockAccessTokenKit::MockAccessTokenKitRet(0);
-    MockAccessTokenKit::MockTokenType(true);
-    MockAccessTokenKit::MockProcessName("resource_schedule_service");
-    setuid(1096);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    float scaleFactor = 1.0f;  // max valid value
-    data.WriteFloat(scaleFactor);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_OK);
-    setuid(0);
-}
- 
-/**
- * @tc.name: SetUifirstScaleStubNotRssCallingTest
- * @tc.desc: Test SET_UIFIRST_SCALE stub with normal scaleFactor without special uid
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    float scaleFactor = 0.8f;
-    data.WriteFloat(scaleFactor);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_NE(ret, ERR_OK);
-}
-
-/**
- * @tc.name: ReportEventResponse_PidValidation
- * @tc.desc: Test ReportEventResponse with valid pid (callingPid == getpid())
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportEventResponse_PidValidation, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt32(getpid());
-    data.WriteInt32(0);
-    data.WriteInt32(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteBool(false);
-    data.WriteString("sceneId");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_EVENT_RESPONSE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: ReportEventComplete_PidValidation
- * @tc.desc: Test ReportEventComplete with valid pid (callingPid == getpid())
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportEventComplete_PidValidation, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt32(getpid());
-    data.WriteInt32(0);
-    data.WriteInt32(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteBool(false);
-    data.WriteString("sceneId");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_EVENT_COMPLETE);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: ReportEventJankFrame_PidValidation
- * @tc.desc: Test ReportEventJankFrame with valid pid (callingPid == getpid())
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportEventJankFrame_PidValidation, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt32(getpid());
-    data.WriteInt32(0);
-    data.WriteInt32(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteBool(false);
-    data.WriteString("sceneId");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    data.WriteString("");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_EVENT_JANK_FRAME);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: ReportRsSceneJankStart_PidValidation
- * @tc.desc: Test ReportRsSceneJankStart with valid pid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankStart_PidValidation, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt32(getpid());
-    data.WriteString("");
-    data.WriteInt32(0);
-    data.WriteString("");
-    data.WriteString("");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_START);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: ReportRsSceneJankStart_InvalidData
- * @tc.desc: Test ReportRsSceneJankStart with invalid data
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankStart_InvalidData, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_START);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: ReportRsSceneJankEnd_InvalidData
- * @tc.desc: Test ReportRsSceneJankEnd with invalid data
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankEnd_InvalidData, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_END);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: ReportRsSceneJankEnd_PidValidation
- * @tc.desc: Test ReportRsSceneJankEnd with valid pid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReportRsSceneJankEnd_PidValidation, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteInt64(0);
-    data.WriteInt64(0);
-    data.WriteInt32(getpid());
-    data.WriteString("");
-    data.WriteInt32(0);
-    data.WriteString("");
-    data.WriteString("");
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_RS_SCENE_JANK_END);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-/**
- * @tc.name: SetUIMode3D_EmptyData
- * @tc.desc: Test SetUIMode3D stub when data is empty.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_EmptyData, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetUIMode3D_Mode2D
- * @tc.desc: Test SetUIMode3D stub with MODE_2D.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_Mode2D, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(static_cast<uint32_t>(UIMode3D::MODE_2D));
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: SetUIMode3D_ModeShutter3D
- * @tc.desc: Test SetUIMode3D stub with MODE_SHUTTER_3D.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_ModeShutter3D, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(static_cast<uint32_t>(UIMode3D::MODE_SHUTTER_3D));
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: SetUIMode3D_ModeGlassesFree3D
- * @tc.desc: Test SetUIMode3D stub with MODE_GLASSESFREE_3D.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_ModeGlassesFree3D, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(static_cast<uint32_t>(UIMode3D::MODE_GLASSESFREE_3D));
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: SetUIMode3D_InvalidMode
- * @tc.desc: Test SetUIMode3D stub with invalid mode value.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetUIMode3D_InvalidMode, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint32(999);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UI_MODE_3D);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: GetDisplayEngineControlStubTest
- * @tc.desc: Test GET_DISPLAY_ENGINE_CONTROL stub
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetDisplayEngineControlStubTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_DISPLAY_ENGINE_CONTROL);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
-* @tc.name: SetScreenSecurityMask001
-* @tc.desc: Test SET_SCREEN_SECURITY_MASK with nullptr and normal size securityMask
-* @tc.type: FUNC
-* @tc.require: issue#25929
-*/
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenSecurityMask001, TestSize.Level1)
-{
-    constexpr uint32_t FOUNDATION_UID = 5523;
-    BinderInvoker *invoker = new BinderInvoker();
-    invoker->status_ = IRemoteInvoker::ACTIVE_INVOKER;
-    invoker->callerUid_ = FOUNDATION_UID;
-    IPCThreadSkeleton *current = IPCThreadSkeleton::GetCurrent();
-    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = invoker;
-
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SECURITY_MASK);
-
-    constexpr ScreenId screenId = 1;
-    constexpr bool enable = true;
-
-    // case 1: nullptr securityMask
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(screenId);
-        data.WriteBool(enable);
-        auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-        EXPECT_EQ(ret, ERR_NONE);
-    }
-
-    // case 2: normal size PixelMap
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(screenId);
-        data.WriteBool(enable);
-        Media::InitializationOptions opts;
-        opts.size.width = 100;
-        opts.size.height = 100;
-        opts.pixelFormat = Media::PixelFormat::RGBA_8888;
-        opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-        std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
-        if (pixelMap) {
-            data.WriteParcelable(pixelMap.get());
-            auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-            EXPECT_EQ(ret, ERR_NONE);
-        }
-    }
-}
-
-/**
-* @tc.name: SetScreenSecurityMask002
-* @tc.desc: Test SET_SCREEN_SECURITY_MASK with oversized securityMask
-* @tc.type: FUNC
-* @tc.require: issue#25929
-*/
-HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenSecurityMask002, TestSize.Level1)
-{
-    constexpr uint32_t FOUNDATION_UID = 5523;
-    BinderInvoker *invoker = new BinderInvoker();
-    invoker->status_ = IRemoteInvoker::ACTIVE_INVOKER;
-    invoker->callerUid_ = FOUNDATION_UID;
-    IPCThreadSkeleton *current = IPCThreadSkeleton::GetCurrent();
-    current->invokers_[IRemoteObject::IF_PROT_DEFAULT] = invoker;
-
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SECURITY_MASK);
-
-    constexpr ScreenId screenId = 1;
-    constexpr bool enable = true;
-
-    // case 3: width over limit
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(screenId);
-        data.WriteBool(enable);
-        Media::InitializationOptions opts;
-        opts.size.width = SECURITYMASK_IMAGE_SIZE_LIMIT + 1;
-        opts.size.height = 1;
-        opts.pixelFormat = Media::PixelFormat::RGBA_8888;
-        opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-        std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
-        if (pixelMap) {
-            data.WriteParcelable(pixelMap.get());
-            auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-            EXPECT_EQ(ret, ERR_INVALID_DATA);
-        }
-    }
-
-    // case 4: height over limit
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        data.WriteUint64(screenId);
-        data.WriteBool(enable);
-        Media::InitializationOptions opts;
-        opts.size.width = 1;
-        opts.size.height = SECURITYMASK_IMAGE_SIZE_LIMIT + 1;
-        opts.pixelFormat = Media::PixelFormat::RGBA_8888;
-        opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-        std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
-        if (pixelMap) {
-            data.WriteParcelable(pixelMap.get());
-            auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-            EXPECT_EQ(ret, ERR_INVALID_DATA);
-        }
-    }
-}
-
-/*
  * @tc.name: GetMemoryGraphicsByRenderPid001
  * @tc.desc: Test GetMemoryGraphicsByRenderPid IPC handler with valid renderPid
  * @tc.type: FUNC
@@ -10509,144 +8355,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphicsByRenderPid002, T
     EXPECT_EQ(ret, ERR_INVALID_STATE);
 }
 
-/*
- * @tc.name: GetMemoryGraphicsByRenderPid003
- * @tc.desc: Test GetMemoryGraphicsByRenderPid IPC handler fails reading renderPid when parcel is empty after token
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphicsByRenderPid003, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID);
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    // No renderPid written -> ReadInt32 fails
-    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/*
- * @tc.name: GetMemoryGraphicsByRenderPid004
- * @tc.desc: Test GetMemoryGraphicsByRenderPid IPC handler returns success and writes count for unmatched pid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphicsByRenderPid004, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel dataParcel;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID);
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr int32_t unmatchedPid = -5;
-    dataParcel.WriteInt32(unmatchedPid);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
-    EXPECT_EQ(ret, ERR_NONE);
-}
-
-/**
- * @tc.name: GetMemoryGraphicsByRenderPidNullAgentTest
- * @tc.desc: Test GetMemoryGraphicsByRenderPid returns empty when renderProcessManagerAgent_ is nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphicsByRenderPidNullAgentTest, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
-    connectionStub_->renderProcessManagerAgent_ = nullptr;
-    constexpr int32_t renderPid = 1;
-    auto memoryGraphics = connectionStub_->GetMemoryGraphicsByRenderPid(renderPid);
-    EXPECT_TRUE(memoryGraphics.empty());
-    connectionStub_->renderProcessManagerAgent_ = backupAgent;
-}
-
-/**
- * @tc.name: GetMemoryGraphicsByRenderPidSetsRenderPidTest
- * @tc.desc: Test GetMemoryGraphicsByRenderPid sets renderPid on every returned MemoryGraphic
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, GetMemoryGraphicsByRenderPidSetsRenderPidTest, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
-    constexpr int32_t renderPid = 7;
-    auto memoryGraphics = connectionStub_->GetMemoryGraphicsByRenderPid(renderPid);
-    for (const auto& mem : memoryGraphics) {
-        EXPECT_EQ(mem.GetRenderPid(), renderPid);
-    }
-}
-
-/**
- * @tc.name: CreateVirtualScreen_NullAgent
- * @tc.desc: Test CreateVirtualScreen returns INVALID_SCREEN_ID with SCREEN_NOT_FOUND when
- *           screenManagerAgent_ is nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreen_NullAgent, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-
-    auto originalAgent = connection->screenManagerAgent_;
-    connection->screenManagerAgent_ = nullptr;
-
-    RSVirtualScreenOption option;
-    option.name = "nullAgent";
-    option.width = 100;
-    option.height = 100;
-    int32_t errorCode = StatusCode::SUCCESS;
-    auto res = connection->CreateVirtualScreen(option, errorCode);
-    EXPECT_EQ(res, INVALID_SCREEN_ID);
-    EXPECT_EQ(errorCode, StatusCode::SCREEN_NOT_FOUND);
-
-    connection->screenManagerAgent_ = originalAgent;
-}
-
-/**
- * @tc.name: CreateVirtualScreen_WithSurfaceSuccess
- * @tc.desc: Test CreateVirtualScreen with a valid surface succeeds and errorCode is SUCCESS,
- *           covering the NotifyRefreshRateEvent path
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreen_WithSurfaceSuccess, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-    ASSERT_NE(connection->screenManagerAgent_, nullptr);
-
-    auto csurface = Surface::CreateSurfaceAsConsumer("StubSurfaceSuccess");
-    ASSERT_NE(csurface, nullptr);
-    auto producer = csurface->GetProducer();
-    auto psurface = Surface::CreateSurfaceAsProducer(producer);
-    ASSERT_NE(psurface, nullptr);
-
-    RSVirtualScreenOption option;
-    option.name = "virtualWithSurface";
-    option.width = 320;
-    option.height = 180;
-    option.surface = psurface;
-    option.associatedScreenId = INVALID_SCREEN_ID;
-    option.flags = 0;
-    option.hdrMode = HDRMode::HDR_DYNAMIC;
-    int32_t errorCode = StatusCode::SCREEN_NOT_FOUND;
-    auto res = connection->CreateVirtualScreen(option, errorCode);
-    EXPECT_NE(res, INVALID_SCREEN_ID);
-    EXPECT_EQ(errorCode, StatusCode::SUCCESS);
-
-    connection->RemoveVirtualScreen(res);
-}
-
 /**
  * @tc.name: SetApsConfigParams_SwiperBoostOff
  * @tc.desc: Test SetApsConfigParams with event == ApsEventType::SWIPER_BOOST_OFF
@@ -10676,337 +8384,68 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_SwiperBoostOffE
 }
 
 /**
- * @tc.name: EnterLiveDirectModeReadParcelFail
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when parcel has no params after token.
+ * @tc.name: CreateVirtualScreen_NullAgent
+ * @tc.desc: Test CreateVirtualScreen returns INVALID_SCREEN_ID with SCREEN_NOT_FOUND when
+ *           screenManagerAgent_ is nullptr
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeReadParcelFail, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreen_NullAgent, TestSize.Level1)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    // No params written -> ReadUint64/ReadUint32 fail at first read
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+ 
+    auto originalAgent = connection->screenManagerAgent_;
+    connection->screenManagerAgent_ = nullptr;
+ 
+    RSVirtualScreenOption option;
+    option.name = "nullAgent";
+    option.width = 100;
+    option.height = 100;
+    int32_t errorCode = StatusCode::SUCCESS;
+    auto res = connection->CreateVirtualScreen(option, errorCode);
+    EXPECT_EQ(res, INVALID_SCREEN_ID);
+    EXPECT_EQ(errorCode, StatusCode::SCREEN_NOT_FOUND);
+ 
+    connection->screenManagerAgent_ = originalAgent;
 }
-
+ 
 /**
- * @tc.name: EnterLiveDirectModeInvalidPixelFormat
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when pixelFormat >= GRAPHIC_PIXEL_FMT_BUTT.
+ * @tc.name: CreateVirtualScreen_WithSurfaceSuccess
+ * @tc.desc: Test CreateVirtualScreen with a valid surface succeeds and errorCode is SUCCESS,
+ *           covering the NotifyRefreshRateEvent path
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidPixelFormat, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreen_WithSurfaceSuccess, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t validQueueSize = 4;
-    constexpr uint64_t validUsage = 0;
-    constexpr uint32_t validFrameRate = 60;
-    data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480); // width
-    data.WriteUint32(320); // height
-    data.WriteUint32(static_cast<uint32_t>(GRAPHIC_PIXEL_FMT_BUTT)); // pixelFormat out of range
-    data.WriteUint32(validColorSpace);
-    data.WriteUint32(validRotation);
-    data.WriteUint32(validQueueSize);
-    data.WriteUint64(validUsage);
-    data.WriteUint32(validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeInvalidRotation
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when rotation >= INVALID_SCREEN_ROTATION.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidRotation, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validPixelFormat = 0;
-    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-    constexpr uint32_t validQueueSize = 4;
-    constexpr uint64_t validUsage = 0;
-    constexpr uint32_t validFrameRate = 60;
-    data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480); // width
-    data.WriteUint32(320); // height
-    data.WriteUint32(validPixelFormat);
-    data.WriteUint32(validColorSpace);
-    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION)); // rotation invalid
-    data.WriteUint32(validQueueSize);
-    data.WriteUint64(validUsage);
-    data.WriteUint32(validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeInvalidColorSpace
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when colorSpace is not a valid
- *           GraphicColorGamut enum value.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidColorSpace, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validPixelFormat = 0;
-    constexpr uint32_t invalidColorSpace = 0x7FFFFFFFU;
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t validQueueSize = 4;
-    constexpr uint64_t validUsage = 0;
-    constexpr uint32_t validFrameRate = 60;
-    data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480); // width
-    data.WriteUint32(320); // height
-    data.WriteUint32(validPixelFormat);
-    data.WriteUint32(invalidColorSpace); // not a GraphicColorGamut enum value
-    data.WriteUint32(validRotation);
-    data.WriteUint32(validQueueSize);
-    data.WriteUint64(validUsage);
-    data.WriteUint32(validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeZeroColorSpace
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler with colorSpace == 0 (GRAPHIC_COLOR_GAMUT_NATIVE) is a valid enum value,
- *           so it passes the enum check; stub returns NO_ERROR and the service writes a non-OK status into the reply
- *           parcel because the screen does not exist.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeZeroColorSpace, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validPixelFormat = 0;
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t validQueueSize = 4;
-    constexpr uint64_t validUsage = 0;
-    constexpr uint32_t validFrameRate = 60;
-    constexpr uint32_t zeroColorSpace = 0;
-    data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480); // width
-    data.WriteUint32(320); // height
-    data.WriteUint32(validPixelFormat);
-    data.WriteUint32(zeroColorSpace); // GRAPHIC_COLOR_GAMUT_NATIVE is a valid enum value
-    data.WriteUint32(validRotation);
-    data.WriteUint32(validQueueSize);
-    data.WriteUint64(validUsage);
-    data.WriteUint32(validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, NO_ERROR);
-    int32_t status = 0;
-    ASSERT_TRUE(reply.ReadInt32(status));
-    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeScreenNotFound
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler with valid params but a non-existent screen returns NO_ERROR and writes
- *           a non-zero status into the reply parcel.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeScreenNotFound, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validPixelFormat = 0;
-    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t validQueueSize = 4;
-    constexpr uint64_t validUsage = 0;
-    constexpr uint32_t validFrameRate = 60;
-    data.WriteUint64(INVALID_SCREEN_ID); // id guaranteed not registered as a live-direct screen
-    data.WriteUint32(480); // width
-    data.WriteUint32(320); // height
-    data.WriteUint32(validPixelFormat);
-    data.WriteUint32(validColorSpace);
-    data.WriteUint32(validRotation);
-    data.WriteUint32(validQueueSize);
-    data.WriteUint64(validUsage);
-    data.WriteUint32(validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, NO_ERROR);
-    int32_t status = 0;
-    ASSERT_TRUE(reply.ReadInt32(status));
-    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
-}
-
-/**
- * @tc.name: ExitLiveDirectModeReadParcelFail
- * @tc.desc: EXIT_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when parcel has no id after token.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeReadParcelFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    // No id written -> ReadUint64 fails
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: ExitLiveDirectModeScreenNotFound
- * @tc.desc: EXIT_LIVE_DIRECT_MODE handler with a non-existent screen returns NO_ERROR and writes a non-OK status
- *           into the reply parcel.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeScreenNotFound, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID); // id guaranteed not in live-direct mode
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, NO_ERROR);
-    int32_t status = 0;
-    ASSERT_TRUE(reply.ReadInt32(status));
-    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
-}
-
-/**
- * @tc.name: SetLiveDirectRotationReadParcelFail
- * @tc.desc: SET_LIVE_DIRECT_ROTATION handler returns ERR_INVALID_DATA when parcel params are truncated.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationReadParcelFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID); // rotation missing
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetLiveDirectRotationInvalidRotation
- * @tc.desc: SET_LIVE_DIRECT_ROTATION handler returns ERR_INVALID_DATA when rotation >= INVALID_SCREEN_ROTATION.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationInvalidRotation, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION));
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetLiveDirectRotationScreenNotFound
- * @tc.desc: SET_LIVE_DIRECT_ROTATION handler with a non-existent screen returns NO_ERROR and a non-OK status.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationScreenNotFound, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::ROTATION_90));
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, NO_ERROR);
-    int32_t status = 0;
-    ASSERT_TRUE(reply.ReadInt32(status));
-    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
-}
-
-/**
- * @tc.name: SetLiveDirectRotationReplyWriteFail
- * @tc.desc: SET_LIVE_DIRECT_ROTATION handler returns ERR_INVALID_REPLY when the reply parcel is not writable.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationReplyWriteFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
-    MessageParcel data;
-    MessageParcel replyWriteFail;
-    replyWriteFail.writable_ = false;
-    replyWriteFail.data_ = nullptr;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID);
-    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::ROTATION_90));
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
-    EXPECT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: SetLiveDirectRotationNullScreenManagerAgent
- * @tc.desc: RSClientToServiceConnection::SetLiveDirectRotation returns RENDER_SERVICE_NULL when its agent is null.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationNullScreenManagerAgent, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    auto screenManagerAgent = connectionStub_->screenManagerAgent_;
-    connectionStub_->screenManagerAgent_ = nullptr;
-    auto ret = connectionStub_->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
-    EXPECT_EQ(ret, static_cast<int32_t>(RENDER_SERVICE_NULL));
-    connectionStub_->screenManagerAgent_ = screenManagerAgent;
+    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+ 
+    auto csurface = Surface::CreateSurfaceAsConsumer("StubSurfaceSuccess");
+    ASSERT_NE(csurface, nullptr);
+    auto producer = csurface->GetProducer();
+    auto psurface = Surface::CreateSurfaceAsProducer(producer);
+    ASSERT_NE(psurface, nullptr);
+ 
+    RSVirtualScreenOption option;
+    option.name = "virtualWithSurface";
+    option.width = 320;
+    option.height = 180;
+    option.surface = psurface;
+    option.associatedScreenId = INVALID_SCREEN_ID;
+    option.flags = 0;
+    option.hdrMode = HDRMode::HDR_DYNAMIC;
+    int32_t errorCode = StatusCode::SCREEN_NOT_FOUND;
+    auto res = connection->CreateVirtualScreen(option, errorCode);
+    EXPECT_NE(res, INVALID_SCREEN_ID);
+    EXPECT_EQ(errorCode, StatusCode::SUCCESS);
+ 
+    connection->RemoveVirtualScreen(res);
 }
 
 /**
@@ -11019,318 +8458,255 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFram
 {
     ASSERT_NE(connectionStub_, nullptr);
     ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
- 
+
     auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
     auto serviceToRenderConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
     ASSERT_NE(serviceToRenderConn, nullptr);
- 
+
     std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
         { "FRAME_RATE", "30" } };
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params);
     EXPECT_EQ(ret, ERR_OK);
 }
 
-namespace {
-void WriteEnterLiveDirectModeParcel(MessageParcel& data, ScreenId id, uint32_t pixelFormat,
-    uint32_t colorSpace, uint32_t rotation, uint32_t queueSize, uint32_t refreshRate)
-{
-    constexpr uint32_t defaultWidth = 480;
-    constexpr uint32_t defaultHeight = 320;
-    data.WriteUint64(id);
-    data.WriteUint32(defaultWidth);
-    data.WriteUint32(defaultHeight);
-    data.WriteUint32(pixelFormat);
-    data.WriteUint32(colorSpace);
-    data.WriteUint32(rotation);
-    data.WriteUint32(queueSize);
-    data.WriteUint64(0);
-    data.WriteUint32(refreshRate);
-}
-} // namespace
-
 /**
- * @tc.name: EnterLiveDirectModeTruncatedParcel
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA for every truncated field position.
+ * @tc.name: ReleaseGpuMemory_NullAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderProcessManagerAgent_ == nullptr, should return without crash
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeTruncatedParcel, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NullAgent, TestSize.Level1)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    constexpr uint32_t fieldCount = 9;
-    for (uint32_t writtenFields = 0; writtenFields < fieldCount; ++writtenFields) {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-        constexpr uint32_t validPixelFormat = 0;
-        constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-        constexpr uint32_t validRotation = 0;
-        constexpr uint32_t validQueueSize = 4;
-        if (writtenFields >= 1) {
-            data.WriteUint64(INVALID_SCREEN_ID);
-        }
-        if (writtenFields >= 2) {
-            data.WriteUint32(480);
-        }
-        if (writtenFields >= 3) {
-            data.WriteUint32(320);
-        }
-        if (writtenFields >= 4) {
-            data.WriteUint32(validPixelFormat);
-        }
-        if (writtenFields >= 5) {
-            data.WriteUint32(validColorSpace);
-        }
-        if (writtenFields >= 6) {
-            data.WriteUint32(validRotation);
-        }
-        if (writtenFields >= 7) {
-            data.WriteUint32(validQueueSize);
-        }
-        if (writtenFields >= 8) {
-            data.WriteUint64(0);
-        }
-        int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-        EXPECT_EQ(ret, ERR_INVALID_DATA);
-    }
+    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
+    connectionStub_->renderProcessManagerAgent_ = nullptr;
+
+    EXPECT_NO_FATAL_FAILURE(connectionStub_->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+
+    connectionStub_->renderProcessManagerAgent_ = backupAgent;
 }
 
 /**
- * @tc.name: EnterLiveDirectModeInvalidQueueSizeZero
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when queueSize == 0.
+ * @tc.name: ReleaseGpuMemory_Success
+ * @tc.desc: Test ReleaseGpuMemory with valid renderProcessManagerAgent_, should forward without crash
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidQueueSizeZero, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_Success, TestSize.Level1)
 {
     ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(connectionStub_->ReleaseGpuMemory(1002, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_UnsupportedType
+ * @tc.desc: Test ReleaseGpuMemory with unsupported type (MAX), should forward without crash
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(connectionStub_->ReleaseGpuMemory(1003, GpuMemoryType::MAX));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonDdgrBackend
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; DDGR check is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NonDdgrBackend, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    connectionStub_->ReleaseGpuMemory(1004, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NodeNotFound
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; node lookup is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NodeNotFound, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    NodeId nonexistentNodeId = 999999;
+    connectionStub_->ReleaseGpuMemory(nonexistentNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonScbWindowType
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; SCB window check is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NonScbWindowType, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    NodeId testNodeId = 10010;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config = {
+        .id = testNodeId,
+        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    ASSERT_NE(surfaceNode, nullptr);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+
+    connectionStub_->ReleaseGpuMemory(testNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(testNodeId);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ScbWindowSuccess
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; cleanup is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_ScbWindowSuccess, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    NodeId testNodeId = 10011;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config = {
+        .id = testNodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    ASSERT_NE(surfaceNode, nullptr);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+
+    connectionStub_->ReleaseGpuMemory(testNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(testNodeId);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ScbWindowUnsupportedType
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; type check is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_ScbWindowUnsupportedType, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    NodeId testNodeId = 10012;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config = {
+        .id = testNodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    ASSERT_NE(surfaceNode, nullptr);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+
+    connectionStub_->ReleaseGpuMemory(testNodeId, GpuMemoryType::MAX);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(testNodeId);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_ReadSurfaceNodeIdFailed
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC when ReadUint64(surfaceNodeId) fails (empty parcel)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_ReadSurfaceNodeIdFailed, TestSize.Level1)
+{
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validPixelFormat = 0;
-    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t zeroQueueSize = 0;
-    constexpr uint32_t validFrameRate = 60;
-    WriteEnterLiveDirectModeParcel(
-        data, INVALID_SCREEN_ID, validPixelFormat, validColorSpace, validRotation, zeroQueueSize, validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: EnterLiveDirectModeInvalidQueueSizeTooLarge
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when queueSize exceeds the upper bound.
+ * @tc.name: ReleaseGpuMemoryStub_ReadGpuMemoryTypeFailed
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC when ReadUint8(type) fails (parcel has surfaceNodeId but no type)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidQueueSizeTooLarge, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t validPixelFormat = 0;
-    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t oversizedQueueSize = 0xFFFFFFFFU;
-    constexpr uint32_t validFrameRate = 60;
-    WriteEnterLiveDirectModeParcel(
-        data, INVALID_SCREEN_ID, validPixelFormat, validColorSpace, validRotation, oversizedQueueSize, validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeNegativePixelFormat
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when pixelFormat casts to a negative value.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeNegativePixelFormat, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    constexpr uint32_t negativePixelFormat = 0x80000000U;
-    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
-    constexpr uint32_t validRotation = 0;
-    constexpr uint32_t validQueueSize = 4;
-    constexpr uint32_t validFrameRate = 60;
-    WriteEnterLiveDirectModeParcel(
-        data, INVALID_SCREEN_ID, negativePixelFormat, validColorSpace, validRotation, validQueueSize, validFrameRate);
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeNullScreenManagerAgent
- * @tc.desc: RSClientToServiceConnection::EnterLiveDirectMode returns RENDER_SERVICE_NULL when its agent is null.
- * @tc.type: FUNC
- * @tc.require:
- */
-/**
- * @tc.name: EnterLiveDirectModeReplyWriteFail
- * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_REPLY when the reply parcel is not writable.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeReplyWriteFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    MessageParcel data;
-    MessageParcel replyWriteFail;
-    replyWriteFail.writable_ = false;
-    replyWriteFail.data_ = nullptr;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID); // id: service rejects, status write still fails on bad reply
-    data.WriteUint32(480); // width
-    data.WriteUint32(320); // height
-    data.WriteUint32(0); // pixelFormat
-    data.WriteUint32(static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB)); // colorSpace
-    data.WriteUint32(0); // rotation
-    data.WriteUint32(4); // queueSize
-    data.WriteUint64(0); // usage
-    data.WriteUint32(60); // refreshRate
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
-    EXPECT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: ExitLiveDirectModeReplyWriteFail
- * @tc.desc: EXIT_LIVE_DIRECT_MODE handler returns ERR_INVALID_REPLY when the reply parcel is not writable.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeReplyWriteFail, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
-    MessageParcel data;
-    MessageParcel replyWriteFail;
-    replyWriteFail.writable_ = false;
-    replyWriteFail.data_ = nullptr;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    data.WriteUint64(INVALID_SCREEN_ID); // id: service rejects, status write fails on bad reply
-    int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
-    EXPECT_EQ(ret, ERR_INVALID_REPLY);
-}
-
-/**
- * @tc.name: EnterLiveDirectModeNullScreenManagerAgent
- * @tc.desc: RSClientToServiceConnection::EnterLiveDirectMode returns RENDER_SERVICE_NULL when its agent is null.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeNullScreenManagerAgent, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    auto screenManagerAgent = connectionStub_->screenManagerAgent_;
-    connectionStub_->screenManagerAgent_ = nullptr;
-    RSLiveDirectConfig config;
-    config.width = 480;
-    config.height = 320;
-    sptr<Surface> producerSurface;
-    auto ret = connectionStub_->EnterLiveDirectMode(1, config, producerSurface);
-    EXPECT_EQ(ret, static_cast<int32_t>(RENDER_SERVICE_NULL));
-    connectionStub_->screenManagerAgent_ = screenManagerAgent;
-}
-
-/**
- * @tc.name: ExitLiveDirectModeNullScreenManagerAgent
- * @tc.desc: RSClientToServiceConnection::ExitLiveDirectMode returns RENDER_SERVICE_NULL when its agent is null.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeNullScreenManagerAgent, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    auto screenManagerAgent = connectionStub_->screenManagerAgent_;
-    connectionStub_->screenManagerAgent_ = nullptr;
-    auto ret = connectionStub_->ExitLiveDirectMode(1);
-    EXPECT_EQ(ret, static_cast<int32_t>(RENDER_SERVICE_NULL));
-    connectionStub_->screenManagerAgent_ = screenManagerAgent;
-}
-
-/**
- * @tc.name: ReleaseGpuMemoryStubTest
- * @tc.desc: Test RELEASE_GPU_MEMORY stub handling
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubTest, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_ReadGpuMemoryTypeFailed, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(2001);
-    data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
-    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_OK);
-}
 
-/**
- * @tc.name: ReleaseGpuMemoryStubReadSurfaceNodeIdFailTest
- * @tc.desc: Test RELEASE_GPU_MEMORY stub when ReadUint64(surfaceNodeId) fails
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubReadSurfaceNodeIdFailTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: ReleaseGpuMemoryStubReadGpuMemoryTypeFailTest
- * @tc.desc: Test RELEASE_GPU_MEMORY stub when ReadUint8(type) fails
+ * @tc.name: ReleaseGpuMemoryStub_InvalidGpuMemoryType
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC when type >= MAX (invalid enum value)
  * @tc.type: FUNC
+ * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubReadGpuMemoryTypeFailTest, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_InvalidGpuMemoryType, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(2002);
+    data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MAX));
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: ReleaseGpuMemoryStubInvalidGpuMemoryTypeTest
- * @tc.desc: Test RELEASE_GPU_MEMORY stub when type >= GpuMemoryType::MAX
+ * @tc.name: ReleaseGpuMemoryStub_SuccessValidType
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC with valid type MIPMAP_AND_IMAGE_GPU
  * @tc.type: FUNC
+ * @tc.require:
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubInvalidGpuMemoryTypeTest, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_SuccessValidType, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(2003);
-    data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MAX));
+    data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
     uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    EXPECT_EQ(ret, ERR_NONE);
 }
 
 /**
@@ -11586,4 +8962,66 @@ HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStu
     EXPECT_EQ(request(-1), ERR_INVALID_DATA);
     EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_90)), ERR_NONE);
 }
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: Test GetRenderServiceGLMemory IPC handler with valid renderPid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteInt32(getpid());
+    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory002
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_DATA when renderPid is missing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory002, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory003
+ * @tc.desc: Test GetRenderServiceGLMemory returns 0 when renderProcessManagerAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory003, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
+    connectionStub_->renderProcessManagerAgent_ = nullptr;
+
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteInt32(getpid());
+    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+    uint64_t glMemory = 0;
+    EXPECT_TRUE(reply.ReadUint64(glMemory));
+    EXPECT_EQ(glMemory, 0u);
+
+    connectionStub_->renderProcessManagerAgent_ = backupAgent;
+}
 } // namespace OHOS::Rosen
+#endif

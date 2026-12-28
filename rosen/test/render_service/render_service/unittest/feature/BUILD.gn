@@ -2070,6 +2070,7 @@ ohos_unittest("RSHpaeManagerTest") {
     "hitrace:hitrace_meter",
     "image_framework:image_native",
     "init:libbegetutil",
+    "libxml2:libxml2",
     "memmgr:memmgrclient",
     "opengles:libGLES",
     "samgr:samgr_proxy",

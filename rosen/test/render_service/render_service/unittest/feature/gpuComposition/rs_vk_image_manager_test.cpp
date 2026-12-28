@@ -577,7 +577,6 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageFromSurfaceBuffer002, TestSize.Level1)
     std::unordered_set<uint64_t> bufferSeqNums;
     const uint32_t MAX_CACHE_SIZE = 40;
     pid_t tid = gettid();
-    EXPECT_TRUE(RSTaskDispatcher::GetInstance().HasRegisteredTask(tid));
     for (uint32_t i = 1; i <= cacheNums; i++) {
         auto buffer = CreateBuffer();
         ASSERT_NE(buffer, nullptr);

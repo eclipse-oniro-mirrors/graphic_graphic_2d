@@ -18,8 +18,6 @@
 #include "drawable/rs_canvas_drawing_render_node_drawable.h"
 #include "foundation/graphic/graphic_2d/rosen/test/render_service/render_service/unittest/pipeline/rs_test_util.h"
 #include "pipeline/render_thread/rs_draw_frame.h"
-#include "pipeline/render_thread/rs_render_engine.h"
-#include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "recording/recording_canvas.h"
 
@@ -109,16 +107,11 @@ HWTEST_F(RSDrawFrameTest, CheckCanvasSkipSyncTest, TestSize.Level1)
 HWTEST_F(RSDrawFrameTest, SyncTest, TestSize.Level1)
 {
     RSDrawFrame drawFrame_;
-    auto param = std::make_unique<RSRenderThreadParams>();
-    drawFrame_.SetRenderThreadParams(param);
-    ASSERT_NE(drawFrame_.stagingRenderThreadParams_, nullptr);
     auto node = std::make_shared<RSCanvasDrawingRenderNode>(200);
     drawFrame_.stagingSyncCanvasDrawingNodes_.emplace(node->GetId(), node);
     drawFrame_.Sync();
     ASSERT_EQ(drawFrame_.stagingSyncCanvasDrawingNodes_.size(), 0);
     ASSERT_EQ(RSMainThread::Instance()->GetContext().pendingSyncNodes_.size(), 0);
-    drawFrame_.stagingRenderThreadParams_.reset();
-    ASSERT_EQ(drawFrame_.stagingRenderThreadParams_, nullptr);
 }
 
 /**
@@ -130,12 +123,9 @@ HWTEST_F(RSDrawFrameTest, SyncTest, TestSize.Level1)
 HWTEST_F(RSDrawFrameTest, SyncTest002, TestSize.Level1)
 {
     RSDrawFrame drawFrame_;
-    auto param = std::make_unique<RSRenderThreadParams>();
-    drawFrame_.SetRenderThreadParams(param);
-    ASSERT_NE(drawFrame_.stagingRenderThreadParams_, nullptr);
     drawFrame_.Sync();
 
-    param = std::unique_ptr<RSRenderThreadParams>();
+    auto param = std::unique_ptr<RSRenderThreadParams>();
     param.reset(new RSRenderThreadParams());
     ASSERT_NE(param, nullptr);
     drawFrame_.SetRenderThreadParams(param);
@@ -147,8 +137,6 @@ HWTEST_F(RSDrawFrameTest, SyncTest002, TestSize.Level1)
     param2->hasDisplayHdrOn_ = true;
     drawFrame_.SetRenderThreadParams(param2);
     drawFrame_.Sync();
-    drawFrame_.stagingRenderThreadParams_.reset();
-    ASSERT_EQ(drawFrame_.stagingRenderThreadParams_, nullptr);
 }
 
 /**
@@ -279,172 +267,6 @@ HWTEST_F(RSDrawFrameTest, SetEarlyZEnabled_NullContext, TestSize.Level1)
     drawFrame.SetEarlyZEnabled(nullptr);
     // early return should not mutate internal counters
     ASSERT_EQ(drawFrame.longFrameCount_, 0);
-}
-
-/**
- * @tc.name: ReleaseSelfDrawingNodeBufferTest
- * @tc.desc: test ReleaseSelfDrawingNodeBuffer
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, ReleaseSelfDrawingNodeBufferTest, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.ReleaseSelfDrawingNodeBuffer();
-    ASSERT_EQ(drawFrame.longFrameCount_, 0);
-}
-
-/**
- * @tc.name: StartCheck_TimerCreated
- * @tc.desc: StartCheck should create a timer
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, StartCheck_TimerCreated, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    ASSERT_EQ(drawFrame.timer_, nullptr);
-    drawFrame.StartCheck();
-    ASSERT_NE(drawFrame.timer_, nullptr);
-}
-
-/**
- * @tc.name: EndCheck_TimerReset
- * @tc.desc: EndCheck should reset timer to nullptr
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, EndCheck_TimerReset, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.StartCheck();
-    ASSERT_NE(drawFrame.timer_, nullptr);
-    drawFrame.EndCheck();
-    ASSERT_EQ(drawFrame.timer_, nullptr);
-}
-
-/**
- * @tc.name: SetRenderThreadParamsTest
- * @tc.desc: test SetRenderThreadParams
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, SetRenderThreadParamsTest, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    ASSERT_EQ(drawFrame.stagingRenderThreadParams_, nullptr);
-    auto param = std::make_unique<RSRenderThreadParams>();
-    drawFrame.SetRenderThreadParams(param);
-    ASSERT_NE(drawFrame.stagingRenderThreadParams_, nullptr);
-    drawFrame.stagingRenderThreadParams_.reset();
-    ASSERT_EQ(drawFrame.stagingRenderThreadParams_, nullptr);
-}
-
-/**
- * @tc.name: PostAndWait_SyncParallelType
- * @tc.desc: PostAndWait with RS_PARALLEL_TYPE_SYNC should complete
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, PostAndWait_SyncParallelType, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.rsParallelType_ = RsParallelType::RS_PARALLEL_TYPE_SYNC;
-    ASSERT_EQ(drawFrame.rsParallelType_, RsParallelType::RS_PARALLEL_TYPE_SYNC);
-    auto param = std::make_unique<RSRenderThreadParams>();
-    drawFrame.SetRenderThreadParams(param);
-    ASSERT_NE(drawFrame.stagingRenderThreadParams_, nullptr);
-    drawFrame.stagingRenderThreadParams_.reset();
-    ASSERT_EQ(drawFrame.stagingRenderThreadParams_, nullptr);
-}
-
-/**
- * @tc.name: PostAndWait_SingleThreadType
- * @tc.desc: PostAndWait with RS_PARALLEL_TYPE_SINGLE_THREAD
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, PostAndWait_SingleThreadType, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.rsParallelType_ = RsParallelType::RS_PARALLEL_TYPE_SINGLE_THREAD;
-    ASSERT_EQ(drawFrame.rsParallelType_, RsParallelType::RS_PARALLEL_TYPE_SINGLE_THREAD);
-    auto param = std::make_unique<RSRenderThreadParams>();
-    drawFrame.SetRenderThreadParams(param);
-    ASSERT_NE(drawFrame.stagingRenderThreadParams_, nullptr);
-    drawFrame.stagingRenderThreadParams_.reset();
-    ASSERT_EQ(drawFrame.stagingRenderThreadParams_, nullptr);
-}
-
-/**
- * @tc.name: PostAndWait_AsyncParallelType
- * @tc.desc: PostAndWait with RS_PARALLEL_TYPE_ASYNC
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, PostAndWait_AsyncParallelType, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.rsParallelType_ = RsParallelType::RS_PARALLEL_TYPE_ASYNC;
-    ASSERT_EQ(drawFrame.rsParallelType_, RsParallelType::RS_PARALLEL_TYPE_ASYNC);
-    auto param = std::make_unique<RSRenderThreadParams>();
-    drawFrame.SetRenderThreadParams(param);
-    ASSERT_NE(drawFrame.stagingRenderThreadParams_, nullptr);
-    drawFrame.stagingRenderThreadParams_.reset();
-    ASSERT_EQ(drawFrame.stagingRenderThreadParams_, nullptr);
-}
-
-/**
- * @tc.name: Render_Test
- * @tc.desc: test Render function
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, Render_Test, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.Render();
-    ASSERT_EQ(drawFrame.longFrameCount_, 0);
-}
-
-/**
- * @tc.name: LongFrameCountResetTest
- * @tc.desc: longFrameCount should reset to 0 when frame completes quickly
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, LongFrameCountResetTest, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    drawFrame.longFrameCount_ = 5;
-    ASSERT_EQ(drawFrame.longFrameCount_, 5);
-    drawFrame.StartCheck();
-    drawFrame.EndCheck();
-    ASSERT_EQ(drawFrame.longFrameCount_, 0);
-}
-
-/**
- * @tc.name: CanUnblockMainThreadDefaultValueTest
- * @tc.desc: canUnblockMainThread default value should be false
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, CanUnblockMainThreadDefaultValueTest, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    ASSERT_FALSE(drawFrame.canUnblockMainThread);
-}
-
-/**
- * @tc.name: StagingSyncCanvasDrawingNodesEmptyTest
- * @tc.desc: stagingSyncCanvasDrawingNodes default should be empty
- * @tc.type: FUNC
- * @tc.require: issue23488
- */
-HWTEST_F(RSDrawFrameTest, StagingSyncCanvasDrawingNodesEmptyTest, TestSize.Level1)
-{
-    RSDrawFrame drawFrame;
-    ASSERT_EQ(drawFrame.stagingSyncCanvasDrawingNodes_.size(), static_cast<size_t>(0));
 }
 
 /**

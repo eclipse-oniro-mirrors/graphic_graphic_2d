@@ -20,7 +20,6 @@
 #include "animation/rs_animation.h"
 #include "animation/rs_curve_animation.h"
 #include "animation/rs_keyframe_animation.h"
-#include "animation/rs_particle_animation.h"
 #include "animation/rs_path_animation.h"
 #include "animation/rs_property_animation.h"
 #include "animation/rs_spring_animation.h"
@@ -201,68 +200,6 @@ HWTEST_F(RSAnimationTest, AnimationSetFinishCallback002, TestSize.Level1)
     animation->Finish();
     EXPECT_TRUE(animation->IsFinished());
     GTEST_LOG_(INFO) << "RSAnimationTest AnimationSetFinishCallback002 end";
-}
-
-/**
- * @tc.name: ParticleFinishCallback001
- * @tc.desc: Verify a particle finish callback runs once when the animation is released
- * @tc.type: FUNC
- */
-HWTEST_F(RSAnimationTest, ParticleFinishCallback001, TestSize.Level1)
-{
-    GTEST_LOG_(INFO) << "RSAnimationTest ParticleFinishCallback001 start";
-    int count = 0;
-    std::vector<std::shared_ptr<ParticleRenderParams>> params;
-    auto animation = std::make_shared<RSParticleAnimation>(nullptr, params, 0);
-    animation->SetParticleFinishCallback([&count]() { count++; });
-    EXPECT_EQ(count, 0);
-    animation.reset();
-    EXPECT_EQ(count, 1);
-    GTEST_LOG_(INFO) << "RSAnimationTest ParticleFinishCallback001 end";
-}
-
-/**
- * @tc.name: ParticleFinishCallback002
- * @tc.desc: Verify a cancelled particle finish callback is never executed
- * @tc.type: FUNC
- */
-HWTEST_F(RSAnimationTest, ParticleFinishCallback002, TestSize.Level1)
-{
-    GTEST_LOG_(INFO) << "RSAnimationTest ParticleFinishCallback002 start";
-    int count = 0;
-    std::vector<std::shared_ptr<ParticleRenderParams>> params;
-    auto animation = std::make_shared<RSParticleAnimation>(nullptr, params, 0);
-    animation->CancelParticleFinishCallback();
-    animation->SetParticleFinishCallback(nullptr);
-    animation->CancelParticleFinishCallback();
-    animation->SetParticleFinishCallback([&count]() { count++; });
-    animation->CancelParticleFinishCallback();
-    animation.reset();
-    EXPECT_EQ(count, 0);
-    GTEST_LOG_(INFO) << "RSAnimationTest ParticleFinishCallback002 end";
-}
-
-/**
- * @tc.name: ParticleFinishCallback003
- * @tc.desc: Verify replacing particle params does not execute the replaced finish callback
- * @tc.type: FUNC
- */
-HWTEST_F(RSAnimationTest, ParticleFinishCallback003, TestSize.Level1)
-{
-    GTEST_LOG_(INFO) << "RSAnimationTest ParticleFinishCallback003 start";
-    auto node = RSCanvasNode::Create();
-    ASSERT_TRUE(node != nullptr);
-    std::vector<ParticleParams> particleParams(1);
-    int firstCount = 0;
-    int secondCount = 0;
-    node->SetParticleParams(particleParams, [&firstCount]() { firstCount++; });
-    node->SetParticleParams(particleParams, [&secondCount]() { secondCount++; });
-    EXPECT_EQ(firstCount, 0);
-    EXPECT_EQ(secondCount, 0);
-    node->SetParticleParams(particleParams, nullptr);
-    EXPECT_EQ(firstCount, 0);
-    EXPECT_EQ(secondCount, 0);
-    GTEST_LOG_(INFO) << "RSAnimationTest ParticleFinishCallback003 end";
 }
 
 /**

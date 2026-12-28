@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <limits>
+
 #include "gtest/gtest.h"
 #include "feature/occlusion_culling/rs_occlusion_node.h"
 
@@ -20,6 +22,7 @@
 #include "effect/rs_render_shape_base.h"
 #include "modifier/rs_property.h"
 #include "pipeline/rs_render_node.h"
+#include "utils/matrix.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -1561,6 +1564,36 @@ HWTEST_F(RSOcclusionNodeTest, ComputeOuter_WithInvalidRect, TestSize.Level1)
 }
 
 /*
+ * @tc.name: ComputeOuter_WithNaNRect
+ * @tc.desc: Test ComputeOuter returns the maximum valid rect when drawRect contains NaN
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, ComputeOuter_WithNaNRect, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    RectF nanRect{std::numeric_limits<float>::quiet_NaN(), 0, 10, 10};
+    RectI16 result = rootNode->ComputeOuter(nanRect);
+    EXPECT_EQ(result, OcclusionNode::GetMaxValidRectI().ConvertTo<int16_t>());
+}
+
+/*
+ * @tc.name: ComputeOuter_WithInfRect
+ * @tc.desc: Test ComputeOuter returns the maximum valid rect when drawRect contains infinity
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, ComputeOuter_WithInfRect, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    RectF infRect{0, 0, std::numeric_limits<float>::infinity(), 10};
+    RectI16 result = rootNode->ComputeOuter(infRect);
+    EXPECT_EQ(result, OcclusionNode::GetMaxValidRectI().ConvertTo<int16_t>());
+}
+
+/*
  * @tc.name: ComputeInner_WithEmptyRect
  * @tc.desc: Test ComputeInner(RectF, Vector4f) when drawRect is empty
  * @tc.type: FUNC
@@ -1589,6 +1622,38 @@ HWTEST_F(RSOcclusionNodeTest, ComputeInner_WithInvalidRect, TestSize.Level1)
     RectF invalidRect{10, 10, -5, 20};
     Vector4f cornerRadius{0, 0, 0, 0};
     RectI16 result = rootNode->ComputeInner(invalidRect, cornerRadius);
+    EXPECT_TRUE(result.IsEmpty());
+}
+
+/*
+ * @tc.name: ComputeInner_WithNaNRect
+ * @tc.desc: Test ComputeInner returns an empty rect when drawRect contains NaN
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, ComputeInner_WithNaNRect, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    RectF nanRect{std::numeric_limits<float>::quiet_NaN(), 0, 10, 10};
+    Vector4f cornerRadius{0, 0, 0, 0};
+    RectI16 result = rootNode->ComputeInner(nanRect, cornerRadius);
+    EXPECT_TRUE(result.IsEmpty());
+}
+
+/*
+ * @tc.name: ComputeInner_WithInvalidCornerRadius
+ * @tc.desc: Test ComputeInner returns an empty rect when cornerRadius contains NaN
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, ComputeInner_WithInvalidCornerRadius, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    RectF validRect{10, 10, 100, 100};
+    Vector4f cornerRadius{0, 0, 0, std::numeric_limits<float>::quiet_NaN()};
+    RectI16 result = rootNode->ComputeInner(validRect, cornerRadius);
     EXPECT_TRUE(result.IsEmpty());
 }
 
@@ -1676,10 +1741,76 @@ HWTEST_F(RSOcclusionNodeTest, CollectNodeProperties_FilterRectCollectedWhenIgnor
 
     renderNode->nodeGroupType_ = RSRenderNode::NodeGroupType::GROUPED_BY_ANIM;
     renderNode->isTextureExportNode_ = true;
-    childNode->CollectNodeProperties(*renderNode);
+    childNode->CollectNodeProperties(*renderNode, Drawing::Matrix());
 
     EXPECT_TRUE(childNode->isSubTreeIgnored_);
     EXPECT_FALSE(childNode->filterRect_.IsEmpty());
+    EXPECT_EQ(childNode->filterRect_, RectI16(5, 5, 50, 50));
+}
+
+/*
+ * @tc.name: CollectNodeProperties_WithUnavailableRootInverse
+ * @tc.desc: Test filterRect_ is set to the maximum valid rect when root abs matrix inverse is unavailable
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, CollectNodeProperties_WithUnavailableRootInverse, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    std::shared_ptr<OcclusionNode> childNode =
+        std::make_shared<OcclusionNode>(firstNodeId, RSRenderNodeType::CANVAS_NODE);
+    childNode->parentOcNode_ = rootNode;
+
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(firstNodeId);
+    renderNode->GetFilterRegionInfo().filterRegion_ = RectI(5, 5, 50, 50);
+    childNode->CollectNodeProperties(*renderNode, std::nullopt);
+
+    EXPECT_EQ(childNode->filterRect_, OcclusionNode::GetMaxValidRectI().ConvertTo<int16_t>());
+}
+
+/*
+ * @tc.name: CollectNodeProperties_WithEmptyFilterRegionAndUnavailableRootInverse
+ * @tc.desc: Test filterRect_ stays empty when filter region is empty even if root inverse is unavailable
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, CollectNodeProperties_WithEmptyFilterRegionAndUnavailableRootInverse, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    std::shared_ptr<OcclusionNode> childNode =
+        std::make_shared<OcclusionNode>(firstNodeId, RSRenderNodeType::CANVAS_NODE);
+    childNode->parentOcNode_ = rootNode;
+
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(firstNodeId);
+    childNode->CollectNodeProperties(*renderNode, std::nullopt);
+
+    EXPECT_TRUE(childNode->filterRect_.IsEmpty());
+}
+
+/*
+ * @tc.name: CollectNodeProperties_WithNonIdentityRootInverse
+ * @tc.desc: Test filterRegion_ is mapped from absolute coordinate to app coordinate by root inverse
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, CollectNodeProperties_WithNonIdentityRootInverse, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::ROOT_NODE);
+    std::shared_ptr<OcclusionNode> childNode =
+        std::make_shared<OcclusionNode>(firstNodeId, RSRenderNodeType::CANVAS_NODE);
+    childNode->parentOcNode_ = rootNode;
+
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(firstNodeId);
+    renderNode->GetFilterRegionInfo().filterRegion_ = RectI(150, 150, 10, 10);
+    Drawing::Matrix rootAbsMatrixInverse;
+    rootAbsMatrixInverse.SetMatrix(1.f, 0.f, -100.f, 0.f, 1.f, -50.f, 0.f, 0.f, 1.f);
+    childNode->CollectNodeProperties(*renderNode, rootAbsMatrixInverse);
+
+    // srcRect: (150, 150, 10, 10)， Matrix: (1.f, 0.f, -100.f, 0.f, 1.f, -50.f, 0.f, 0.f, 1.f)
+    EXPECT_EQ(childNode->filterRect_, RectI16(50, 100, 10, 10));
 }
 
 /*
@@ -1775,6 +1906,78 @@ HWTEST_F(RSOcclusionNodeTest, CalculateDrawRect_WithFrameOffsetY, TestSize.Level
 
     rootNode->CollectNodeProperties(*renderNode);
 
+    EXPECT_FLOAT_EQ(rootNode->localPosition_.y_, 20.0f);
+}
+
+/*
+ * @tc.name: CalculateDrawRect_WithNaNFrameOffsetX
+ * @tc.desc: Test CalculateDrawRect ignores the subtree when FrameOffsetX is NaN
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, CalculateDrawRect_WithNaNFrameOffsetX, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::CANVAS_NODE);
+    std::shared_ptr<OcclusionNode> parentOcNode =
+        std::make_shared<OcclusionNode>(parentId, RSRenderNodeType::ROOT_NODE);
+    rootNode->parentOcNode_ = parentOcNode;
+
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(nodeId);
+    renderNode->renderProperties_.SetBounds(Vector4f{0, 0, 100, 100});
+    renderNode->renderProperties_.frameOffsetX_ = std::numeric_limits<float>::quiet_NaN();
+
+    rootNode->CollectNodeProperties(*renderNode);
+
+    EXPECT_TRUE(rootNode->isSubTreeIgnored_);
+}
+
+/*
+ * @tc.name: CalculateDrawRect_WithNaNFrameOffsetY
+ * @tc.desc: Test CalculateDrawRect ignores the subtree when FrameOffsetY is NaN
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, CalculateDrawRect_WithNaNFrameOffsetY, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::CANVAS_NODE);
+    std::shared_ptr<OcclusionNode> parentOcNode =
+        std::make_shared<OcclusionNode>(parentId, RSRenderNodeType::ROOT_NODE);
+    rootNode->parentOcNode_ = parentOcNode;
+
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(nodeId);
+    renderNode->renderProperties_.SetBounds(Vector4f{0, 0, 100, 100});
+    renderNode->renderProperties_.frameOffsetY_ = std::numeric_limits<float>::quiet_NaN();
+
+    rootNode->CollectNodeProperties(*renderNode);
+
+    EXPECT_TRUE(rootNode->isSubTreeIgnored_);
+}
+
+/*
+ * @tc.name: CalculateDrawRect_WithFiniteFrameOffset
+ * @tc.desc: Test CalculateDrawRect keeps the subtree when FrameOffsetX/Y are finite
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionNodeTest, CalculateDrawRect_WithFiniteFrameOffset, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::CANVAS_NODE);
+    std::shared_ptr<OcclusionNode> parentOcNode =
+        std::make_shared<OcclusionNode>(parentId, RSRenderNodeType::ROOT_NODE);
+    rootNode->parentOcNode_ = parentOcNode;
+
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(nodeId);
+    renderNode->renderProperties_.SetBounds(Vector4f{0, 0, 100, 100});
+    renderNode->renderProperties_.frameOffsetX_ = 10.0f;
+    renderNode->renderProperties_.frameOffsetY_ = 20.0f;
+
+    rootNode->CollectNodeProperties(*renderNode);
+
+    EXPECT_FALSE(rootNode->isSubTreeIgnored_);
+    EXPECT_FLOAT_EQ(rootNode->localPosition_.x_, 10.0f);
     EXPECT_FLOAT_EQ(rootNode->localPosition_.y_, 20.0f);
 }
 

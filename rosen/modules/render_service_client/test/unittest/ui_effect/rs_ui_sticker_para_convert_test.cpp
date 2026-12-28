@@ -36,6 +36,22 @@ std::shared_ptr<Media::PixelMap> MakeStickerPixelMap(int32_t width = 16, int32_t
     return std::shared_ptr<Media::PixelMap>(Media::PixelMap::Create(opts));
 }
 
+void SetAllEmbossFields(const std::shared_ptr<StickerEmbossPara>& para,
+    const std::shared_ptr<Media::PixelMap>& sticker)
+{
+    para->SetSticker(sticker);
+    para->SetOutlineWidth(2.0f);
+    para->SetRefractionRate(0.4f);
+    para->SetDirIntensity(0.7f);
+    para->SetEdgeLightWidth(5.0f);
+    para->SetEdgeLightFeatherRate(0.6f);
+    para->SetEdgeLightIntensity(Vector2f(0.8f, 0.3f));
+    para->SetSpotLightCenter(Vector2f(0.25f, 0.75f));
+    para->SetSpotLightIntensity(1.2f);
+    para->SetSpecPow(8.0f);
+    para->SetSpecIntensity(0.9f);
+}
+
 void SetAllLaserFields(const std::shared_ptr<StickerLaserShaderEffectPara>& para,
     const std::shared_ptr<Media::PixelMap>& sticker)
 {
@@ -70,6 +86,59 @@ HWTEST_F(RSUIStickerParaConvertTest, CreateStickerEmbossFilterByType001, TestSiz
     ASSERT_NE(filter, nullptr);
     auto embossFilter = std::static_pointer_cast<RSNGStickerEmbossFilter>(filter);
     EXPECT_NE(embossFilter, nullptr);
+}
+
+/**
+ * @tc.name: ConvertStickerEmbossParaFull001
+ * @tc.desc: Verify all 11 emboss para fields are mapped onto the NG filter tags
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIStickerParaConvertTest, ConvertStickerEmbossParaFull001, TestSize.Level1)
+{
+    auto para = std::make_shared<StickerEmbossPara>();
+    ASSERT_NE(para, nullptr);
+    auto sticker = MakeStickerPixelMap();
+    ASSERT_NE(sticker, nullptr);
+    SetAllEmbossFields(para, sticker);
+
+    auto filter = RSNGFilterBase::Create(para);
+    ASSERT_NE(filter, nullptr);
+    auto embossFilter = std::static_pointer_cast<RSNGStickerEmbossFilter>(filter);
+    ASSERT_NE(embossFilter, nullptr);
+
+    EXPECT_EQ(embossFilter->Getter<StickerEmbossStickerTag>()->Get(), sticker);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossOutlineWidthTag>()->Get(), 2.0f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossRefractionRateTag>()->Get(), 0.4f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossDirIntensityTag>()->Get(), 0.7f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossEdgeLightWidthTag>()->Get(), 5.0f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossEdgeLightFeatherRateTag>()->Get(), 0.6f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossEdgeLightIntensityTag>()->Get().x_, 0.8f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossEdgeLightIntensityTag>()->Get().y_, 0.3f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossSpotLightCenterTag>()->Get().x_, 0.25f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossSpotLightCenterTag>()->Get().y_, 0.75f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossSpotLightIntensityTag>()->Get(), 1.2f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossSpecPowTag>()->Get(), 8.0f);
+    EXPECT_FLOAT_EQ(embossFilter->Getter<StickerEmbossSpecIntensityTag>()->Get(), 0.9f);
+}
+
+/**
+ * @tc.name: ConvertStickerEmbossParaNull001
+ * @tc.desc: Verify the UI filter factory rejects a null para
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIStickerParaConvertTest, ConvertStickerEmbossParaNull001, TestSize.Level1)
+{
+    EXPECT_EQ(RSNGFilterBase::Create(nullptr), nullptr);
+}
+
+/**
+ * @tc.name: ConvertStickerEmbossParaUnknownType001
+ * @tc.desc: Verify the UI filter factory rejects an unregistered effect type
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIStickerParaConvertTest, ConvertStickerEmbossParaUnknownType001, TestSize.Level1)
+{
+    EXPECT_EQ(RSNGFilterBase::Create(RSNGEffectType::INVALID), nullptr);
 }
 
 /**

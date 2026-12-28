@@ -24,7 +24,9 @@
 #include "composer/composer_service/external_depend/engine/rs_uni_render_engine.h"
 #include "platform/common/rs_system_properties.h"
 #include "platform/ohos/backend/rs_surface_ohos_raster.h"
+#ifdef RS_ENABLE_VK
 #include "platform/ohos/backend/rs_surface_ohos_vulkan.h"
+#endif
 #include "render_context/render_context.h"
 #include "pipeline/render_thread/rs_render_engine.h"
 
@@ -448,7 +450,7 @@ HWTEST_F(RSSplitSurfaceBufferTest, SplitSurfaceRenderListener001_ExpiredHandler,
 }
 
 /*
- * ── Destructor ────────────────────────────────────────────────
+ * ── Destructor ────────────────────────────────
  */
 
 /**

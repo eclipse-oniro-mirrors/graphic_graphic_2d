@@ -150,6 +150,32 @@ HWTEST_F(RSStickerParaTest, StickerEmbossParaMarshallingUnsupported001, TestSize
 }
 
 /**
+ * @tc.name: StickerEmbossParaCreateNGFilter001
+ * @tc.desc: Verify RSNGFilterBase::Create converts a StickerEmbossPara
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSStickerParaTest, StickerEmbossParaCreateNGFilter001, TestSize.Level1)
+{
+    auto para = std::make_shared<StickerEmbossPara>();
+    ASSERT_NE(para, nullptr);
+    auto sticker = MakeStickerPixelMap();
+    ASSERT_NE(sticker, nullptr);
+    SetAllEmbossFields(para, sticker);
+    auto filter = RSNGFilterBase::Create(para);
+    EXPECT_NE(filter, nullptr);
+}
+
+/**
+ * @tc.name: StickerEmbossParaCreateNGFilterNull001
+ * @tc.desc: Verify RSNGFilterBase::Create rejects a null para
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSStickerParaTest, StickerEmbossParaCreateNGFilterNull001, TestSize.Level1)
+{
+    EXPECT_EQ(RSNGFilterBase::Create(nullptr), nullptr);
+}
+
+/**
  * @tc.name: FilterAddStickerEmbossPara001
  * @tc.desc: Verify Filter accepts a StickerEmbossPara
  * @tc.type: FUNC

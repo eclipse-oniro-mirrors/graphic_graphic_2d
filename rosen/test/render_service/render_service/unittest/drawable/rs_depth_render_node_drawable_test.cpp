@@ -16,12 +16,13 @@
 #include "gtest/gtest.h"
 #include "drawable/rs_depth_render_node_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
+#include "engine/rs_uni_render_engine.h"
 #include "params/rs_depth_render_params.h"
-#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
+#include "params/rs_render_thread_params.h"
 #include "pipeline/render_thread/rs_render_engine.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
+#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "pipeline/rs_render_node_gc.h"
-#include "pipeline/rs_render_node_map.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -30,32 +31,6 @@ using namespace OHOS::Rosen::DrawableV2;
 namespace OHOS::Rosen {
 constexpr int32_t DEFAULT_CANVAS_SIZE = 100;
 constexpr NodeId DEFAULT_ID = 0xFFFF;
-
-void CleanUpUniRenderEngine(RSUniRenderThread& rtThread);
-
-void CleanUpUniRenderEngine(RSUniRenderThread& rtThread)
-{
-    auto* engine = rtThread.uniRenderEngine_.get();
-    if (engine == nullptr) {
-        rtThread.uniRenderEngine_ = nullptr;
-        return;
-    }
-    if (engine->renderContext_) {
-        engine->renderContext_->drGPUContext_ = nullptr;
-        engine->renderContext_ = nullptr;
-    }
-    if (engine->protectedRenderContext_) {
-        engine->protectedRenderContext_->drGPUContext_ = nullptr;
-        engine->protectedRenderContext_ = nullptr;
-    }
-    engine->skContext_ = nullptr;
-    engine->imageManager_ = nullptr;
-    engine->gpuCacheManager_ = nullptr;
-#ifdef USE_VIDEO_PROCESSING_ENGINE
-    engine->colorSpaceConverterDisplay_ = nullptr;
-#endif
-    rtThread.uniRenderEngine_ = nullptr;
-}
 
 class RSDepthRenderNodeDrawableTest : public testing::Test {
 public:
@@ -209,7 +184,7 @@ HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithNullRenderEngine, TestSize.Lev
     depthParams->depthSrcSurfaceDrawable_ = std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawableBase);
 
     // Ensure render engine is null
-    CleanUpUniRenderEngine(RSUniRenderThread::Instance());
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
 
     depthDrawable_->OnDraw(*canvas_);
 
@@ -239,14 +214,12 @@ HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithNullImage, TestSize.Level1)
     std::shared_ptr<RSRenderNodeDrawableAdapter> surfaceDrawableBase = surfaceDrawable;
     depthParams->depthSrcSurfaceDrawable_ = std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawableBase);
 
-    CleanUpUniRenderEngine(RSUniRenderThread::Instance());
     RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
 
     depthDrawable_->OnDraw(*canvas_);
 
     // Should log info when depth surface image is nullptr
     EXPECT_EQ(depthParams->GetDepthImage(), nullptr);
-    CleanUpUniRenderEngine(RSUniRenderThread::Instance());
 }
 
 /**
@@ -581,69 +554,171 @@ HWTEST_F(RSDepthRenderNodeDrawableTest, MultipleDrawablesThreadSafe, TestSize.Le
         EXPECT_EQ(depthParams->GetDepthImage(), nullptr);
     }
 }
-
 /**
- * @tc.name: RSDepthRenderNodeDrawableVirtualScreenParallelManager1
- * @tc.desc: Test OnDraw is thread-safe with multiple drawables
+ * @tc.name: OnDrawWithVirtualScreenEngineFound
+ * @tc.desc: Test OnDraw when uniParam and its virtual screen manager are set and
+ *           GetRenderEngineByTid succeeds (if (!engineFound) is false): the per-virtual-screen
+ *           engine from the manager is used and the global render engine is not consulted.
  * @tc.type: FUNC
- * @tc.require: issueICWNX9
+ * @tc.require: issueIAXXXX
  */
-HWTEST_F(RSDepthRenderNodeDrawableTest, RSDepthRenderNodeDrawableVirtualScreenParallelManager1,
-    TestSize.Level1)
+HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithVirtualScreenEngineFound, TestSize.Level1)
 {
     ASSERT_NE(depthDrawable_, nullptr);
     ASSERT_NE(depthDrawable_->renderParams_, nullptr);
-
     auto depthParams = static_cast<RSDepthRenderParams*>(depthDrawable_->renderParams_.get());
     ASSERT_NE(depthParams, nullptr);
 
-    // Create a surface drawadble
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_ID + 1);
     auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(
         RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
     surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(DEFAULT_ID + 1);
+    depthParams->depthSrcSurfaceDrawable_ =
+        std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawable);
 
-    std::shared_ptr<RSRenderNodeDrawableAdapter> surfaceDrawableBase = surfaceDrawable;
-    depthParams->depthSrcSurfaceDrawable_ = std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawableBase);
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>();
+    auto engine = std::make_shared<RSUniRenderEngine>();
+    manager->tidToUniRenderEngineMap_[-250] = engine;
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->SetVirtualScreenParallelManager(manager);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr; // global engine must not be used
+    canvas_->SetParallelThreadIdx(250);
 
-    auto& rtThread = RSUniRenderThread::Instance();
-    auto renderThreadParams = std::make_unique<RSRenderThreadParams>();
-    auto virtualScreenParallelManager = std::make_shared<RSVirtualScreenParallelManager>();
-    renderThreadParams->SetVirtualScreenParallelManager(virtualScreenParallelManager);
-    rtThread.Sync(std::move(renderThreadParams));
+    EXPECT_NO_FATAL_FAILURE(depthDrawable_->OnDraw(*canvas_));
 
-    depthDrawable_->OnDraw(*canvas_);
+    RSUniRenderThread::Instance().Sync(nullptr);
 }
 
 /**
- * @tc.name: RSDepthRenderNodeDrawableVirtualScreenParallelManager2
- * @tc.desc: Test OnDraw is thread-safe with multiple drawables
+ * @tc.name: OnDrawWithVirtualScreenEngineMissing
+ * @tc.desc: Test OnDraw when GetRenderEngineByTid fails (if (!engineFound) is true) and the
+ *           parallel thread index is inside the virtual screen range (if
+ *           (IsVirtualScreenThreadIndex) is true): OnDraw skips the depth surface image
+ *           creation and returns early, leaving the global engine unused.
  * @tc.type: FUNC
- * @tc.require: issueICWNX9
+ * @tc.require: issueIAXXXX
  */
-HWTEST_F(RSDepthRenderNodeDrawableTest, RSDepthRenderNodeDrawableVirtualScreenParallelManager2,
-    TestSize.Level1)
+HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithVirtualScreenEngineMissing, TestSize.Level1)
 {
     ASSERT_NE(depthDrawable_, nullptr);
     ASSERT_NE(depthDrawable_->renderParams_, nullptr);
-
     auto depthParams = static_cast<RSDepthRenderParams*>(depthDrawable_->renderParams_.get());
     ASSERT_NE(depthParams, nullptr);
 
-    // Create a surface drawadble
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_ID + 1);
     auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(
         RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
     surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(DEFAULT_ID + 1);
+    depthParams->depthSrcSurfaceDrawable_ =
+        std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawable);
 
-    std::shared_ptr<RSRenderNodeDrawableAdapter> surfaceDrawableBase = surfaceDrawable;
-    depthParams->depthSrcSurfaceDrawable_ = std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawableBase);
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>(); // no engine for tid -250
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->SetVirtualScreenParallelManager(manager);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
+    canvas_->SetParallelThreadIdx(250);
 
-    auto& rtThread = RSUniRenderThread::Instance();
-    auto renderThreadParams = std::make_unique<RSRenderThreadParams>();
-    renderThreadParams->SetVirtualScreenParallelManager(nullptr);
-    rtThread.Sync(std::move(renderThreadParams));
+    EXPECT_NO_FATAL_FAILURE(depthDrawable_->OnDraw(*canvas_));
+    EXPECT_EQ(depthParams->GetDepthImage(), nullptr);
 
-    depthDrawable_->OnDraw(*canvas_);
+    RSUniRenderThread::Instance().Sync(nullptr);
+}
+
+/**
+ * @tc.name: OnDrawWithRegularThreadEngineMissing
+ * @tc.desc: Test OnDraw when GetRenderEngineByTid fails (if (!engineFound) is true) and the
+ *           parallel thread index is outside the virtual screen range (if
+ *           (IsVirtualScreenThreadIndex) is false): the global render engine is used as fallback.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithRegularThreadEngineMissing, TestSize.Level1)
+{
+    ASSERT_NE(depthDrawable_, nullptr);
+    ASSERT_NE(depthDrawable_->renderParams_, nullptr);
+    auto depthParams = static_cast<RSDepthRenderParams*>(depthDrawable_->renderParams_.get());
+    ASSERT_NE(depthParams, nullptr);
+
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_ID + 1);
+    auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(
+        RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(DEFAULT_ID + 1);
+    depthParams->depthSrcSurfaceDrawable_ =
+        std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawable);
+
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>(); // no engine for tid -100
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->SetVirtualScreenParallelManager(manager);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    canvas_->SetParallelThreadIdx(100);
+
+    EXPECT_NO_FATAL_FAILURE(depthDrawable_->OnDraw(*canvas_));
+
+    RSUniRenderThread::Instance().Sync(nullptr);
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
+}
+
+/**
+ * @tc.name: OnDrawWithoutThreadParamsVirtualIndex
+ * @tc.desc: Test OnDraw when RSRenderThreadParams is null (if (uniParam) is false,
+ *           engineFound stays false) and the parallel thread index is inside the virtual
+ *           screen range: OnDraw skips the depth surface image creation and returns early.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithoutThreadParamsVirtualIndex, TestSize.Level1)
+{
+    ASSERT_NE(depthDrawable_, nullptr);
+    ASSERT_NE(depthDrawable_->renderParams_, nullptr);
+    auto depthParams = static_cast<RSDepthRenderParams*>(depthDrawable_->renderParams_.get());
+    ASSERT_NE(depthParams, nullptr);
+
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_ID + 1);
+    auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(
+        RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(DEFAULT_ID + 1);
+    depthParams->depthSrcSurfaceDrawable_ =
+        std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawable);
+
+    RSUniRenderThread::Instance().Sync(nullptr);
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
+    canvas_->SetParallelThreadIdx(250);
+
+    EXPECT_NO_FATAL_FAILURE(depthDrawable_->OnDraw(*canvas_));
+    EXPECT_EQ(depthParams->GetDepthImage(), nullptr);
+}
+
+/**
+ * @tc.name: OnDrawWithoutThreadParamsRegularIndex
+ * @tc.desc: Test OnDraw when RSRenderThreadParams is null (if (uniParam) is false,
+ *           engineFound stays false) and the parallel thread index is outside the virtual
+ *           screen range: the global render engine is used as fallback.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSDepthRenderNodeDrawableTest, OnDrawWithoutThreadParamsRegularIndex, TestSize.Level1)
+{
+    ASSERT_NE(depthDrawable_, nullptr);
+    ASSERT_NE(depthDrawable_->renderParams_, nullptr);
+    auto depthParams = static_cast<RSDepthRenderParams*>(depthDrawable_->renderParams_.get());
+    ASSERT_NE(depthParams, nullptr);
+
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_ID + 1);
+    auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(
+        RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(DEFAULT_ID + 1);
+    depthParams->depthSrcSurfaceDrawable_ =
+        std::weak_ptr<RSRenderNodeDrawableAdapter>(surfaceDrawable);
+
+    RSUniRenderThread::Instance().Sync(nullptr);
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    canvas_->SetParallelThreadIdx(100);
+
+    EXPECT_NO_FATAL_FAILURE(depthDrawable_->OnDraw(*canvas_));
+
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
 }
 } // namespace OHOS::Rosen

@@ -84,6 +84,50 @@ HWTEST_F(RSOcclusionHandlerTest, CollectNode_WithRootNodeId_EqualsNodeCreate, Te
     rsOcclusionHandler->CollectNode(node);
     ASSERT_NE(rsOcclusionHandler->rootOcclusionNode_, nullptr);
     EXPECT_EQ(rsOcclusionHandler->rootOcclusionNode_->id_, nodeId);
+    EXPECT_TRUE(rsOcclusionHandler->rootAbsMatrixInverse_.has_value());
+}
+
+/*
+ * @tc.name: CollectNode_WithUnavailableRootAbsMatrixInverse
+ * @tc.desc: Test root abs matrix inverse is empty when the root abs matrix is not invertible
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionHandlerTest, CollectNode_WithUnavailableRootAbsMatrixInverse, TestSize.Level1)
+{
+    RSRenderNode node(nodeId);
+    node.instanceRootNodeId_ = nodeId;
+    rsOcclusionHandler->rootNodeId_ = nodeId;
+    node.renderProperties_.boundsGeo_->absMatrix_ = Drawing::Matrix();
+    node.renderProperties_.boundsGeo_->absMatrix_->SetMatrix(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f);
+    rsOcclusionHandler->CollectNode(node);
+    EXPECT_FALSE(rsOcclusionHandler->rootAbsMatrixInverse_.has_value());
+}
+
+/*
+ * @tc.name: CollectSubTree_RefreshRootAbsMatrixInverse
+ * @tc.desc: Test CollectSubTree refreshes the root abs matrix inverse when the subtree does not need prepare
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSOcclusionHandlerTest, CollectSubTree_RefreshRootAbsMatrixInverse, TestSize.Level1)
+{
+    RSRenderNode node(nodeId);
+    rsOcclusionHandler->rootNodeId_ = nodeId;
+    // CollectSubTree is the only place that refreshes the inverse for a skipped subtree, so make sure the
+    // refresh really happens even if the handler still holds the identity inverse of an earlier frame.
+    rsOcclusionHandler->rootAbsMatrixInverse_ = Drawing::Matrix();
+    node.renderProperties_.boundsGeo_->absMatrix_ = Drawing::Matrix();
+    node.renderProperties_.boundsGeo_->absMatrix_->SetMatrix(1.f, 0.f, 100.f, 0.f, 1.f, 50.f, 0.f, 0.f, 1.f);
+
+    rsOcclusionHandler->CollectSubTree(node, false);
+
+    ASSERT_TRUE(rsOcclusionHandler->rootAbsMatrixInverse_.has_value());
+    Drawing::Rect screenRect(110.f, 60.f, 120.f, 70.f);
+    Drawing::Rect localRect;
+    ASSERT_TRUE(rsOcclusionHandler->rootAbsMatrixInverse_->MapRect(localRect, screenRect));
+    EXPECT_FLOAT_EQ(localRect.GetLeft(), 10.f);
+    EXPECT_FLOAT_EQ(localRect.GetTop(), 10.f);
 }
 
 /*

@@ -82,8 +82,8 @@ void RSUniRenderUtilDirtyRegionTest::InitForMergeDirtyHistory(
     screenInfo.phyHeight = screenPhyHeight_;
     screenInfo.isSamplingOn = isSamplingOn;
     screenInfo.samplingScale = 1.f;
-    auto screenNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
-    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
+    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
 
     drawableParam->SetWindowInfo(isAppWindow, isAppWindow, isAppWindow);
     drawableParam->dstRect_ = WHOLE_SCREEN_RECT;
@@ -92,8 +92,8 @@ void RSUniRenderUtilDirtyRegionTest::InitForMergeDirtyHistory(
     drawableParam->SetOldDirtyInSurface(WHOLE_SCREEN_RECT);
 
     drawable->renderParams_ = std::move(drawableParam);
-    screenNodeDrawableParam->allMainAndLeashSurfaceDrawables_.push_back(drawable);
-    screenNodeDrawable.renderParams_ = std::move(screenNodeDrawableParam);
+    displayNodeDrawableParam->allMainAndLeashSurfaceDrawables_.push_back(drawable);
+    screenNodeDrawable.renderParams_ = std::move(displayNodeDrawableParam);
     ASSERT_NE(screenNodeDrawable.renderParams_, nullptr);
 }
 
@@ -123,10 +123,10 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual002, Function
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId++);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     drawableParam->SetWindowInfo(true, true, true);
     drawable->renderParams_ = std::move(drawableParam);
     displayNodeDrawableParam->allMainAndLeashSurfaceDrawables_.push_back(nullptr);
@@ -147,10 +147,10 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual003, Function
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId++);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     drawableParam->SetWindowInfo(false, false, false);
     drawable->renderParams_ = std::move(drawableParam);
     displayNodeDrawableParam->allMainAndLeashSurfaceDrawables_.push_back(drawable);
@@ -170,19 +170,19 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeVisibleDirtyRegionInVirtualTest001
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allSurfaceNodeDrawables;
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     param->SetWindowInfo(true, true, true);
     drawable->renderParams_ = std::move(param);
     allSurfaceNodeDrawables.push_back(nullptr);
     allSurfaceNodeDrawables.push_back(drawable);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     ASSERT_NE(drawable->renderParams_, nullptr);
 }
 
@@ -197,18 +197,18 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeVisibleDirtyRegionInVirtualTest002
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allSurfaceNodeDrawables;
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     param->SetWindowInfo(false, false, false);
     drawable->renderParams_ = std::move(param);
     allSurfaceNodeDrawables.push_back(drawable);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     ASSERT_NE(drawable->renderParams_, nullptr);
 }
 
@@ -223,15 +223,15 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeVisibleDirtyRegionInVirtualTest003
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allSurfaceNodeDrawables;
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
     allSurfaceNodeDrawables.push_back(drawable);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     ASSERT_EQ(drawable->renderParams_, nullptr);
 }
 
@@ -471,17 +471,17 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeVisibleDirtyRegionInVirtualTest004
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allSurfaceNodeDrawables;
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     param->SetWindowInfo(true, true, true);
     drawable->renderParams_ = std::move(param);
     allSurfaceNodeDrawables.push_back(nullptr);
     allSurfaceNodeDrawables.push_back(drawable);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId(), true);
+        screenNodeDrawable.nodeId_, true);
     ASSERT_NE(drawable->renderParams_, nullptr);
 }
 
@@ -496,16 +496,16 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeVisibleDirtyRegionInVirtualTest005
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allSurfaceNodeDrawables;
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto param = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     param->SetWindowInfo(false, false, false);
     drawable->renderParams_ = std::move(param);
     allSurfaceNodeDrawables.push_back(drawable);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId(), true);
+        screenNodeDrawable.nodeId_, true);
     ASSERT_NE(drawable->renderParams_, nullptr);
 }
 
@@ -520,13 +520,13 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeVisibleDirtyRegionInVirtualTest006
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allSurfaceNodeDrawables;
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
     allSurfaceNodeDrawables.push_back(drawable);
     RSUniRenderUtil::MergeVisibleDirtyRegionInVirtual(allSurfaceNodeDrawables, *displayNodeDrawableParam,
-        screenNodeDrawable.GetId(), true);
+        screenNodeDrawable.nodeId_, true);
     ASSERT_EQ(drawable->renderParams_, nullptr);
 }
 
@@ -542,7 +542,7 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual004, Function
     auto node = std::make_shared<RSRenderNode>(nodeId);
     DrawableV2::RSScreenRenderNodeDrawable drawable(node);
     ScreenInfo screenInfo;
-    RSUniRenderUtil::MergeDirtyHistoryInVirtual(drawable, 0, screenInfo, drawable.GetId());
+    RSUniRenderUtil::MergeDirtyHistoryInVirtual(drawable, 0, screenInfo, drawable.nodeId_);
     ASSERT_EQ(drawable.renderParams_, nullptr);
 }
 
@@ -557,10 +557,10 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual005, Function
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId++);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     drawableParam->SetWindowInfo(false, false, true);
     drawable->renderParams_ = std::move(drawableParam);
     displayNodeDrawableParam->allMainAndLeashSurfaceDrawables_.push_back(nullptr);
@@ -569,7 +569,7 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual005, Function
     ScreenInfo screenInfo;
     screenInfo.isSamplingOn = true;
     screenInfo.samplingScale = 1.f;
-    RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, 0, screenInfo, screenNodeDrawable.GetId());
+    RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, 0, screenInfo, screenNodeDrawable.nodeId_);
     ASSERT_NE(screenNodeDrawable.renderParams_, nullptr);
 }
 
@@ -584,16 +584,16 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual006, Function
     NodeId nodeId = 1;
     auto topNode = std::make_shared<RSRenderNode>(nodeId++);
     DrawableV2::RSScreenRenderNodeDrawable screenNodeDrawable(topNode);
-    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.GetId());
+    auto displayNodeDrawableParam = std::make_unique<RSScreenRenderParams>(screenNodeDrawable.nodeId_);
     auto node = std::make_shared<RSSurfaceRenderNode>(nodeId++);
     auto drawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(node);
-    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->GetId());
+    auto drawableParam = std::make_unique<RSSurfaceRenderParams>(drawable->nodeId_);
     drawableParam->SetWindowInfo(false, false, false);
     drawable->renderParams_ = std::move(drawableParam);
     displayNodeDrawableParam->allMainAndLeashSurfaceDrawables_.push_back(drawable);
     screenNodeDrawable.renderParams_ = std::move(displayNodeDrawableParam);
     ScreenInfo screenInfo;
-    RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, 0, screenInfo, screenNodeDrawable.GetId());
+    RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, 0, screenInfo, screenNodeDrawable.nodeId_);
     ASSERT_NE(screenNodeDrawable.renderParams_, nullptr);
 }
 
@@ -622,13 +622,13 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual007, Function
     std::vector<RectI> damageRegionRects;
 
     damageRegionRects = RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, bufferAge, screenInfo,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     ASSERT_TRUE(damageRegionRects.size() == SIZE_TWO);
 
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->renderParams_.get());
     surfaceParams->GetMultableSpecialLayerMgr().Set(SpecialLayerType::SKIP, true);
     damageRegionRects = RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, bufferAge, screenInfo,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     ASSERT_TRUE(damageRegionRects.size() == SIZE_ONE);
 
     auto screenParams = static_cast<RSScreenRenderParams*>(screenNodeDrawable.renderParams_.get());
@@ -646,9 +646,8 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistoryInVirtual007, Function
 
     surfaceParams->GetMultableSpecialLayerMgr().Set(SpecialLayerType::SKIP, false);
     damageRegionRects = RSUniRenderUtil::MergeDirtyHistoryInVirtual(screenNodeDrawable, bufferAge, screenInfo,
-        screenNodeDrawable.GetId());
+        screenNodeDrawable.nodeId_);
     ASSERT_TRUE(damageRegionRects.size() == SIZE_TWO);
-    screenManager->screens_.erase(screenId);
 }
 
 /*
@@ -690,7 +689,6 @@ HWTEST_F(RSUniRenderUtilDirtyRegionTest, MergeDirtyHistory001, Function | SmallT
     drawable->GetSyncDirtyManager()->Clear();
     drawable->GetSyncDirtyManager()->MergeDirtyRect(SURFACE_DIRTY_RECT1);
     drawable->GetSyncDirtyManager()->MergeDirtyRect(SURFACE_DIRTY_RECT2);
-    screenNodeDrawable.GetSyncDirtyManager()->SetSurfaceSize(screenPhyWidth_, screenPhyHeight_);
     screenNodeDrawable.GetSyncDirtyManager()->MergeDirtyRect(DISPLAY_DIRTY_RECT1);
 
     damageRegionRects = RSUniRenderUtil::MergeDirtyHistory(screenNodeDrawable, bufferAge, screenInfo,

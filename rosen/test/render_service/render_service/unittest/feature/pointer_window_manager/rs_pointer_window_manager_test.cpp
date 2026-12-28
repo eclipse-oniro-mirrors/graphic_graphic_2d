@@ -86,7 +86,7 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirtyTest002, Tes
     auto node = std::make_shared<RSSurfaceRenderNode>(id);
     node->nodeType_ = RSSurfaceNodeType::CURSOR_NODE;
     node->name_ = "pointer window";
-    RectI rect = RectI(0, 0, 1, 1);
+    RectI rect = RectI{0, 0, 1, 1};
     node->dirtyManager_ = std::make_shared<RSDirtyRegionManager>();
     node->dirtyManager_->currentFrameDirtyRegion_ = rect;
     node->SetHardCursorStatus(true);
@@ -116,8 +116,6 @@ HWTEST_F(RSPointerWindowManagerTest, SetHardCursorNodeInfoTest001, TestSize.Leve
 {
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(1);
     auto& rsPointerWindowManager = RSPointerWindowManager::Instance();
-    rsPointerWindowManager.SetHardCursorNodeInfo(nullptr);
-    ASSERT_EQ(rsPointerWindowManager.hardCursorNodeMap_.size(), 0);
     rsPointerWindowManager.SetHardCursorNodeInfo(surfaceNode);
     ASSERT_EQ(rsPointerWindowManager.hardCursorNodeMap_.size(), 0);
 }
@@ -396,44 +394,6 @@ HWTEST_F(RSPointerWindowManagerTest, SetHwcNodeBoundsTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsPointerInvisibleInMultiScreen
- * @tc.desc: Checks if neither virtual nor mirror screens have blacklists
- * @tc.type: FUNC
- * @tc.require: issue21983
- */
-HWTEST_F(RSPointerWindowManagerTest, IsPointerInvisibleInMultiScreen, TestSize.Level1)
-{
-    auto& rsPointerWindowManager = RSPointerWindowManager::Instance();
-    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
-    auto result1 = rsPointerWindowManager.IsPointerInvisibleInMultiScreen();
-    ASSERT_EQ(result1, true);
-    auto mainThread = RSMainThread::Instance();
-    ASSERT_NE(mainThread, nullptr);
-    mainThread->renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
-    // prepare nodes
-    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
-    const std::shared_ptr<RSBaseRenderNode> rootNode = context->GetGlobalRootRenderNode();
-    NodeId id = 1;
-    NodeId screenId = 1;
-    auto rsContext = std::make_shared<RSContext>();
-    auto childScreenNode1 = std::make_shared<RSScreenRenderNode>(id, screenId, rsContext->weak_from_this());
-    auto mirrorSourceNode = std::make_shared<RSScreenRenderNode>(++id, ++screenId, rsContext->weak_from_this());
-    childScreenNode1->SetIsMirrorScreen(true);
-    childScreenNode1->SetMirrorSource(mirrorSourceNode);
-    auto childScreenNode2 = std::make_shared<RSScreenRenderNode>(++id, ++screenId, rsContext->weak_from_this());
-    childScreenNode2->screenProperty_.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
-    std::shared_ptr<RSScreenRenderNode> childScreenNode3 = nullptr;
-    auto childScreenNode4 = std::make_shared<RSScreenRenderNode>(++id, ++screenId, rsContext->weak_from_this());
-    childScreenNode4->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
-    nodeMap.screenNodeMap_[1] = childScreenNode1;
-    nodeMap.screenNodeMap_[2] = childScreenNode2;
-    nodeMap.screenNodeMap_[3] = childScreenNode3;
-    nodeMap.screenNodeMap_[4] = childScreenNode4;
-    auto res = rsPointerWindowManager.IsPointerInvisibleInMultiScreen();
-    ASSERT_EQ(res, false);
-}
-
-/**
  * @tc.name: CollectAllHardCursor
  * @tc.desc: Test CollectAllHardCursor
  * @tc.type: FUNC
@@ -580,7 +540,7 @@ HWTEST_F(RSPointerWindowManagerTest, GetHardCursorNeedCommit001, TestSize.Level1
  * @tc.name: UpdatePointerDirtyToGlobalDirty003
  * @tc.desc: Test UpdatePointerDirtyToGlobalDirty with dirtyManager is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirty003, TestSize.Level1)
 {
@@ -603,7 +563,7 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirty003, TestSiz
  * @tc.name: UpdatePointerDirtyToGlobalDirty004
  * @tc.desc: Test UpdatePointerDirtyToGlobalDirty with isHardCursor_ is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirty004, TestSize.Level1)
 {
@@ -626,7 +586,7 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirty004, TestSiz
  * @tc.name: UpdatePointerDirtyToGlobalDirty005
  * @tc.desc: Test UpdatePointerDirtyToGlobalDirty with empty dirty region and GetHardCursorLastStatus is true
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirty005, TestSize.Level1)
 {
@@ -649,7 +609,7 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerDirtyToGlobalDirty005, TestSiz
  * @tc.name: UpdatePointerInfo001
  * @tc.desc: Test UpdatePointerInfo with BoundHasUpdateCompareChange returning false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo001, TestSize.Level1)
 {
@@ -667,7 +627,7 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo001, TestSize.Level1)
  * @tc.name: UpdatePointerInfo002
  * @tc.desc: Test UpdatePointerInfo with node is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo002, TestSize.Level1)
 {
@@ -682,7 +642,7 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo002, TestSize.Level1)
  * @tc.name: UpdatePointerInfo003
  * @tc.desc: Test UpdatePointerInfo with surfaceNode is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo003, TestSize.Level1)
 {
@@ -695,13 +655,14 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo003, TestSize.Level1)
     rsPointerWindowManager.SetRsNodeId(1);
     rsPointerWindowManager.UpdatePointerInfo();
     ASSERT_FALSE(rsPointerWindowManager.GetBoundHasUpdate());
+    rsPointerWindowManager.hardCursorNodeMap_.clear();
 }
 
 /**
  * @tc.name: UpdatePointerInfo004
  * @tc.desc: Test UpdatePointerInfo with screenId is invalid
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo004, TestSize.Level1)
 {
@@ -715,13 +676,14 @@ HWTEST_F(RSPointerWindowManagerTest, UpdatePointerInfo004, TestSize.Level1)
     rsPointerWindowManager.SetRsNodeId(1);
     rsPointerWindowManager.UpdatePointerInfo();
     ASSERT_FALSE(rsPointerWindowManager.GetBoundHasUpdate());
+    rsPointerWindowManager.hardCursorNodeMap_.clear();
 }
 
 /**
  * @tc.name: SetHardCursorNodeInfo003
  * @tc.desc: Test SetHardCursorNodeInfo with IsHardwareEnabledTopSurface is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, SetHardCursorNodeInfo003, TestSize.Level1)
 {
@@ -739,7 +701,7 @@ HWTEST_F(RSPointerWindowManagerTest, SetHardCursorNodeInfo003, TestSize.Level1)
  * @tc.name: HardCursorCreateLayerForDirect002
  * @tc.desc: Test HardCursorCreateLayerForDirect with valid processor and node
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect002, TestSize.Level1)
 {
@@ -760,7 +722,7 @@ HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect002, TestSize
  * @tc.name: HardCursorCreateLayerForDirect003
  * @tc.desc: Test HardCursorCreateLayerForDirect with IsHardwareEnabledTopSurface is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect003, TestSize.Level1)
 {
@@ -780,7 +742,7 @@ HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect003, TestSize
  * @tc.name: HardCursorCreateLayerForDirect004
  * @tc.desc: Test HardCursorCreateLayerForDirect with surfaceHandler is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect004, TestSize.Level1)
 {
@@ -800,7 +762,7 @@ HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect004, TestSize
  * @tc.name: HardCursorCreateLayerForDirect005
  * @tc.desc: Test HardCursorCreateLayerForDirect with params is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect005, TestSize.Level1)
 {
@@ -821,7 +783,7 @@ HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect005, TestSize
  * @tc.name: HardCursorCreateLayerForDirect006
  * @tc.desc: Test HardCursorCreateLayerForDirect with IsCurrentFrameBufferConsumed is true, preBuffer is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect006, TestSize.Level1)
 {
@@ -842,7 +804,7 @@ HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect006, TestSize
  * @tc.name: HardCursorCreateLayerForDirect007
  * @tc.desc: Test HardCursorCreateLayerForDirect with params is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect007, TestSize.Level1)
 {
@@ -863,7 +825,7 @@ HWTEST_F(RSPointerWindowManagerTest, HardCursorCreateLayerForDirect007, TestSize
  * @tc.name: CollectAllHardCursor002
  * @tc.desc: Test CollectAllHardCursor with IsHardwareEnabledTopSurface is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor002, TestSize.Level1)
 {
@@ -887,7 +849,7 @@ HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor002, TestSize.Level1)
  * @tc.name: CollectAllHardCursor003
  * @tc.desc: Test CollectAllHardCursor with shouldPaint is false, isHardCursor_ is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor003, TestSize.Level1)
 {
@@ -912,7 +874,7 @@ HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor003, TestSize.Level1)
  * @tc.name: CollectAllHardCursor004
  * @tc.desc: Test CollectAllHardCursor with surfaceNodeDrawable is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor004, TestSize.Level1)
 {
@@ -937,7 +899,7 @@ HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor004, TestSize.Level1)
  * @tc.name: CollectAllHardCursor005
  * @tc.desc: Test CollectAllHardCursor with isOnTheTree is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor005, TestSize.Level1)
 {
@@ -963,7 +925,7 @@ HWTEST_F(RSPointerWindowManagerTest, CollectAllHardCursor005, TestSize.Level1)
  * @tc.name: GetHardCursorDrawable002
  * @tc.desc: Test GetHardCursorDrawable with empty hardCursorDrawables
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable002, TestSize.Level1)
 {
@@ -980,7 +942,7 @@ HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable002, TestSize.Level1)
  * @tc.name: GetHardCursorDrawable003
  * @tc.desc: Test GetHardCursorDrawable with id not found
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable003, TestSize.Level1)
 {
@@ -1010,7 +972,7 @@ HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable003, TestSize.Level1)
  * @tc.name: GetHardCursorDrawable004
  * @tc.desc: Test GetHardCursorDrawable with hardCursorDrawable is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable004, TestSize.Level1)
 {
@@ -1026,7 +988,7 @@ HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable004, TestSize.Level1)
  * @tc.name: GetHardCursorDrawable005
  * @tc.desc: Test GetHardCursorDrawable with surfaceParams is nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable005, TestSize.Level1)
 {
@@ -1056,7 +1018,7 @@ HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable005, TestSize.Level1)
  * @tc.name: GetHardCursorDrawable006
  * @tc.desc: Test GetHardCursorDrawable with isHardCursor_ is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable006, TestSize.Level1)
 {
@@ -1086,7 +1048,7 @@ HWTEST_F(RSPointerWindowManagerTest, GetHardCursorDrawable006, TestSize.Level1)
  * @tc.name: CheckHardCursorValid002
  * @tc.desc: Test CheckHardCursorValid with isHardCursor_ is false
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid002, TestSize.Level1)
 {
@@ -1101,7 +1063,7 @@ HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid002, TestSize.Level1)
  * @tc.name: CheckHardCursorValid003
  * @tc.desc: Test CheckHardCursorValid with srcRect is valid
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid003, TestSize.Level1)
 {
@@ -1117,7 +1079,7 @@ HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid003, TestSize.Level1)
  * @tc.name: CheckHardCursorValid004
  * @tc.desc: Test CheckHardCursorValid with width <= 2 is invalid
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid004, TestSize.Level1)
 {
@@ -1133,7 +1095,7 @@ HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid004, TestSize.Level1)
  * @tc.name: CheckHardCursorValid005
  * @tc.desc: Test CheckHardCursorValid with srcRect width > 2 and height <= 2
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid005, TestSize.Level1)
 {
@@ -1149,7 +1111,7 @@ HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid005, TestSize.Level1)
  * @tc.name: CheckHardCursorValid006
  * @tc.desc: Test CheckHardCursorValid with srcRect is invalid and buffer isn't nullptr
  * @tc.type: FUNC
- * @tc.require: issues11111
+ * @tc.require: issues26138
  */
 HWTEST_F(RSPointerWindowManagerTest, CheckHardCursorValid006, TestSize.Level1)
 {

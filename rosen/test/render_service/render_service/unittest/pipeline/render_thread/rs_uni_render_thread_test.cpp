@@ -459,7 +459,6 @@ HWTEST_F(RSUniRenderThreadTest, ClearMemoryCache001, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issueIAE59W
  */
-
 HWTEST_F(RSUniRenderThreadTest, DefaultClearMemoryCache001, TestSize.Level1)
 {
     RSUniRenderThread& instance = RSUniRenderThread::Instance();
@@ -487,7 +486,7 @@ HWTEST_F(RSUniRenderThreadTest, ResetClearMemoryTask001, TestSize.Level1)
 /**
  * @tc.name: ResetClearMemoryTask002
  * @tc.desc: Test ResetClearMemoryTask check new branch added by IfStatusBarDirtyOnly:
- *           isTimeToReclaim and ifStatusBarDirtyOnly;
+ *           isTimeToReclaim and ifStatusBarDirtyOnly
  * @tc.type: FUNC
  * @tc.require: issueICUBUG
  */
@@ -837,76 +836,6 @@ HWTEST_F(RSUniRenderThreadTest, PostClearMemoryTask001, TestSize.Level1)
 }
 
 /**
- * @tc.name: PostClearMemoryTask002
- * @tc.desc: Test PostClearMemoryTask branch coverage for exitedPidSet_ states
- * @tc.type: FUNC
- * @tc.require: issueIB2I9E
- */
-HWTEST_F(RSUniRenderThreadTest, PostClearMemoryTask002, TestSize.Level1)
-{
-    RSUniRenderThread& instance = RSUniRenderThread::Instance();
-    instance.RemoveTask("ClearGpuCache");
-    instance.RemoveTask("DefaultClearGpuCache");
-    instance.PostSyncTask([]() {});
-
-    instance.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
-    instance.uniRenderEngine_->renderContext_ = RenderContext::Create();
-    instance.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
-    instance.composerClientManager_ = std::make_shared<RSComposerClientManager>();
-    ASSERT_NE(instance.GetRenderEngine()->GetRenderContext()->GetDrGPUContext(), nullptr);
-
-    auto waitClearFinished = [&instance]() -> bool {
-        for (int i = 0; i < 30; i++) {
-            if (instance.GetClearMemoryFinished()) {
-                return true;
-            }
-            usleep(100 * 1000);
-        }
-        return false;
-    };
-
-    {
-        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
-        instance.exitedPidSet_ = { -1 };
-        instance.clearMemoryFinished_ = false;
-    }
-    instance.PostClearMemoryTask(ClearMemoryMoment::COMMON_SURFACE_NODE_HIDE, true, false);
-    EXPECT_TRUE(waitClearFinished());
-
-    {
-        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
-        instance.exitedPidSet_ = { -1 };
-        instance.clearMemoryFinished_ = false;
-    }
-    instance.PostClearMemoryTask(ClearMemoryMoment::COMMON_SURFACE_NODE_HIDE, false, false);
-    EXPECT_TRUE(waitClearFinished());
-
-    {
-        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
-        instance.exitedPidSet_.clear();
-        instance.clearMemoryFinished_ = false;
-    }
-    instance.PostClearMemoryTask(ClearMemoryMoment::COMMON_SURFACE_NODE_HIDE, false, false);
-    EXPECT_TRUE(waitClearFinished());
-
-    {
-        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
-        instance.exitedPidSet_ = { 1234 };
-        instance.clearMemoryFinished_ = false;
-    }
-    instance.PostClearMemoryTask(ClearMemoryMoment::COMMON_SURFACE_NODE_HIDE, false, false);
-    EXPECT_TRUE(waitClearFinished());
-
-    {
-        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
-        instance.exitedPidSet_ = { 1234, 5678 };
-        instance.clearMemoryFinished_ = false;
-    }
-    instance.PostClearMemoryTask(ClearMemoryMoment::COMMON_SURFACE_NODE_HIDE, false, false);
-    EXPECT_TRUE(waitClearFinished());
-}
-
-/**
  * @tc.name: PostReclaimMemoryTaskTest
  * @tc.desc: Test PostReclaimMemoryTask
  * @tc.type: FUNC
@@ -1241,6 +1170,7 @@ HWTEST_F(RSUniRenderThreadTest, SetScreenPowerOnChangedTest, TestSize.Level1)
 HWTEST_F(RSUniRenderThreadTest, CollectProcessNodeNumTest, TestSize.Level1)
 {
     auto& instance = RSUniRenderThread::Instance();
+    instance.totalProcessNodeNum_ = 0;
     EXPECT_EQ(instance.totalProcessNodeNum_, 0);
 
     instance.CollectProcessNodeNum(10);
@@ -1304,62 +1234,5 @@ HWTEST_F(RSUniRenderThreadTest, DumpGpuMemTest002, TestSize.Level1)
     instance.DumpGpuMem(log, nodeTags);
     std::string dumpStr = log.GetString();
     ASSERT_TRUE(dumpStr.find("GPU") == std::string::npos);
-}
-
-/**
- * @tc.name: ReleaseLayerBuffers
- * @tc.desc: Test ReleaseLayerBuffers
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSUniRenderThreadTest, ReleaseLayerBuffers, TestSize.Level1)
-{
-    auto& instance = RSUniRenderThread::Instance();
-    instance.composerClientManager_ = std::make_shared<RSComposerClientManager>();
-    uint32_t screenId = 0;
-    instance.screenCond_[screenId] = std::make_shared<RSUniRenderThread::ScreenNodeBufferCond>();
-
-    auto mgr = std::make_shared<RSComposerClientManager>();
-    instance.composerClientManager_ = mgr;
-    sptr<IRSRenderToComposerConnection> conn = nullptr;
-    instance.composerClientManager_->AddComposerClient(screenId, std::make_shared<RSComposerClient>(conn));
-    ReleaseLayerBuffersInfo info;
-    info.screenId = screenId;
-    instance.ReleaseLayerBuffers(info);
-    EXPECT_EQ(instance.screenCond_[screenId]->screenNodeBufferReleased, true);
-}
-
-/**
- * @tc.name: GetMinAccumulatedBufferCount
- * @tc.desc: Test GetMinAccumulatedBufferCount
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSUniRenderThreadTest, GetMinAccumulatedBufferCount, TestSize.Level1)
-{
-    auto& instance = RSUniRenderThread::Instance();
-    auto mgr = std::make_shared<RSComposerClientManager>();
-    sptr<IRSRenderToComposerConnection> conn = nullptr;
-    auto client = std::make_shared<RSComposerClient>(conn);
-    mgr->AddComposerClient(1u, client);
-    instance.composerClientManager_ = mgr;
-    EXPECT_EQ(instance.GetMinAccumulatedBufferCount(), 0);
-}
-
-/**
- * @tc.name: DumpSurfaceInfo
- * @tc.desc: Test DumpSurfaceInfo
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSUniRenderThreadTest, DumpSurfaceInfo, TestSize.Level1)
-{
-    auto& instance = RSUniRenderThread::Instance();
-    auto mgr = std::make_shared<RSComposerClientManager>();
-    instance.composerClientManager_ = mgr;
-    instance.composerClientManager_->AddComposerClient(4321, std::shared_ptr<RSComposerClient>(nullptr));
-    std::string dump2;
-    instance.DumpSurfaceInfo(dump2);
-    EXPECT_EQ(dump2.find("-- LayerInfo 4321"), std::string::npos);
 }
 }

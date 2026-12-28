@@ -20,6 +20,7 @@ group("unittest") {
   testonly = true
   deps = [
     ":hdibackend_unit_test",
+    ":hdilayer_unit_test",
     ":hdioutput_unit_test",
   ]
 }
@@ -69,6 +70,7 @@ lb_core_deps = [
 ]
 
 lb_ext_common = [
+  "samgr:samgr_proxy",
   "c_utils:utils",
   "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   "drivers_interface_display:libdisplay_commontype_proxy_2.0",
@@ -81,7 +83,6 @@ lb_ext_common = [
   "init:libbegetutil",
   "ipc:ipc_core",
   "libxml2:libxml2",
-  "samgr:samgr_proxy",
 ]
 
 lb_ext_unittest = lb_ext_common + [
@@ -157,6 +158,21 @@ ohos_unittest("hdibackend_unit_test") {
   module_out_path = module_out_path
   sources = [
     "hdibackend_test.cpp",
+    "mock_hdi_device.cpp",
+  ]
+  include_dirs = lb_include_dirs
+  cflags = lb_unittest_cflags
+  deps = lb_core_deps + [
+           "$graphic_2d_root/utils:scoped_bytrace",
+           ":layer_backend_test_impl",
+         ]
+  external_deps = lb_ext_unittest
+}
+
+ohos_unittest("hdilayer_unit_test") {
+  module_out_path = module_out_path
+  sources = [
+    "hdilayer_test.cpp",
     "mock_hdi_device.cpp",
   ]
   include_dirs = lb_include_dirs

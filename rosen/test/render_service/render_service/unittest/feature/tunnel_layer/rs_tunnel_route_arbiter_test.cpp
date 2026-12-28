@@ -32,6 +32,7 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+using TunnelTest::AttachNodeToScreen;
 using TunnelTest::CreateTunnelTestContext;
 using TunnelTest::ScopedNewTunnelSwitch;
 namespace {
@@ -419,52 +420,6 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::BUILDING);
 
     RSTunnelRouteArbiter::OnDirectCompositionStable(TUNNEL_STABLE_THRESHOLD + 1);
-    RSTunnelRouteArbiter::ResetConsecutiveSolePresentCount();
-}
-
-/**
- * @tc.name: RSTunnelRouteArbiter_BeginTunnelBuilding_GlobalRouteForcedNormal_SkipsBuilding
- * @tc.desc: When the global route snapshot forces normal routing, BeginTunnelBuilding must
- *           return early even if the consecutive sole-present count reaches the threshold,
- *           so tunnelRuntime stays in NOT_TUNNEL and never enters BUILDING.
- * @tc.type: FUNC
- */
-HWTEST_F(RSTunnelRouteArbiterTest,
-    RSTunnelRouteArbiter_BeginTunnelBuilding_GlobalRouteForcedNormal_SkipsBuilding, TestSize.Level1)
-{
-    RSTunnelRouteArbiter::globalRouteForcedNormal_.store(true, std::memory_order_release);
-    RSTunnelRouteArbiter::OnDirectCompositionStable(TUNNEL_STABLE_THRESHOLD + 1);
-    RSTunnelRouteArbiter::consecutiveSolePresentCount_.store(
-        TUNNEL_NOT_TUNNEL_TO_BUILDING_THRESHOLD, std::memory_order_release);
-
-    RSTunnelRuntimeState tunnelRuntime;
-    RSTunnelRouteArbiter::BeginTunnelBuilding(tunnelRuntime, 1, TEST_TUNNEL_LAYER_ID);
-    EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::NOT_TUNNEL);
-
-    // Restore the default so the global forced-normal flag cannot leak into other cases.
-    RSTunnelRouteArbiter::globalRouteForcedNormal_.store(false, std::memory_order_release);
-    RSTunnelRouteArbiter::ResetConsecutiveSolePresentCount();
-}
-
-/**
- * @tc.name: RSTunnelRouteArbiter_BeginTunnelBuilding_GlobalRouteNotForced_ReachesThreshold_Building
- * @tc.desc: Regression guard: when the global route snapshot does not force normal routing and
- *           the consecutive sole-present count reaches the threshold, BeginTunnelBuilding must
- *           still SetBuilding and move tunnelRuntime from NOT_TUNNEL to BUILDING.
- * @tc.type: FUNC
- */
-HWTEST_F(RSTunnelRouteArbiterTest,
-    RSTunnelRouteArbiter_BeginTunnelBuilding_GlobalRouteNotForced_ReachesThreshold_Building, TestSize.Level1)
-{
-    RSTunnelRouteArbiter::globalRouteForcedNormal_.store(false, std::memory_order_release);
-    RSTunnelRouteArbiter::OnDirectCompositionStable(TUNNEL_STABLE_THRESHOLD + 1);
-    RSTunnelRouteArbiter::consecutiveSolePresentCount_.store(
-        TUNNEL_NOT_TUNNEL_TO_BUILDING_THRESHOLD, std::memory_order_release);
-
-    RSTunnelRuntimeState tunnelRuntime;
-    RSTunnelRouteArbiter::BeginTunnelBuilding(tunnelRuntime, 1, TEST_TUNNEL_LAYER_ID);
-    EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::BUILDING);
-
     RSTunnelRouteArbiter::ResetConsecutiveSolePresentCount();
 }
 

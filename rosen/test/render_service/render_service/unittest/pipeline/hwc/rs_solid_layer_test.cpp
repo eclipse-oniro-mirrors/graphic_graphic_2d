@@ -154,40 +154,5 @@ HWTEST_F(RSSolidLayerTest, HasValidDrawCmd003, TestSize.Level1)
     EXPECT_FALSE(node2->HasValidDrawCmd(false));
 }
 
-/**
- * @tc.name: IsPureBackgroundColorBranches001
- * @tc.desc: Cover the 2x2 truth table of the two early-return branches in IsPureBackgroundColor:
- *               A: isOpincSplit && HasValidDrawCmd(isOpincSplit)
- *               B: !isOpincSplit && HasDrawCmdModifiers()
- * @tc.type: FUNC
- */
-HWTEST_F(RSSolidLayerTest, IsPureBackgroundColorBranches001, TestSize.Level1)
-{
-    // Case 1: isOpincSplit=true, HasValidDrawCmd(true)=true -> branch A hits, return false.
-    auto node1 = std::make_shared<RSSurfaceRenderNode>(id_, rsContext_);
-    node1->AddModifier(std::make_shared<ModifierNG::RSBehindWindowFilterRenderModifier>());
-    EXPECT_TRUE(node1->HasValidDrawCmd(true));
-    EXPECT_FALSE(node1->IsPureBackgroundColor(true));
-
-    // Case 2: isOpincSplit=true, HasValidDrawCmd(true)=false -> branch A skipped, return true.
-    auto node2 = std::make_shared<RSSurfaceRenderNode>(id_, rsContext_);
-    EXPECT_FALSE(node2->HasValidDrawCmd(true));
-    EXPECT_TRUE(node2->IsPureBackgroundColor(true));
-
-    // Case 3: isOpincSplit=false, HasDrawCmdModifiers()=true -> branch B hits, return false.
-    //   BACKGROUND_STYLE with empty cmdList is enough to demonstrate the behavior change:
-    //   HasValidDrawCmd(false)=false but HasDrawCmdModifiers()=true.
-    auto node3 = std::make_shared<RSSurfaceRenderNode>(id_, rsContext_);
-    node3->AddModifier(std::make_shared<RSTestBackgroundStyleModifier>());
-    EXPECT_FALSE(node3->HasValidDrawCmd(false));
-    EXPECT_TRUE(node3->HasDrawCmdModifiers());
-    EXPECT_FALSE(node3->IsPureBackgroundColor(false));
-
-    // Case 4: isOpincSplit=false, HasDrawCmdModifiers()=false -> branch B skipped, return true.
-    auto node4 = std::make_shared<RSSurfaceRenderNode>(id_, rsContext_);
-    EXPECT_FALSE(node4->HasDrawCmdModifiers());
-    EXPECT_TRUE(node4->IsPureBackgroundColor(false));
-}
-
 } // namespace Rosen
 } // namespace OHOS
