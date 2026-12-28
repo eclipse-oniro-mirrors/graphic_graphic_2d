@@ -1329,14 +1329,6 @@ public:
         return behindWindowOcclusionChanged_;
     }
 
-    // [planning] Remove this after skia is upgraded, the clipRegion is supported
-    void ResetChildrenFilterRects();
-    void UpdateChildrenFilterRects(std::shared_ptr<RSRenderNode> filternode, const RectI& rect, bool cacheValid);
-    const std::vector<RectI>& GetChildrenNeedFilterRects() const;
-    const std::vector<bool>& GetChildrenNeedFilterRectsCacheValid() const;
-    const std::vector<std::shared_ptr<RSRenderNode>>& GetChildrenFilterNodes() const;
-    std::vector<RectI> GetChildrenNeedFilterRectsWithoutCacheValid();
-
     // manage abilities' nodeid info
     void UpdateAbilityNodeIds(NodeId id, bool isAdded);
     const std::unordered_set<NodeId>& GetAbilityNodeIds() const
@@ -2461,10 +2453,6 @@ private:
     Occlusion::Region roundedCornerRegion_;
     // opaque region of the surface
     Occlusion::Region opaqueRegion_;
-    // [planning] Remove this after skia is upgraded, the clipRegion is supported
-    std::vector<RectI> childrenFilterRects_;
-    std::vector<bool> childrenFilterRectsCacheValid_;
-    std::vector<std::shared_ptr<RSRenderNode>> childrenFilterNodes_;
     // transparent region of the surface, floating window's container window is always treated as transparent
     Occlusion::Region transparentRegion_;
     Occlusion::Region occlusionRegionBehindWindow_;

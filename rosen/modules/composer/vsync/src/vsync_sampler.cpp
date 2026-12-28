@@ -220,6 +220,17 @@ bool VSyncSampler::GetVsyncSamplerEnabled()
     return enableVsyncSample_.load();
 }
 
+void VSyncSampler::SetMultiTeCalibrationAllowed(bool allowed)
+{
+    RS_TRACE_NAME("SetMultiTeCalibrationAllowed");
+    std::lock_guard<std::mutex> lock(mutex_);
+    fastConsumeEnded_ = allowed;
+    if (allowed) {
+        int64_t newReferenceTime = presentFenceTime_[(presentFenceTimeOffset_ + NUM_PRESENT - 1) % NUM_PRESENT];
+        referenceTime_ = newReferenceTime > referenceTime_ ? newReferenceTime : referenceTime_;
+    }
+}
+
 int32_t VSyncSampler::StartSample(bool forceReSample)
 {
     RS_TRACE_NAME_FMT("HdiOutput::StartVSyncSampler, forceReSample:%d", forceReSample);
@@ -236,6 +247,7 @@ int32_t VSyncSampler::StartSample(bool forceReSample)
     VLOGD("Enable Screen Vsync");
     numSamples_ = 0;
     modeUpdated_ = false;
+    CreateVSyncGenerator()->SetModeUpdate(false);
     SetScreenVsyncEnabledInRSMainThreadLocked(vsyncEnabledScreenId_, true);
     return VSYNC_ERROR_OK;
 }
@@ -362,6 +374,10 @@ void VSyncSampler::UpdateModeForASLocked()
             return;
         }
 
+        if (!fastConsumeEnded_) {
+            return;
+        }
+
         if ((diffSum_ <= PERIOD_THRESHOLD || period_ - diffSum_ <= PERIOD_THRESHOLD) &&
             frameCount_ >= CORRECTION_FRAME_COUNT) {
             RS_TRACE_NAME_FMT("AS UpdateNode normal diffSum: %" PRId64 ", period: %" PRId64 ", frameCount: %u",
@@ -449,6 +465,7 @@ void VSyncSampler::UpdateModeLocked()
         ComputePhaseLocked();
 
         modeUpdated_ = true;
+        CreateVSyncGenerator()->SetModeUpdate(true);
         CheckIfFirstRefreshAfterIdleLocked();
         if (!isAdaptive_) {
             CreateVSyncGenerator()->UpdateMode(period_, phase_, referenceTime_);
@@ -520,7 +537,9 @@ bool VSyncSampler::AddPresentFenceTime(uint32_t screenId, int64_t timestamp)
     if (error_ > ERROR_THRESHOLD) {
         RS_TRACE_NAME_FMT("PresentFenceTime error_:%lf", error_);
     }
-
+    if (!fastConsumeEnded_) {
+        return false;
+    }
     return !modeUpdated_ || error_ > ERROR_THRESHOLD;
 }
 

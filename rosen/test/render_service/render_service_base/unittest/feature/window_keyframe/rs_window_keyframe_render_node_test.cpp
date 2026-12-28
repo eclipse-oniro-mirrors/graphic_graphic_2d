@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 #include "feature/window_keyframe/rs_window_keyframe_render_node.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "params/rs_render_params.h"
@@ -254,6 +255,25 @@ HWTEST_F(RSWindowKeyFrameRenderNodeTest, UpdateKeyFrameBehindWindowRegion, TestS
     EXPECT_TRUE(RSWindowKeyFrameRenderNode::UpdateKeyFrameBehindWindowRegion(*appNode, *rsContext, behindWndRect));
     EXPECT_EQ(behindWndRect.GetWidth(), 2);
     EXPECT_EQ(behindWndRect.GetHeight(), 3);
+
+    // Non-finite bounds are rejected by the validity check and the linked pair is skipped
+    rootNode->GetMutableRenderProperties().SetBoundsWidth(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FALSE(RSWindowKeyFrameRenderNode::UpdateKeyFrameBehindWindowRegion(*appNode, *rsContext, behindWndRect));
+    rootNode->GetMutableRenderProperties().SetBoundsWidth(std::numeric_limits<float>::infinity());
+    EXPECT_FALSE(RSWindowKeyFrameRenderNode::UpdateKeyFrameBehindWindowRegion(*appNode, *rsContext, behindWndRect));
+ 
+    // Out-of-int-range results are clamped to +/-INT_MAX/2 instead of hitting undefined casts;
+    // negative coordinates stay negative because only the range is guarded, not the sign
+    constexpr float hugeCoord = 1e18f; // large enough that coord * ratio overflows int
+    rootNode->GetMutableRenderProperties().SetBoundsWidth(1.0f);
+    keyFrameRenderNode_->GetMutableRenderProperties().SetBoundsWidth(hugeCoord);
+    keyFrameRenderNode_->GetMutableRenderProperties().SetBoundsHeight(hugeCoord);
+    RectI hugeBehindRect(-3, -3, 2, 2);
+    EXPECT_TRUE(RSWindowKeyFrameRenderNode::UpdateKeyFrameBehindWindowRegion(*appNode, *rsContext, hugeBehindRect));
+    constexpr int halfIntMax = std::numeric_limits<int>::max() / 2;
+    EXPECT_EQ(hugeBehindRect.top_, -halfIntMax);
+    EXPECT_EQ(hugeBehindRect.left_, -halfIntMax);
+    EXPECT_EQ(hugeBehindRect.GetWidth(), halfIntMax);
 }
 
 } // namespace OHOS::Rosen

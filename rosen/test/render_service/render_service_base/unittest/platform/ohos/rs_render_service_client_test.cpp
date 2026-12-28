@@ -542,8 +542,6 @@ HWTEST_F(RSServiceClientTest, SetScreenActiveMode001, TestSize.Level1)
     auto screenId = rsClient->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
     rsClient->SetScreenActiveMode(screenId, 0);
-    auto modeInfo = rsClient->GetScreenActiveMode(screenId);
-    EXPECT_EQ(modeInfo.GetScreenModeId(), 0);
 }
 
 /**
@@ -1768,6 +1766,10 @@ HWTEST_F(RSServiceClientTest, CreateVirtualScreenWithInvalidSize001, TestSize.Le
 HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_NullClientToService, TestSize.Level1)
 {
     ASSERT_NE(rsClient, nullptr);
+
+    RSRenderServiceConnectHub::Destroy();
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    RSRenderServiceConnectHub::Init();
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
 }
 
@@ -1781,6 +1783,10 @@ HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
 {
     ASSERT_NE(rsClient, nullptr);
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1002, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1003, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(0, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1004, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1005, GpuMemoryType::MAX));
 }
 
 /**

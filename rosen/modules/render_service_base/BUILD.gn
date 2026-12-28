@@ -467,6 +467,7 @@ ohos_source_set("render_service_base_src") {
     "src/feature/behind_window_filter/rs_behind_window_filter_manager.cpp",
     "src/feature/delegate_composite/rs_delegate_composite_callback_manager.cpp",
     "src/feature/delegate_composite/rs_delegate_composite_params.cpp",
+    "src/feature/anco_transaction/rs_anco_transaction_serializer.cpp",
     "src/feature/particle/rs_particles_painter.cpp",
 
     #dirty_region

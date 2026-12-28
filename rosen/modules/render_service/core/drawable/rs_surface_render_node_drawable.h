@@ -152,6 +152,14 @@ public:
         return relatedSourceNodeCache_ != nullptr;
     }
 
+    bool IsIntersectWithDrawRegion(const RectI& rect) const
+    {
+        Drawing::RectI dstRectI(rect.GetLeft(), rect.GetTop(), rect.GetRight(), rect.GetBottom());
+        Drawing::Region dstRegion;
+        dstRegion.SetRect(dstRectI);
+        return curSurfaceDrawRegion_.IsIntersects(dstRegion);
+    }
+
 private:
     explicit RSSurfaceRenderNodeDrawable(std::shared_ptr<const RSRenderNode>&& node);
     void OnGeneralProcess(RSPaintFilterCanvas& canvas, RSSurfaceRenderParams& surfaceParams,

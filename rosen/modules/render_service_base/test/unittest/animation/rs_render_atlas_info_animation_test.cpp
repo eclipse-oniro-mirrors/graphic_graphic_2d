@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#include <fstream>
+#include <sstream>
+#include <string>
+
 #include <gtest/gtest.h>
 #include "pixel_map.h"
 
@@ -33,8 +37,8 @@ public:
     void SetUp() override;
     void TearDown() override;
 
-    static constexpr uint64_t ANIMATION_ID = 12345;
-    static constexpr uint64_t PROPERTY_ID = 54321;
+    static constexpr uint64_t animationId = 12345;
+    static constexpr uint64_t propertyId = 54321;
 };
 
 void RSRenderAtlasInfoAnimationTest::SetUpTestCase() {}
@@ -62,7 +66,7 @@ std::shared_ptr<RSRenderAnimatableProperty<AtlasInfo>> MakeAtlasProperty(const A
     return std::make_shared<RSRenderAnimatableProperty<AtlasInfo>>(val);
 }
 
-// 3621 * 3621 * 4 bytes is the smallest square RGBA image exceeding 50MB limit.
+// 8193 * 8193 * 4 bytes is the smallest square RGBA image exceeding 256MB limit.
 std::shared_ptr<Media::PixelMap> MakePixelMap(int32_t width, int32_t height)
 {
     Media::InitializationOptions opts;
@@ -70,6 +74,25 @@ std::shared_ptr<Media::PixelMap> MakePixelMap(int32_t width, int32_t height)
     opts.size.height = height;
     opts.pixelFormat = Media::PixelFormat::RGBA_8888;
     return std::shared_ptr<Media::PixelMap>(Media::PixelMap::Create(opts).release());
+}
+
+// Reads MemAvailable in kB from /proc/meminfo; return 0 when unavailable
+int64_t ReadAvailableMemKB()
+{
+    std::ifstream memInfo("/proc/meminfo");
+    if (!memInfo.is_open()) {
+        return 0;
+    }
+    std::string line;
+    while (std::getline(memInfo, line)) {
+        std::istringstream iss(line);
+        std::string key;
+        int64_t valueKB = 0;
+        if (((iss >> key) >> valueKB) && (key == "MemAvailable:")) {
+            return valueKB;
+        }
+    }
+    return 0;
 }
 } // namespace
 
@@ -83,7 +106,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, Construct001, TestSize.Level1)
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, startProp, startProp, endProp);
+        animationId, propertyId, startProp, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 }
 
@@ -96,7 +119,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, ConstructNullStartValue, TestSize.Level
 {
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, startProp, nullptr, nullptr);
+        animationId, propertyId, startProp, nullptr, nullptr);
     ASSERT_NE(anim, nullptr);
 }
 
@@ -111,7 +134,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, OnSetPropertyOnAdd001, TestSize.Level1)
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     anim->AttachRenderProperty(property);
@@ -131,7 +154,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, OnAnimateInterpolation001, TestSize.Lev
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(10.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     anim->AttachRenderProperty(property);
@@ -152,7 +175,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, OnAnimateInterpolationFraction0, TestSi
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(3.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     anim->AttachRenderProperty(property);
@@ -173,7 +196,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, OnAnimateInterpolationFraction1, TestSi
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     anim->AttachRenderProperty(property);
@@ -194,7 +217,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, OnAnimateContextCarryThrough, TestSize.
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     anim->AttachRenderProperty(property);
@@ -222,7 +245,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, RebuildPropertyValueDelegatesToOnAnimat
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(10.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     anim->AttachRenderProperty(property);
@@ -243,7 +266,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, InitValueEstimatorNoOp, TestSize.Level1
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(10.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, property, startProp, endProp);
+        animationId, propertyId, property, startProp, endProp);
     ASSERT_NE(anim, nullptr);
     anim->InitValueEstimator();
     SUCCEED();
@@ -259,7 +282,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, MarshallingRoundTrip, TestSize.Level1)
     auto startProp = MakeAtlasProperty(MakeContextAtlasInfo(0.0f));
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, startProp, startProp, endProp);
+        animationId, propertyId, startProp, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     Parcel parcel;
@@ -293,7 +316,7 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, MarshallingRoundTripWithPixelMap, TestS
     auto startProp = MakeAtlasProperty(startInfo);
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, startProp, startProp, endProp);
+        animationId, propertyId, startProp, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     Parcel parcel;
@@ -304,22 +327,31 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, MarshallingRoundTripWithPixelMap, TestS
 
 /**
  * @tc.name: UnmarshallingRejectsOversizedPixelMap
- * @tc.desc: Verify Unmarshalling rejects AtlasInfo whose PixelMap exceeds 50MB
+ * @tc.desc: Verify Unmarshalling rejects AtlasInfo whose PixelMap exceeds 256MB
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderAtlasInfoAnimationTest, UnmarshallingRejectsOversizedPixelMap, TestSize.Level1)
 {
+    // Peak ~540M(parcel 256M + unmarshalled PixelMap 256M); skip when memory is tight
+    if (ReadAvailableMemKB() < 800 * 1024) {
+        GTEST_SKIP() << "Insufficient memory for 256M pixelmap reject case";
+    }
     auto startInfo = MakeContextAtlasInfo(0.0f);
-    startInfo.pixelMap = MakePixelMap(3621, 3621);
+    startInfo.pixelMap = MakePixelMap(8193, 8193);
     ASSERT_NE(startInfo.pixelMap, nullptr);
     auto startProp = MakeAtlasProperty(startInfo);
     auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
     auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
-        ANIMATION_ID, PROPERTY_ID, startProp, startProp, endProp);
+        animationId, propertyId, startProp, startProp, endProp);
     ASSERT_NE(anim, nullptr);
 
     Parcel parcel;
     EXPECT_TRUE(anim->Marshalling(parcel));
+    // Release the source side before unmarshalling to halve the peak
+    anim = nullptr;
+    startProp = nullptr;
+    endProp = nullptr;
+    startInfo.pixelMap = nullptr;
     auto result = RSRenderAtlasInfoAnimation::Unmarshalling(parcel);
     EXPECT_EQ(result, nullptr);
 }

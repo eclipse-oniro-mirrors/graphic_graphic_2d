@@ -22,15 +22,24 @@
 #include "common/rs_common_hook.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "common/rs_singleton.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
 #include "info_collection/rs_hardware_compose_disabled_reason_collection.h"
 #include "engine/rs_base_render_util.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
 #include "feature/dirty/rs_uni_dirty_occlusion_util.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_param_util.h"
+#ifdef SUBTREE_PARALLEL_ENABLE
+#include "feature/layer/rs_layer_cache_manager.h"
+#include "feature/layer/rs_render_group_manager.h"
+#else
 #include "feature/layer/rs_layer_cache_manager_base.h"
+#endif
 #include "feature/occlusion_culling/rs_occlusion_handler.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
@@ -132,6 +141,7 @@ constexpr float EPSILON_SCALE = 0.00001f;
 constexpr uint64_t INPUT_HWC_LAYERS = 3;
 constexpr int TRACE_LEVEL_PRINT_NODEID = 6;
 constexpr uint32_t BUFFER_AVAILABLE_TIMEOUT_FRAMES = 40;
+constexpr int32_t MAX_QUICK_PREPARE_RECURSION_DEPTH = 10000;
 
 std::string VisibleDataToString(const VisibleData& val)
 {
@@ -140,7 +150,10 @@ std::string VisibleDataToString(const VisibleData& val)
     for (const auto& v : val) {
         auto surfaceNode = nodeMap.GetRenderNode<RSSurfaceRenderNode>(v.first);
         auto name = surfaceNode ? surfaceNode->GetName() : "";
-        ss << "[" << name << ", " << v.first << ", " << v.second << "], ";
+        if (name.empty()) {
+            name = std::to_string(v.first);
+        }
+        ss << "|" << name << "," << v.second;
     }
     return ss.str();
 }
@@ -608,6 +621,13 @@ void RSUniRenderVisitor::ResetDisplayDirtyRegion()
     if (curScreenNode_ == nullptr) {
         return;
     }
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    const bool isDistortionCorrectionReady =
+        RSDistortionCorrectionManager::Instance().IsDistortionCorrectionAvailable() &&
+        RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(curScreenNode_->GetScreenId());
+#else
+    constexpr bool isDistortionCorrectionReady = false;
+#endif
     bool ret = curScreenNode_->GetAndResetScreenDirtyFlag() ||
         CheckCurtainScreenUsingStatusChange() ||
         curScreenDirtyManager_->GetEnabledChanged() ||
@@ -618,7 +638,8 @@ void RSUniRenderVisitor::ResetDisplayDirtyRegion()
         IsFirstFrameOfOverdrawSwitch() ||
         IsFirstFrameOfDrawingCacheDfxSwitch() ||
         IsAccessibilityConfigChanged() ||
-        curScreenNode_->HasMirroredScreenChanged();
+        curScreenNode_->HasMirroredScreenChanged() ||
+        isDistortionCorrectionReady;
 #ifdef RS_ENABLE_TV_SHUTTER_3D
     ret = ret || RSMainThread::Instance()->GetUIMode3D() == UIMode3D::MODE_SHUTTER_3D;
 #endif
@@ -1294,6 +1315,9 @@ void RSUniRenderVisitor::QuickPrepareSurfaceRenderNode(RSSurfaceRenderNode& node
     auto isQuickSkip = !RSSystemProperties::IsFoldScreenFlag() &&
                        RSSystemProperties::GetPreparePhaseQuickSkipEnabled() && rsScreenNodeNum_ <= 1 &&
                        CheckQuickSkipSurfaceRenderNode(node);
+#ifdef SUBTREE_PARALLEL_ENABLE
+    auto recordAuto = RSRenderGroupManager::Instance().RecordRenderGroupNode(node);
+#endif
     if (isQuickSkip) {
         RS_TRACE_NAME_FMT(
             "RSUniRender::QuickPrepare:[%s] nodeId[%" PRIu64 "] pid[%d] nodeType[%u]"
@@ -2002,7 +2026,7 @@ void RSUniRenderVisitor::SurfaceOcclusionCallbackToWMS()
 {
     if (allDstCurVisVec_ != allLastVisVec_) {
         RSMainThread::Instance()->SurfaceOcclusionChangeCallback(allDstCurVisVec_);
-        HILOG_COMM_INFO("OcclusionInfo %{public}s", VisibleDataToString(allDstCurVisVec_).c_str());
+        HILOG_COMM_INFO("OcclusionInfo%{public}s", VisibleDataToString(allDstCurVisVec_).c_str());
         allLastVisVec_ = std::move(allDstCurVisVec_);
     }
 }
@@ -2228,6 +2252,9 @@ void RSUniRenderVisitor::QuickPrepareCanvasRenderNode(RSCanvasRenderNode& node, 
         RS_OPTIONAL_TRACE_END_LEVEL(TRACE_LEVEL_PRINT_NODEID);
         return;
     }
+#ifdef SUBTREE_PARALLEL_ENABLE
+    auto recordAuto = RSRenderGroupManager::Instance().RecordRenderGroupNode(node);
+#endif
     dirtyFlag_ =
         node.UpdateDrawRectAndDirtyRegion(*dirtyManager, dirtyFlag_, prepareClipRect_, parentSurfaceNodeMatrix_);
 
@@ -2590,7 +2617,12 @@ void RSUniRenderVisitor::QuickPrepareChildren(RSRenderNode& node)
 #endif
     auto children = node.GetSortedChildren();
     auto selfPtr = shared_from_this();
-    if (NeedPrepareChildrenInReverseOrder(node)) {
+    RSRecursionDepthGuard depthGuard(MAX_QUICK_PREPARE_RECURSION_DEPTH);
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSUniRenderVisitor::QuickPrepareChildren: recursion depth exceeds "
+            "limit(%{public}d), skip children of node[%{public}" PRIu64 "]",
+            MAX_QUICK_PREPARE_RECURSION_DEPTH, node.GetId());
+    } else if (NeedPrepareChildrenInReverseOrder(node)) {
         auto& curFrameInfoDetail = node.GetCurFrameInfoDetail();
         curFrameInfoDetail.curFrameReverseChildren = true;
         RS_LOGD_IF(DEBUG_PIPELINE, "%{public}s NeedPrepareChildrenInReverseOrder nodeId: %{public}" PRIu64,
@@ -2976,7 +3008,8 @@ void RSUniRenderVisitor::ProcessAncoNode(const std::shared_ptr<RSSurfaceRenderNo
         return;
     }
 
-    if (!hwcNodePtr->GetRSSurfaceHandler() || !hwcNodePtr->GetRSSurfaceHandler()->GetBuffer()) {
+    if ((!hwcNodePtr->GetRSSurfaceHandler() || !hwcNodePtr->GetRSSurfaceHandler()->GetBuffer()) &&
+        !hwcNodePtr->GetSolidLayerEnabled()) {
         RS_LOGD_IF(DEBUG_PIPELINE, "rs debug: name:%{public}s id:%{public}" PRIu64 " handler or buffer is null, skip",
             hwcNodePtr->GetName().c_str(), hwcNodePtr->GetId());
         return;

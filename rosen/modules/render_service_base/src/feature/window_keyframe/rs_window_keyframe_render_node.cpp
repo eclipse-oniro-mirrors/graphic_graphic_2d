@@ -16,6 +16,8 @@
 #include "feature/window_keyframe/rs_window_keyframe_render_node.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include "common/rs_common_def.h"
 #include "memory/rs_memory_track.h"
 #include "params/rs_render_params.h"
@@ -26,14 +28,33 @@
 
 namespace OHOS {
 namespace Rosen {
-
+namespace {
+// Half of INT_MAX keeps JoinRect's top_+height_ / left_+width_ additions within int range.
+constexpr double MAX_BLUR_RECT_COORD = static_cast<double>(std::numeric_limits<int>::max()) / 2;
+ 
+// Clamps the value into the valid int range before casting
+int SafeCastToRectCoord(double value)
+{
+    // LCOV_EXCL_START
+    if (std::isnan(value)) {
+        return 0;
+    }
+    // LCOV_EXCL_STOP
+    return static_cast<int>(std::clamp(value, -MAX_BLUR_RECT_COORD, MAX_BLUR_RECT_COORD));
+}
+} // namespace
 std::unordered_map<NodeId, NodeId> RSWindowKeyFrameRenderNode::linkedNodeMap_;
 
 RSWindowKeyFrameRenderNode::RSWindowKeyFrameRenderNode(
     NodeId id, const std::weak_ptr<RSContext>& context, bool isTextureExportNode)
     : RSRenderNode(id, context, isTextureExportNode)
 {
-    MemoryInfo info = {sizeof(*this), ExtractPid(id), id, MEMORY_TYPE::MEM_RENDER_NODE};
+    MemoryInfo info = {
+        .size = sizeof(*this),
+        .pid = static_cast<uint32_t>(ExtractPid(id)),
+        .nid = id,
+        .type = MEMORY_TYPE::MEM_RENDER_NODE,
+    };
     MemoryTrack::Instance().AddNodeRecord(id, info);
     MemorySnapshot::Instance().AddCpuMemory(ExtractPid(id), sizeof(*this));
 }
@@ -173,18 +194,20 @@ bool RSWindowKeyFrameRenderNode::UpdateKeyFrameBehindWindowRegion(
         const auto& keyFrameProp = keyFrameNode->GetRenderProperties();
         auto keyFrameWidth = keyFrameProp.GetBoundsWidth();
         auto keyFrameHeight = keyFrameProp.GetBoundsHeight();
-        if (rootWidth <= 0 || rootHeight <= 0 || keyFrameWidth <= 0 || keyFrameHeight <= 0) {
-            continue;
+        if (!std::isfinite(rootWidth) || !std::isfinite(rootHeight) ||
+            !std::isfinite(keyFrameWidth) || !std::isfinite(keyFrameHeight) ||
+            rootWidth <= 0 || rootHeight <= 0 || keyFrameWidth <= 0 || keyFrameHeight <= 0) {
+                continue;
         }
  
         RectI blurRect;
         auto ratio = rootWidth * keyFrameHeight / rootHeight >= keyFrameWidth ?
             keyFrameHeight / rootHeight : keyFrameWidth / rootWidth;
-        blurRect.top_ = static_cast<int>(std::floor(std::min(behindWndRect.top_ * ratio, keyFrameHeight)));
-        blurRect.left_ = static_cast<int>(std::floor(std::min(behindWndRect.left_ * ratio, keyFrameWidth)));
-        blurRect.height_ = static_cast<int>(
+        blurRect.top_ = SafeCastToRectCoord(std::floor(std::min(behindWndRect.top_ * ratio, keyFrameHeight)));
+        blurRect.left_ = SafeCastToRectCoord(std::floor(std::min(behindWndRect.left_ * ratio, keyFrameWidth)));
+        blurRect.height_ = SafeCastToRectCoord(
             std::ceil(std::min(behindWndRect.height_ * ratio, keyFrameHeight - blurRect.top_)));
-        blurRect.width_ = static_cast<int>(
+        blurRect.width_ = SafeCastToRectCoord(
             std::ceil(std::min(behindWndRect.width_ * ratio, keyFrameWidth - blurRect.left_)));
  
         behindWndRect = behindWndRect.JoinRect(blurRect);

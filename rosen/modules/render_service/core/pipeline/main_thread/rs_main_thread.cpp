@@ -42,6 +42,9 @@
 #include "feature/color_picker/rs_color_picker_thread.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
 #include "feature/dirty/rs_uni_dirty_occlusion_util.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/drm/rs_drm_util.h"
 #include "feature/frame_stability/rs_frame_stability_manager.h"
 #include "feature/hdr/rs_hdr_util.h"
@@ -54,6 +57,7 @@
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
 #include "feature/opinc/rs_opinc_manager.h"
+#include "feature/layer/rs_layer_cache_manager.h"
 #include "feature/power_off_render_skip/rs_power_off_render_controller.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
@@ -190,6 +194,7 @@
 #include "rs_render_composer_manager.h"
 
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
+#include "feature/anco_transaction/rs_anco_transaction_serializer.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
 
 #ifdef HETERO_HDR_ENABLE
@@ -677,6 +682,11 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
         SetRSEventDetectorLoopStartTag();
         ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "RSMainThread::DoComposition: " + std::to_string(curTime_));
         ProcessDelegateCompositeCommand();
+#if !defined(ROSEN_CROSS_PLATFORM)
+        if (RSAncoTransactionSerializer::GetInstance().Process(GetContext())) {
+            RequestNextVSync();
+        }
+#endif
         ConsumeAndUpdateAllNodes();
         RSLayerSplitManager::GetInstance()->Reset();
         ClearNeedDropframePidList();
@@ -822,6 +832,9 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
     RSColorPickerThread::Instance().RegisterNotifyClientCallback(
         std::bind(&RSMainThread::SendColorPickerCallback, this, std::placeholders::_1, std::placeholders::_2));
     RSEffectUtils::Init();
+#ifdef SUBTREE_PARALLEL_ENABLE
+    RSLayerCacheManager::Init();
+#endif
     rsVsyncManagerAgent_ = rsVsyncManagerAgent;
     if (isUniRender_) {
         unmarshalBarrierTask_ = [this]() {
@@ -1199,6 +1212,9 @@ void RSMainThread::OnScreenPropertyChanged(
         RS_LOGE("%{public}s, property is nullptr.", __func__);
         return;
     }
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    HandlePostProcessingShaderChanged(id, type, property);
+#endif
     HandleScreenPropertyRefreshOneFrame(id, type);
     HandlePowerStatusChanged(id, type, property);
     HandlePhysicalModeParamsChanged(id, type, property);
@@ -1686,7 +1702,7 @@ bool RSMainThread::NeedConsumeMultiCommand(int32_t& dvsyncPid)
     return false;
 }
 
-bool RSMainThread::NeedConsumeDVSyncCommand(uint32_t& endIndex,
+bool RSMainThread::NeedConsumeDVSyncCommand(uint64_t& endIndex,
     std::vector<std::unique_ptr<RSTransactionData>>& transactionVec)
 {
     uint64_t lastTime = 0;
@@ -1751,7 +1767,7 @@ void RSMainThread::CheckAndUpdateTransactionIndex(std::shared_ptr<TransactionDat
         auto& lastIndex = rsTransactionElem.second.first;
         auto& transactionVec = rsTransactionElem.second.second;
         auto iter = transactionVec.begin();
-        uint32_t endIndex = 0;
+        uint64_t endIndex = 0;
         bool isDVSyncConsume = false;
         if (needConsume && pid == dvsyncPid) {
             isDVSyncConsume = NeedConsumeDVSyncCommand(endIndex, transactionVec);
@@ -1814,12 +1830,15 @@ void RSMainThread::ProcessCommandForUniRender()
     DelayedSingleton<RSFrameRateVote>::GetInstance()->SetTransactionFlags(transactionFlags);
     bool delegateModeFlag = doDirectComposition_ ? true : false;
     bool splitLayerFlag = doDirectComposition_ ? true : false;
+    bool ancoModeFlag = false;
     if (transactionDataEffective != nullptr && !transactionDataEffective->empty()) {
         delegateModeFlag &= UpdateDoDirectCompositionFlagForDelegateMode(transactionDataEffective);
+        ancoModeFlag = UpdateDoDirectCompositionFlagForAncoMode(transactionDataEffective);
     } else {
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
         UpdateDirectCompositionFlagForDelegateMode();
 #endif
+        UpdateDirectCompositionFlagForAncoMode();
     }
     RS_TRACE_NAME("RSMainThread::ProcessCommandUni" + transactionFlags);
     if (transactionFlags != "") {
@@ -1830,7 +1849,8 @@ void RSMainThread::ProcessCommandForUniRender()
         for (auto& rsTransactionElem : *transactionDataEffective) {
             for (auto& rsTransaction : rsTransactionElem.second) {
                 if (rsTransaction) {
-                    RS_TRACE_NAME_FMT("[pid:%d, index:%d]", rsTransactionElem.first, rsTransaction->GetIndex());
+                    RS_TRACE_NAME_FMT("[pid:%d, index:%" PRIu64 "]", rsTransactionElem.first,
+                        rsTransaction->GetIndex());
                 }
                 // If this transaction is marked as requiring synchronization and the SyncId for synchronization is not
                 // 0, or if there have been previous transactions of this process considered as synchronous, then all
@@ -1847,9 +1867,9 @@ void RSMainThread::ProcessCommandForUniRender()
         }
 
         splitLayerFlag &= RSLayerSplitManager::GetInstance()->CheckDoDirectCompositionWithSplitLayer();
-        if (!delegateModeFlag && !splitLayerFlag) {
+        if (!delegateModeFlag && !splitLayerFlag && !ancoModeFlag) {
             doDirectComposition_ = false;
-            AddDisableReason("delegateMode or splitLayer not enabled and transactionDataEffective not empty");
+            AddDisableReason("delegateMode or splitLayer or ancoMode not enabled");
         }
 
         if (isWebCommandOnly_ && doDirectComposition_) {
@@ -2233,6 +2253,9 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
                     }
                     surfaceNode->UpdateBufferInfo(buffer, bufferOwnerCount, surfaceHandler->GetDamageRegion(),
                         surfaceHandler->GetAcquireFence(), preBuffer, preBufferOwnerCount);
+#ifdef RS_ENABLE_TV_PQ_METADATA
+                    RSTvMetadataManager::UpdateKeyFrameSeq(surfaceNode);
+#endif
                     auto scalingModeChanged = surfaceHandler->CheckScalingModeChanged();
                     if (surfaceHandler->GetBufferSizeChanged() || surfaceHandler->GetBufferTransformTypeChanged() ||
                         scalingModeChanged) {
@@ -2551,6 +2574,26 @@ bool RSMainThread::IsMultiScreenDirectCompositionAllowed() const
     return allowed;
 }
 
+#ifdef RS_MULTI_DISPLAY_FEATURES
+// Distortion correction only applies to the GPU canvas; HWC layers bypass it, so force GPU composition.
+// The plugin is usually unavailable, short-circuit first to avoid per-frame traversal and plugin queries.
+bool RSMainThread::IsDistortionCorrectionForcedGpuComposite() const
+{
+    if (!RSDistortionCorrectionManager::Instance().IsDistortionCorrectionAvailable()) {
+        return false;
+    }
+    bool enabled = false;
+    const auto& nodeMap = context_->GetNodeMap();
+    nodeMap.TraverseScreenNodes([&enabled](const auto& node) {
+        if (enabled || node == nullptr) {
+            return;
+        }
+        enabled = RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(node->GetScreenId());
+    });
+    return enabled;
+}
+#endif
+
 void RSMainThread::CheckIfHardwareForcedDisabled()
 {
     ColorFilterMode colorFilterMode = RSBaseRenderEngine::GetColorFilterMode();
@@ -2583,6 +2626,11 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
     bool isExpandScreenOrWiredProjectionCase = itr != children->end();
     bool multiScreenDirectAllowed = IsMultiScreenDirectCompositionAllowed();
     bool enableHwcForWiredMirror = HWCParam::IsEnableHwcOnWiredMirror();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool distortionForcedGpuComposite = IsDistortionCorrectionForcedGpuComposite();
+#else
+    constexpr bool distortionForcedGpuComposite = false;
+#endif
     // Wired mirror can keep main screen hardware composer enabled when enableHwcForWiredMirror is on
     bool disableByMultiDisplay = isMultiDisplay && !multiScreenDirectAllowed &&
         isExpandScreenOrWiredProjectionCase && !enableHwcForWiredMirror;
@@ -2590,13 +2638,14 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
         (!hasProtectedLayer_ &&
          (isHardwareForcedDisabled_ || isFoldScreenSwitching ||
           disableByMultiDisplay || hasColorFilter)) ||
-        CheckOverlayDisplayEnable();
+        CheckOverlayDisplayEnable() || distortionForcedGpuComposite;
     RS_OPTIONAL_TRACE_FMT("hwc debug: CheckIfHardwareForcedDisabled hasProtectedLayer:%d isHardwareForcedDisabled:%d"
         " isFoldScreenSwitching:%d isMultiDisplay:%d isExpandScreenOrWiredProjectionCase:%d"
-        " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d",
+        " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d"
+        " distortionForcedGpuComposite:%d",
         hasProtectedLayer_, isHardwareForcedDisabled_, isFoldScreenSwitching, isMultiDisplay,
         isExpandScreenOrWiredProjectionCase, enableHwcForWiredMirror, hasColorFilter, CheckOverlayDisplayEnable(),
-        multiScreenDirectAllowed);
+        multiScreenDirectAllowed, distortionForcedGpuComposite);
     if (isMultiDisplay && !isHardwareForcedDisabled_ && !multiScreenDirectAllowed) {
         // Disable direct composition when hardware composer is enabled for virtual screen
         doDirectComposition_ = false;
@@ -6311,6 +6360,9 @@ static bool NeedForceRefreshOneFrame(ScreenPropertyType type)
         case ScreenPropertyType::DUAL_SCREEN_STATE:
         case ScreenPropertyType::WHITE_LIST:
         case ScreenPropertyType::VIRTUAL_SCREEN_HDR_MODE:
+#ifdef RS_MULTI_DISPLAY_FEATURES
+        case ScreenPropertyType::POST_PROCESSING_SHADER:
+#endif
             return true;
         default:
             return false;
@@ -6425,6 +6477,29 @@ void RSMainThread::HandlePhysicalModeParamsChanged(
         RequestNextVSync();
     }
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+// Distortion params come from SetPostProcessingShader; the host passes them through without parsing
+void RSMainThread::HandlePostProcessingShaderChanged(
+    ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property)
+{
+    if (type != ScreenPropertyType::POST_PROCESSING_SHADER) {
+        return;
+    }
+    using T = typename PropertyTypeMapper<ScreenPropertyType::POST_PROCESSING_SHADER>::value_type;
+    auto shaderProperty = static_cast<ScreenProperty<T>*>(property.GetRefPtr());
+    if (shaderProperty == nullptr) {
+        return;
+    }
+    const auto param = shaderProperty->Get();
+    if (param.empty()) {
+        return;
+    }
+    bool ret = RSDistortionCorrectionManager::Instance().UpdateDistortionParam(id, param.data(), param.size());
+    RS_LOGI("%{public}s: screenId:%{public}" PRIu64 " paramSize:%{public}zu ret:%{public}d",
+        __func__, id, param.size(), ret);
+}
+#endif
 
 void RSMainThread::DestroyScreenNode(ScreenId screenId)
 {
@@ -6816,6 +6891,34 @@ void RSMainThread::UpdateDirectCompositionFlagForDelegateMode()
             RS_OPTIONAL_TRACE_NAME("debug: disable directComposition by delegateModeCmd not support");
         }
     }
+}
+
+bool RSMainThread::UpdateDoDirectCompositionFlagForAncoMode(
+    std::shared_ptr<TransactionDataMap>& transactionDataEffective)
+{
+#if !defined(ROSEN_CROSS_PLATFORM)
+    if (doDirectComposition_ &&
+        RSAncoTransactionSerializer::GetInstance().CheckAncoCompositeOnly(transactionDataEffective)) {
+        return true;
+    }
+#endif
+    return false;
+}
+
+void RSMainThread::UpdateDirectCompositionFlagForAncoMode()
+{
+#if !defined(ROSEN_CROSS_PLATFORM)
+    bool hasCommandProcess = false;
+    bool doDirectCompositionSupport = false;
+    RSAncoTransactionSerializer::GetInstance().QueryAndResetCommandProcessFlag(
+        hasCommandProcess, doDirectCompositionSupport);
+    if (!hasCommandProcess) {
+        return;
+    }
+    if (doDirectComposition_) {
+        doDirectComposition_ = doDirectCompositionSupport;
+    }
+#endif
 }
 } // namespace Rosen
 } // namespace OHOS

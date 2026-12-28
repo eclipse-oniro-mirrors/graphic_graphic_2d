@@ -29,6 +29,7 @@
 #include <system_ability_definition.h>
 #include <unistd.h>
 
+#include "common/rs_common_def.h"
 #include "hgm_core.h"
 #include "ipc_callbacks/rs_occlusion_change_callback_stub.h"
 #include "ipc_callbacks/rs_surface_occlusion_change_callback_stub.h"
@@ -2540,6 +2541,123 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SetWatermark
         // gate fires -> silent skip before any parcel parsing
         EXPECT_EQ(ret, ERR_NONE);
     }
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_ReadNodeIdFailed
+ * @tc.desc: RELEASE_GPU_MEMORY with empty payload after interface token - node id read fails with ERR_INVALID_DATA
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_ReadNodeIdFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_SYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    // No payload: ReadUint64(surfaceNodeId) fails on the first field of the case
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_ReadGpuMemoryTypeFailed
+ * @tc.desc: RELEASE_GPU_MEMORY with node id but no type byte - GpuMemoryType read fails with ERR_INVALID_DATA
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_ReadGpuMemoryTypeFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_SYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(1)); // surfaceNodeId present, type byte missing
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_InvalidGpuMemoryType
+ * @tc.desc: RELEASE_GPU_MEMORY with type >= GpuMemoryType::MAX (MAX and 0xFF) rejected with ERR_INVALID_DATA
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_InvalidGpuMemoryType, TestSize.Level1)
+{
+    constexpr uint8_t outOfRangeType = 0xFF; // far above any valid enumerator
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_SYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(1));
+    ASSERT_TRUE(data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MAX)));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+
+    MessageParcel data2;
+    ASSERT_TRUE(data2.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    ASSERT_TRUE(data2.WriteUint64(1));
+    ASSERT_TRUE(data2.WriteUint8(outOfRangeType));
+    auto ret2 = g_connectionStub->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(ret2, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_ValidRequestForwarded
+ * @tc.desc: RELEASE_GPU_MEMORY valid node id and type - forwarded via agent, returns ERR_NONE
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_ValidRequestForwarded, TestSize.Level1)
+{
+    constexpr NodeId testSurfaceNodeId = 1000501;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_SYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(testSurfaceNodeId));
+    ASSERT_TRUE(data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU)));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+    // The connection forwards to the pipeline agent, which posts a main-thread task; drain it
+    WaitHandlerTask();
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_NullPipelineAgent
+ * @tc.desc: ReleaseGpuMemory on connection with null renderPipelineAgent_ - logs and returns without crash
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_NullPipelineAgent, TestSize.Level1)
+{
+    constexpr NodeId testSurfaceNodeId = 1000502;
+    sptr<RSRenderPipelineAgent> nullAgent = nullptr;
+    auto nullAgentConnection = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
+    ASSERT_NE(nullAgentConnection, nullptr);
+    EXPECT_NO_FATAL_FAILURE(nullAgentConnection->ReleaseGpuMemory(
+        testSurfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_SYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(testSurfaceNodeId));
+    ASSERT_TRUE(data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU)));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    // Stub dispatch still succeeds (ERR_NONE); only the inner guard returns early
+    auto ret = nullAgentConnection->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
 }
 
 /**

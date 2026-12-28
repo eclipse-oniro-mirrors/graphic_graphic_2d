@@ -1633,6 +1633,63 @@ HWTEST_F(RSTunnelLayerHelperTest, TryCommitPendingBuffer002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: TryCommitPendingBuffer003
+ * @tc.desc: Cover the runtime_not_active reject in IsNeedResetTunnelStatus: after a pending buffer is
+ *           acquired with an ACTIVE runtime, dropping the runtime back to a non-ACTIVE state before
+ *           TryCommitPendingBuffer makes the helper reject after IsNeedDisableTunnelStatus passed,
+ *           reset the state keeping layer info and release the buffer via its callback.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelLayerHelperTest, TryCommitPendingBuffer003, TestSize.Level1)
+{
+    ScopedNewTunnelSwitch scopedNewTunnelSwitch(true);
+    auto context = CreateTunnelTestContext(true);
+    ASSERT_TRUE(context.IsProducerReady());
+
+    context.producer->SetQueueSize(TEST_QUEUE_SIZE);
+    TunnelLayerState state;
+    ASSERT_TRUE(SetTunnelInfoForConsumer(context.consumer, state));
+    auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
+    tunnelRuntime.SetLayerInfo(state.tunnelLayerId, state.property);
+    tunnelRuntime.SetBuilding();
+    ASSERT_TRUE(tunnelRuntime.SetActiveFromTunnelLayerAvailable(tunnelRuntime.GetTunnelLayerGeneration()));
+    ScopedRegisteredSurfaceNode registeredNode(context.node);
+    ASSERT_TRUE(registeredNode.IsRegistered());
+
+    auto connection = sptr<RecordingRenderToComposerConnection>::MakeSptr();
+    connection->commitTunnelResult = GRAPHIC_DISPLAY_SUCCESS;
+    auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
+    ASSERT_NE(composerClientManager, nullptr);
+
+    ASSERT_TRUE(FlushProducerBufferForTest(context.producer));
+    context.surfaceHandler->SetAvailableBufferCount(1);
+    RSTunnelRouteArbiter::RefreshGlobalTriggerSnapshot();
+    RSTunnelRouteArbiter::SetTunnelSolePresentLayer(true);
+
+    auto pendingBuffer = RSTunnelLayerHelper::AcquirePendingBuffer(context.node, tunnelRuntime);
+    ASSERT_NE(pendingBuffer.buffer, nullptr);
+    ASSERT_NE(pendingBuffer.bufferOwnerCount_, nullptr);
+    bool releaseCallbackFired = false;
+    pendingBuffer.bufferOwnerCount_->bufferReleaseCb_ =
+        [&releaseCallbackFired](uint64_t) { releaseCallbackFired = true; };
+    // Drop the runtime out of ACTIVE so only IsNeedResetTunnelStatus rejects inside TryCommitPendingBuffer.
+    tunnelRuntime.SetBuilding();
+    ASSERT_FALSE(tunnelRuntime.IsTunnelDirectAllowed());
+
+    EXPECT_FALSE(RSTunnelLayerHelper::TryCommitPendingBuffer(
+        context.node, composerClientManager, false, tunnelRuntime, pendingBuffer));
+    EXPECT_FALSE(connection->commitTunnelCalled);
+    EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::NOT_TUNNEL);
+    uint64_t keptTunnelLayerId = 0;
+    uint32_t keptProperty = TUNNEL_PROP_INVALID;
+    tunnelRuntime.GetLayerInfo(keptTunnelLayerId, keptProperty);
+    EXPECT_EQ(keptTunnelLayerId, state.tunnelLayerId);
+    EXPECT_EQ(keptProperty, state.property);
+    EXPECT_TRUE(releaseCallbackFired);
+    EXPECT_EQ(pendingBuffer.bufferOwnerCount_->refCount_.load(), 0);
+}
+
+/**
  * @tc.name: RestoreTunnelRuntimeState001
  * @tc.desc: Cover RestoreTunnelRuntimeState no-op branch when the consumer is null: no tunnel
  *           runtime state is created and the receipt flag stays unset.

@@ -19,6 +19,7 @@
 #include <iremote_stub.h>
 #include <refbase.h>
 
+#include "common/rs_common_def.h"
 #include "rs_render_process_manager.h"
 #include "rs_render_multi_process_manager.h"
 #include "rs_render_mode_config_parser.h"
@@ -297,6 +298,92 @@ HWTEST_F(RSClientToServiceConnectionTest, GetDisplayEngineControl_NormalSuccess,
     auto ret = g_conn->GetDisplayEngineControl();
     EXPECT_NE(ret, nullptr);
 
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NullRenderProcessManagerAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderProcessManagerAgent_ is null - logs and returns without crash
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSClientToServiceConnectionTest, ReleaseGpuMemory_NullRenderProcessManagerAgent, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr NodeId surfaceNodeId = 1000701;
+    EXPECT_NO_FATAL_FAILURE(g_conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_NO_FATAL_FAILURE(g_conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_EmptyServiceToRenderConns
+ * @tc.desc: Test ReleaseGpuMemory when serviceToRenderConns is empty - logs and returns without crash
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSClientToServiceConnectionTest, ReleaseGpuMemory_EmptyServiceToRenderConns, TestSize.Level1)
+{
+    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
+    ASSERT_NE(multiMgr, nullptr);
+    auto savedConns = multiMgr->stateStore_.serviceToRenderConnections_;
+    multiMgr->stateStore_.serviceToRenderConnections_.clear();
+
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr NodeId surfaceNodeId = 1000702;
+    EXPECT_NO_FATAL_FAILURE(g_conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+
+    multiMgr->stateStore_.serviceToRenderConnections_ = savedConns;
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ForwardToAllServiceToRenderConns
+ * @tc.desc: Test ReleaseGpuMemory forwards to every service-to-render connection, including a null-agent one
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSClientToServiceConnectionTest, ReleaseGpuMemory_ForwardToAllServiceToRenderConns, TestSize.Level1)
+{
+    constexpr pid_t firstTestPid = 1001;
+    constexpr pid_t secondTestPid = 1002;
+    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
+    ASSERT_NE(multiMgr, nullptr);
+
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
+    auto realAgentConn = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    sptr<RSRenderPipelineAgent> nullAgent = nullptr;
+    auto nullAgentConn = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
+    multiMgr->stateStore_.serviceToRenderConnections_.insert(
+        std::make_pair(ProcessUniqueId(firstTestPid), realAgentConn));
+    multiMgr->stateStore_.serviceToRenderConnections_.insert(
+        std::make_pair(ProcessUniqueId(secondTestPid), nullAgentConn));
+
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr NodeId surfaceNodeId = 1000703;
+    EXPECT_NO_FATAL_FAILURE(g_conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+
+    multiMgr->stateStore_.serviceToRenderConnections_.erase(ProcessUniqueId(firstTestPid));
+    multiMgr->stateStore_.serviceToRenderConnections_.erase(ProcessUniqueId(secondTestPid));
     g_conn->ResetRenderServiceAgent();
     g_conn->ResetHgmContext();
 }

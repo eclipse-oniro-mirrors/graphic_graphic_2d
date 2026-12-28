@@ -18,7 +18,9 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
+#include "pipeline/sk_resource_manager.h"
 #include "memory/rs_tag_tracker.h"
+#include "platform/common/rs_system_properties.h"
 #include "rs_trace.h"
 
 #undef LOG_TAG
@@ -97,7 +99,7 @@ std::shared_ptr<Drawing::Image> RSDrawWindowCache::CacheWindowContent(
     windowCanvas->SetIsDrawingCache(true);
     auto acr = std::make_unique<RSAutoCanvasRestore>(windowCanvas, RSPaintFilterCanvas::SaveType::kCanvasAndAlpha);
     windowCanvas->Clear(Drawing::Color::COLOR_TRANSPARENT);
-#ifdef RS_ENABLE_GPU
+
     // draw window content/children onto offscreen canvas
     auto& uniParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     bool isOpDropped = uniParams != nullptr ? uniParams->IsOpDropped() : true;
@@ -111,7 +113,7 @@ std::shared_ptr<Drawing::Image> RSDrawWindowCache::CacheWindowContent(
     if (uniParams) {
         uniParams->SetOpDropped(isOpDropped);
     }
-#endif
+
     // cache and draw snapshot of offscreen canvas onto target canvas
     auto cacheImage = windowSurface->GetImageSnapshot();
     if (cacheImage == nullptr) {
@@ -123,7 +125,37 @@ std::shared_ptr<Drawing::Image> RSDrawWindowCache::CacheWindowContent(
     return cacheImage;
 }
 
-#ifdef RS_ENABLE_GPU
+bool RSDrawWindowCache::CheckAndRebuildImage(RSPaintFilterCanvas& canvas)
+{
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR) {
+        return false;
+    }
+    auto gpuContext = canvas.GetGPUContext();
+    if (!gpuContext || image_->IsValid(gpuContext.get())) {
+        return true;
+    }
+    RS_TRACE_NAME("RSDrawWindowCache::CheckAndRebuildImage");
+    Drawing::TextureOrigin origin;
+    auto backendTexture = image_->GetBackendTexture(false, &origin);
+    if (!backendTexture.IsValid()) {
+        RS_LOGE("CheckAndRebuildImage backendTexture not valid");
+        return false;
+    }
+    auto sharedContext = std::make_unique<SharedTextureContext>(image_);
+    Drawing::BitmapFormat info = Drawing::BitmapFormat{image_->GetColorType(), image_->GetAlphaType()};
+    auto colorSpace = image_->GetColorSpace();
+    auto newImage = std::make_shared<Drawing::Image>();
+    bool ret = newImage->BuildFromTexture(*gpuContext, backendTexture.GetTextureInfo(),
+        origin, info, colorSpace, SKResourceManager::DeleteSharedTextureContext, sharedContext.get());
+    if (!ret) {
+        RS_LOGE("CheckAndRebuildImage BuildFromTexture failed");
+        return false;
+    }
+    sharedContext.release(); // ownership transferred to Image on success
+    image_ = newImage;
+    return true;
+}
+
 bool RSDrawWindowCache::DealWithCachedWindow(DrawableV2::RSSurfaceRenderNodeDrawable* surfaceDrawable,
     RSPaintFilterCanvas& canvas, RSSurfaceRenderParams& surfaceParams, RSRenderThreadParams& uniParam)
 {
@@ -161,6 +193,14 @@ bool RSDrawWindowCache::DealWithCachedWindow(DrawableV2::RSSurfaceRenderNodeDraw
     }
     RS_TRACE_NAME_FMT("DealWithCachedWindow node[%lld] %s",
         surfaceDrawable->GetId(), surfaceDrawable->GetName().c_str());
+    // Rebuild cached image for current GPUContext if cross-context mismatch;
+    // if rebuild fails the cached image is unusable on this context, drop the cache
+    if (!CheckAndRebuildImage(canvas)) {
+        RS_LOGE("DealWithCachedWindow rebuild image failed, clear cache, node:%{public}" PRIu64,
+            surfaceDrawable->GetId());
+        ClearCache();
+        return false;
+    }
     DrawCache(surfaceDrawable, canvas, surfaceParams, image_);
     if (surfaceParams.IsCrossNode() &&
         uniParam.GetCrossNodeOffScreenStatus() == CrossNodeOffScreenRenderDebugType::ENABLE_DFX) {
@@ -235,7 +275,6 @@ void RSDrawWindowCache::DrawCache(DrawableV2::RSSurfaceRenderNodeDrawable* surfa
     // draw watermark
     surfaceDrawable->DrawCommSurfaceWatermark(canvas, surfaceParams);
 }
-#endif
 
 void RSDrawWindowCache::DrawCrossNodeOffscreenDFX(RSPaintFilterCanvas &canvas,
     RSSurfaceRenderParams &surfaceParams, RSRenderThreadParams &uniParams, const Drawing::Color& color)

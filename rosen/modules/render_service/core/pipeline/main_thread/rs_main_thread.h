@@ -546,6 +546,10 @@ private:
     void HandlePowerStatusChanged(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandlePhysicalModeParamsChanged(
         ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    void HandlePostProcessingShaderChanged(
+        ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#endif
     void UpdateScreenProperty(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandleProtectiveSolidNode(ScreenId id);
     void UpdateSubSurfaceCnt();
@@ -667,6 +671,9 @@ private:
     void CollectInfoForHardwareComposer();
     void ResetHardwareEnabledState(bool isUniRender);
     void CheckIfHardwareForcedDisabled();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool IsDistortionCorrectionForcedGpuComposite() const;
+#endif
     bool DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNode);
     // SolidLayerEnabled node without buffer: create solid color layer directly and return true;
     // otherwise return false to fall through to the buffer-based path.
@@ -674,7 +681,7 @@ private:
         RSSurfaceRenderNode& surfaceNode, RSSurfaceHandler& surfaceHandler, RSProcessor& processor);
     void UpdateDirectCompositionByAnimate(bool animateNeedRequestNextVsync);
     bool NeedConsumeMultiCommand(int32_t& dvsyncPid);
-    bool NeedConsumeDVSyncCommand(uint32_t& endIndex,
+    bool NeedConsumeDVSyncCommand(uint64_t& endIndex,
         std::vector<std::unique_ptr<RSTransactionData>>& transactionVec);
     bool IfStatusBarDirtyOnly();
     void CleanRenderNodes(pid_t remotePid) noexcept;
@@ -692,6 +699,8 @@ private:
     void DoDirectCompositionForDelegateModeIfNeed(std::shared_ptr<RSBaseRenderNode>& rootNode);
     void UpdateWillGoDirectCompositionFlag(bool& willGoDirectComposition, bool& delegateModeSupport);
     void UpdateDirectCompositionFlagForDelegateMode();
+    bool UpdateDoDirectCompositionFlagForAncoMode(std::shared_ptr<TransactionDataMap>& transactionDataEffective);
+    void UpdateDirectCompositionFlagForAncoMode();
 
     bool isUniRender_ = RSUniRenderJudgement::IsUniRender();
     bool needWaitUnmarshalFinished_ = true;

@@ -36,6 +36,11 @@ public:
     }
     ~WarpedRingMaskPara() override = default;
 
+    std::shared_ptr<MaskPara> Clone() const override
+    {
+        return std::make_shared<WarpedRingMaskPara>(*this);
+    }
+
     void SetProgress(float progress)
     {
         progress_ = progress;

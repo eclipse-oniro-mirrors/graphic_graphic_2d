@@ -24,7 +24,7 @@
 namespace OHOS {
 namespace Rosen {
 // Per-animation AtlasInfo PixelMap byte limit
-constexpr int64_t MAX_ATLAS_INFO_IMAGE_SIZE = 50 * 1024 * 1024;
+constexpr int64_t MAX_ATLAS_INFO_IMAGE_SIZE = 256 * 1024 * 1024;
 
 RSRenderAtlasInfoAnimation::RSRenderAtlasInfoAnimation(
     AnimationId id, const PropertyId& propertyId,

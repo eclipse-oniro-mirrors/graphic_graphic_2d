@@ -436,7 +436,7 @@ HWTEST_F(RSDrawableTest, UpdateSaveRestore002, TestSize.Level1)
 class HasBufferTestNode : public RSRenderNode {
 public:
     explicit HasBufferTestNode(NodeId id) : RSRenderNode(id) {}
-    bool HasBuffer() const override
+    bool HasClientRenderBuffer() const override
     {
         return hasBuffer_;
     }
@@ -444,11 +444,11 @@ public:
 };
 
 /**
- * @tc.name: CalculateDrawableVecStatus_HasBuffer
- * @tc.desc: Test CalculateDrawableVecStatus sets FRAME_NOT_EMPTY when HasBuffer is true
+ * @tc.name: CalculateDrawableVecStatus_HasClientRenderBuffer
+ * @tc.desc: Test CalculateDrawableVecStatus sets FRAME_NOT_EMPTY when HasClientRenderBuffer is true
  * @tc.type: FUNC
  */
-HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_HasBuffer, TestSize.Level1)
+HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_HasClientRenderBuffer, TestSize.Level1)
 {
     NodeId id = 1;
     HasBufferTestNode node(id);

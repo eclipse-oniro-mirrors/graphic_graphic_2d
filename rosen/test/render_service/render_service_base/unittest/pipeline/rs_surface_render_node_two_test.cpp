@@ -859,22 +859,6 @@ HWTEST_F(RSSurfaceRenderNodeTwoTest, CheckParticipateInOcclusion003, TestSize.Le
 }
 
 /**
- * @tc.name: GetChildrenNeedFilterRectsWithoutCacheValidTest
- * @tc.desc: test results of GetChildrenNeedFilterRectsWithoutCacheValid
- * @tc.type: FUNC
- * @tc.require: issueIA4VTS
- */
-HWTEST_F(RSSurfaceRenderNodeTwoTest, GetChildrenNeedFilterRectsWithoutCacheValidTest, TestSize.Level1)
-{
-    std::shared_ptr<RSSurfaceRenderNode> testNode = std::make_shared<RSSurfaceRenderNode>(id);
-    std::shared_ptr<RSRenderNode> filterNode = std::make_shared<RSRenderNode>(id + 1);
-    RectI rect { 0, 0, 20, 20 };
-    testNode->UpdateChildrenFilterRects(filterNode, rect, false);
-    testNode->UpdateChildrenFilterRects(filterNode, rect, true);
-    EXPECT_FALSE(testNode->GetChildrenNeedFilterRectsWithoutCacheValid().empty());
-}
-
-/**
  * @tc.name: SetHwcChildrenDisabledState
  * @tc.desc: test results of SetHwcChildrenDisabledState
  * @tc.type: FUNC

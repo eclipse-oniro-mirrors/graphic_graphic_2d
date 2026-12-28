@@ -15,7 +15,9 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <climits>
 #include <map>
+#include <securec.h>
 #include <vector>
 #include "mock_dlsym.h"
 
@@ -28,9 +30,50 @@ bool g_handleEventFuncNull = false;
 bool g_preValidateFuncNull = false;
 bool g_dlopenNull = false;
 
+bool g_realpathNull = false;
+bool g_realpathUntrusted = false;
+
+bool g_pluginLoadSymbolNull = false;
+bool g_pluginUpdateSymbolNull = false;
+bool g_pluginProcSymbolNull = false;
+bool g_pluginQuerySymbolNull = false;
+int32_t g_pluginOnLoadRet = 0;
+int32_t g_pluginProcRet = 0;
+bool g_pluginQueryRet = true;
+int32_t g_pluginParamUpdateRet = 0;
+size_t g_pluginOnLoadCount = 0;
+
 int32_t MockHandleEventFunc(uint32_t devId, uint32_t eventId, const std::vector<int32_t>& eventData)
 {
     return 0;
+}
+
+// The mocked plugin entry points below use opaque signatures on purpose: dlsym only hands out
+// an address and the production code reinterpret_casts it, so the exact parameter types here
+// do not matter as long as the calling convention matches the real plugin.
+int32_t MockPluginOnLoad(const void* hostApi)
+{
+    // A plugin that receives no host API table cannot log, mirror the real contract.
+    if (hostApi == nullptr) {
+        return 1;
+    }
+    g_pluginOnLoadCount++;
+    return g_pluginOnLoadRet;
+}
+
+int32_t MockPluginRenderParamUpdate(uint64_t screenId, const uint8_t* data, size_t size)
+{
+    return g_pluginParamUpdateRet;
+}
+
+int32_t MockPluginDistortionProc(const void* ops, uint64_t screenId, uint32_t width, uint32_t height)
+{
+    return g_pluginProcRet;
+}
+
+bool MockPluginDistortionQuery(uint64_t screenId)
+{
+    return g_pluginQueryRet;
 }
 
 // V2_1 entry point resolved via dlsym("RequestLayerStrategyWithOpr");
@@ -44,6 +87,21 @@ int32_t MockPreValidateFunc(uint32_t,
 int32_t MockInitFunc()
 {
     return 0;
+}
+
+// Interposes the libc realpath symbol, so the lowercase name is mandatory.
+// NOLINTNEXTLINE(readability-identifier-naming)
+extern "C" char *realpath(const char *path, char *resolved)
+{
+    if (g_realpathNull) {
+        return nullptr;
+    }
+    const char* resolvedPath = g_realpathUntrusted ? "/data/libiao_rs_plugin.so" : path;
+    // resolved is PATH_MAX-sized per the realpath contract; strcpy_s keeps the copy bounded.
+    if (strcpy_s(resolved, PATH_MAX, resolvedPath) != EOK) {
+        return nullptr;
+    }
+    return resolved;
 }
 
 extern "C" void *dlopen(const char *filename, int flag)
@@ -87,6 +145,30 @@ extern "C" void *dlsym(void *handle, const char *symbol)
     }
     if (strSymbol == "InitPrevalidate") {
         return reinterpret_cast<void *>(MockInitFunc);
+    }
+    if (strSymbol == "PluginOnLoad") {
+        if (g_pluginLoadSymbolNull) {
+            return nullptr;
+        }
+        return reinterpret_cast<void *>(MockPluginOnLoad);
+    }
+    if (strSymbol == "PluginRenderParamUpdate") {
+        if (g_pluginUpdateSymbolNull) {
+            return nullptr;
+        }
+        return reinterpret_cast<void *>(MockPluginRenderParamUpdate);
+    }
+    if (strSymbol == "PluginDistortionProc") {
+        if (g_pluginProcSymbolNull) {
+            return nullptr;
+        }
+        return reinterpret_cast<void *>(MockPluginDistortionProc);
+    }
+    if (strSymbol == "PluginDistortionQuery") {
+        if (g_pluginQuerySymbolNull) {
+            return nullptr;
+        }
+        return reinterpret_cast<void *>(MockPluginDistortionQuery);
     }
     return nullptr;
 }

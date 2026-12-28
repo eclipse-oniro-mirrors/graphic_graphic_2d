@@ -41,6 +41,8 @@ public:
     static napi_value CreateEffectFromPtr(napi_env env, std::shared_ptr<Media::PixelMap> pixelMap);
     std::mutex getPixelMapAsyncExecuteMutex_;
     std::mutex getPixelMapAsyncCompleteMutex_;
+    // Guards effectFilters_/filterTypeNames_; lock order: getPixelMapAsyncExecuteMutex_ -> effectFilterMutex_.
+    mutable std::mutex effectFilterMutex_;
 
 private:
     static thread_local napi_ref sConstructor_;
@@ -71,6 +73,8 @@ private:
     DrawingError Render(bool forceCPU);
     DrawingError Render(bool forceCPU, uint32_t tagId, const std::string& tagName);
     std::string GetDefaultTagName() const;
+    // Caller must hold effectFilterMutex_; lets Render read the tag in the snapshot's critical section.
+    std::string GetDefaultTagNameUnlocked() const;
 
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters_;
     std::shared_ptr<Media::PixelMap> srcPixelMap_ = nullptr;
