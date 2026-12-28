@@ -73,6 +73,21 @@ void RSHpaeFfrtPatternManager::OpenDevice()
     HPAE_LOGI("mhc_so MHCGraphPatternInit success!");
 }
 
+void RSHpaeFfrtPatternManager::Shutdown()
+{
+    // Only call at process/fuzzer exit; release globals before unloading mhc_so.
+    if (g_instance) {
+        g_GPDestroy(g_instance);
+        g_instance = nullptr;
+    }
+    if (g_mhcHandle) {
+#if defined(ROSEN_OHOS)
+        dlclose(g_mhcHandle);
+#endif
+        g_mhcHandle = nullptr;
+    }
+}
+
 RSHpaeFfrtPatternManager::~RSHpaeFfrtPatternManager()
 {
     if (g_instance) {
