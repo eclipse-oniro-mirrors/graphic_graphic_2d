@@ -27,9 +27,6 @@ public:
     static Drawing::Rect CalcSrcRectByBufferRotation(const SurfaceBuffer& buffer,
         const GraphicTransformType consumerTransformType, Drawing::Rect newSrcRect);
     static void DealWithNodeGravity(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix);
-    static void DealWithNewSrcRect(Drawing::Rect& newSrcRect, Drawing::Rect newDstRect,
-        Drawing::Matrix inverseTotalMatrix, Drawing::Matrix inverseGravityMatrix,
-        const GraphicTransformType consumerTransformType);
     static void DealWithNodeGravityOldVersion(RSSurfaceRenderNode& node, const RSScreenProperty& screenProperty);
     static void DealWithScalingMode(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix);
     static void LayerCrop(RSSurfaceRenderNode& node, const RSScreenProperty& screenProperty);
@@ -53,9 +50,9 @@ public:
     static bool IsDangerousBlendMode(int32_t blendMode, int32_t blendApplyType);
     static bool IsForegroundColorStrategyValid(RSRenderNode& node);
     static float GetFloatRotationDegreeFromMatrix(const Drawing::Matrix& matrix);
+    static float GetMaxAbsoluteRatioFromMatrix(const Drawing::Matrix& matrix);
     static void UpdateHwcNodeVcldInfo(const std::shared_ptr<RSSurfaceRenderNode>& hwcNode,
         const std::shared_ptr<RSRenderNode>& parent);
-    static float GetMaxAbsoluteRatioFromMatrix(const Drawing::Matrix& matrix);
 
 private:
     struct HwcPropertyContext {
