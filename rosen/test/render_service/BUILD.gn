@@ -82,7 +82,6 @@ group("test") {
     "render_service_base/fuzztest/gfx/fps_info/rssurfacefpsmanager_fuzzer:fuzztest",
     "render_service_base/fuzztest/hgmconfigchangecallbackproxy_fuzzer:fuzztest",
     "render_service_base/fuzztest/hgmconfigchangecallbackstub_fuzzer:fuzztest",
-    "render_service_base/fuzztest/nativebufferutils_fuzzer:fuzztest",
     "render_service_base/fuzztest/pipeline/rsbaserendernode01_fuzzer:fuzztest",
     "render_service_base/fuzztest/pipeline/rscrossrendernode01_fuzzer:fuzztest",
     "render_service_base/fuzztest/pipeline/rscanvasrendernode01_fuzzer:fuzztest",
@@ -181,12 +180,10 @@ group("test") {
     "render_service_base/fuzztest/rssurfaceocclusionchangecallbackstub_fuzzer:fuzztest",
     "render_service_base/fuzztest/rssurfaceohos_fuzzer:fuzztest",
     "render_service_base/fuzztest/rssurfaceohosraster_fuzzer:fuzztest",
-    "render_service_base/fuzztest/rssurfaceohosvulkan_fuzzer:fuzztest",
     "render_service_base/fuzztest/rstaskdispatcher_fuzzer:fuzztest",
     "render_service_base/fuzztest/rsthreadhandlergeneric_fuzzer:fuzztest",
     "render_service_base/fuzztest/rsunirenderjudgement_fuzzer:fuzztest",
     "render_service_base/fuzztest/rsvsyncclientohos_fuzzer:fuzztest",
-    "render_service_base/fuzztest/rsvulkancontext_fuzzer:fuzztest",
     "render_service_base/fuzztest/skresourcemanager_fuzzer:fuzztest",
     "render_service_base/unittest/animation:unittest",
     "render_service_base/unittest/command:unittest",
@@ -346,7 +343,12 @@ group("test") {
   ]
 
   if (graphic_2d_feature_enable_vulkan) {
-    deps += [ "render_service/fuzztest/rsvkimagemanager_fuzzer:fuzztest" ]
+    deps += [
+      "render_service/fuzztest/rsvkimagemanager_fuzzer:fuzztest",
+      "render_service_base/fuzztest/nativebufferutils_fuzzer:fuzztest",
+      "render_service_base/fuzztest/rssurfaceohosvulkan_fuzzer:fuzztest",
+      "render_service_base/fuzztest/rsvulkancontext_fuzzer:fuzztest",
+    ]
   }
 
   if (graphic_2d_feature_enable_rspipeline) {
