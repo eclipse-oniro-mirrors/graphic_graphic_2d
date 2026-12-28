@@ -48,7 +48,7 @@ HWTEST_F(HwcParamTest, SetDisableHwcOnExpandScreen, Function | SmallTest | Level
     HWCParam::SetDisableHwcOnExpandScreen(false);
     ASSERT_FALSE(HWCParam::IsDisableHwcOnExpandScreen());
 }
- 
+
 /**
  * @tc.name: IsDisableHwcOnExpandScreen001
  * @tc.desc: Verify the IsDisableHwcOnExpandScreen function

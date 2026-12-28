@@ -305,7 +305,8 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect_DelegateMode_False_RectInside_False_
 
 /**
  * @tc.name: ProcessSolidLayerDisabled_CurSurfaceNode_True_001
- * @tc.desc: Test ProcessSolidLayerDisabled with curSurfaceNode_ not null, should call SetExistTransparentHardwareEnabledNode
+ * @tc.desc: Test ProcessSolidLayerDisabled with curSurfaceNode_ not null,
+ *           should call SetExistTransparentHardwareEnabledNode
  *           Condition: background alpha < MAX_ALPHA, isSpecialNodeType=true, !IsRosenWeb, curSurfaceNode_ != nullptr
  * @tc.type: FUNC
  * @tc.require: issueIAL2EA
@@ -348,7 +349,8 @@ HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerDisabled_CurSurfaceNode_True_001,
 
 /**
  * @tc.name: ProcessSolidLayerDisabled_CurSurfaceNode_False_001
- * @tc.desc: Test ProcessSolidLayerDisabled with curSurfaceNode_ null, should not call SetExistTransparentHardwareEnabledNode
+ * @tc.desc: Test ProcessSolidLayerDisabled with curSurfaceNode_ null,
+ *           should not call SetExistTransparentHardwareEnabledNode
  *           Condition: background alpha < MAX_ALPHA, isSpecialNodeType=true, !IsRosenWeb, curSurfaceNode_ == nullptr
  * @tc.type: FUNC
  * @tc.require: issueIAL2EA
@@ -706,7 +708,8 @@ HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerDisabled_CurSurfaceNode_False_Alp
 /**
  * @tc.name: ProcessSolidLayerDisabled_CurSurfaceNode_True_DifferentSurfaceNode_001
  * @tc.desc: Test ProcessSolidLayerDisabled where node and curSurfaceNode_ are different nodes
- *           Condition: different nodes, background alpha < MAX_ALPHA, isSpecialNodeType=true, curSurfaceNode_ != nullptr
+ *           Condition: different nodes, background alpha < MAX_ALPHA, isSpecialNodeType=true,
+ *           curSurfaceNode_ != nullptr
  * @tc.type: FUNC
  * @tc.require: issueIAL2EA
  */
@@ -982,7 +985,6 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateSrcRect001, TestSize.Level2)
     ScreenInfo screenInfo;
     screenInfo.width = 1440;
     screenInfo.height = 1080;
-    // rsUniRenderVisitor->screenInfo_ = screenInfo;
     rsUniRenderVisitor->curScreenNode_->SetScreenInfo(screenInfo);
     rsUniRenderVisitor->hwcVisitor_->UpdateSrcRect(node1, totalMatrix);
     RectI expectedSrcRect = {0, 0, 1440, 1080};
@@ -1191,7 +1193,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect003, TestSize.Level1)
     rsSurfaceRenderNode->SetHwcGlobalPositionEnabled(true);
     rsSurfaceRenderNode->SetSurfaceNodeType(RSSurfaceNodeType::CURSOR_NODE);
     rsSurfaceRenderNode->SetHardCursorStatus(true);
- 
+
     auto rsDisplayRenderNode = std::make_shared<RSScreenRenderNode>(12, 0, rsContext->weak_from_this());
     rsDisplayRenderNode->InitRenderParams();
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::IS_ROG_RESOLUTION>(true);
@@ -1200,11 +1202,11 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect003, TestSize.Level1)
         std::pair<uint32_t, uint32_t>{800u, 600u});
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE>(
         std::tuple<uint32_t, uint32_t, uint32_t>{1600u, 1200u, 60u});
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
- 
+
     RectI absRect(10, 20, 100, 200);
     RectI clipRect(0, 0, 10000, 10000);
     rsUniHwcVisitor->UpdateDstRect(*rsSurfaceRenderNode, absRect, clipRect);
@@ -1213,7 +1215,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect003, TestSize.Level1)
     ASSERT_EQ(rsSurfaceRenderNode->GetDstRect().width_, 100);
     ASSERT_EQ(rsSurfaceRenderNode->GetDstRect().height_, 200);
 }
- 
+
 /**
  * @tc.name: UpdateDstRect004
  * @tc.desc: Test UpdateDstRect ROG scaling with HardCursorStatus=true, HdiRogEnable=false (scaling applied)
@@ -1231,7 +1233,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect004, TestSize.Level1)
     rsSurfaceRenderNode->SetHwcGlobalPositionEnabled(true);
     rsSurfaceRenderNode->SetSurfaceNodeType(RSSurfaceNodeType::CURSOR_NODE);
     rsSurfaceRenderNode->SetHardCursorStatus(true);
- 
+
     auto rsDisplayRenderNode = std::make_shared<RSScreenRenderNode>(12, 0, rsContext->weak_from_this());
     rsDisplayRenderNode->InitRenderParams();
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::IS_ROG_RESOLUTION>(true);
@@ -1240,11 +1242,11 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect004, TestSize.Level1)
         std::pair<uint32_t, uint32_t>{800u, 600u});
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE>(
         std::tuple<uint32_t, uint32_t, uint32_t>{1600u, 1200u, 60u});
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
- 
+
     RectI absRect(10, 20, 100, 200);
     RectI clipRect(0, 0, 10000, 10000);
     rsUniHwcVisitor->UpdateDstRect(*rsSurfaceRenderNode, absRect, clipRect);
@@ -1254,7 +1256,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect004, TestSize.Level1)
     ASSERT_EQ(rsSurfaceRenderNode->GetDstRect().width_, 200);
     ASSERT_EQ(rsSurfaceRenderNode->GetDstRect().height_, 400);
 }
- 
+
 /**
  * @tc.name: UpdateDstRect005
  * @tc.desc: Test UpdateDstRect ROG scaling with HardCursorStatus=false, HdiRogEnable=true (scaling applied)
@@ -1272,7 +1274,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect005, TestSize.Level1)
     rsSurfaceRenderNode->SetHwcGlobalPositionEnabled(true);
     rsSurfaceRenderNode->SetSurfaceNodeType(RSSurfaceNodeType::CURSOR_NODE);
     rsSurfaceRenderNode->SetHardCursorStatus(false);
- 
+
     auto rsDisplayRenderNode = std::make_shared<RSScreenRenderNode>(12, 0, rsContext->weak_from_this());
     rsDisplayRenderNode->InitRenderParams();
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::IS_ROG_RESOLUTION>(true);
@@ -1281,11 +1283,11 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect005, TestSize.Level1)
         std::pair<uint32_t, uint32_t>{800u, 600u});
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE>(
         std::tuple<uint32_t, uint32_t, uint32_t>{1600u, 1200u, 60u});
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
- 
+
     RectI absRect(10, 20, 100, 200);
     RectI clipRect(0, 0, 10000, 10000);
     rsUniHwcVisitor->UpdateDstRect(*rsSurfaceRenderNode, absRect, clipRect);
@@ -1295,7 +1297,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect005, TestSize.Level1)
     ASSERT_EQ(rsSurfaceRenderNode->GetDstRect().width_, 200);
     ASSERT_EQ(rsSurfaceRenderNode->GetDstRect().height_, 400);
 }
- 
+
 /**
  * @tc.name: UpdateDstRect006
  * @tc.desc: Test UpdateDstRect ROG scaling with HardCursorStatus=false, HdiRogEnable=false (scaling applied)
@@ -1313,7 +1315,7 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect006, TestSize.Level1)
     rsSurfaceRenderNode->SetHwcGlobalPositionEnabled(true);
     rsSurfaceRenderNode->SetSurfaceNodeType(RSSurfaceNodeType::CURSOR_NODE);
     rsSurfaceRenderNode->SetHardCursorStatus(false);
- 
+
     auto rsDisplayRenderNode = std::make_shared<RSScreenRenderNode>(12, 0, rsContext->weak_from_this());
     rsDisplayRenderNode->InitRenderParams();
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::IS_ROG_RESOLUTION>(true);
@@ -1322,11 +1324,11 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateDstRect006, TestSize.Level1)
         std::pair<uint32_t, uint32_t>{800u, 600u});
     rsDisplayRenderNode->screenProperty_.Set<ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE>(
         std::tuple<uint32_t, uint32_t, uint32_t>{1600u, 1200u, 60u});
- 
+
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
- 
+
     RectI absRect(10, 20, 100, 200);
     RectI clipRect(0, 0, 10000, 10000);
     rsUniHwcVisitor->UpdateDstRect(*rsSurfaceRenderNode, absRect, clipRect);
@@ -2473,7 +2475,6 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHardwareStateByBoundNEDstRectInApps003, Test
     hwcNodes.push_back(std::weak_ptr<RSSurfaceRenderNode>(surfaceNode));
     rsUniRenderVisitor->hwcVisitor_->UpdateHardwareStateByBoundNEDstRectInApps(hwcNodes, aboveBounds);
     ASSERT_TRUE(aboveBounds.empty());
-
 }
 
 /**
@@ -2604,61 +2605,70 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHardwareStateByHwcNodeBackgroundAlpha005, Te
     rsUniHwcVisitor->UpdateHardwareStateByHwcNodeBackgroundAlpha(hwcNodes, rect, isHardwareEnableByBackgroundAlpha);
 }
 
+// RSUniHwcVisitor holds a reference to RSUniRenderVisitor, so keep both alive. A fresh visitor
+// per test resets the SolidLayer HWC enable quota (MAX_NUM_SOLID_LAYER) consumed by the preceding
+// tests, matching the per-frame visitor lifetime in real rendering.
+static std::pair<std::shared_ptr<RSUniRenderVisitor>, std::shared_ptr<RSUniHwcVisitor>> MakeSolidLayerTagVisitor()
+{
+    auto renderVisitor = std::make_shared<RSUniRenderVisitor>();
+    renderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
+    auto context = std::make_shared<RSContext>();
+    auto displayNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    displayNode->curMainAndLeashSurfaceNodes_.push_back(nullptr);
+    renderVisitor->curScreenNode_ = displayNode;
+    return {renderVisitor, std::make_shared<RSUniHwcVisitor>(*renderVisitor)};
+}
+
 /**
  * @tc.name: ProcessSolidLayerEnabledByTagColorSource001
- * @tc.desc: Test color source of SolidLayer tag path: parent CanvasNode color or own background color
+ * @tc.desc: Test color source of SolidLayer tag path: no parent, own background color
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource001, TestSize.Level1)
 {
-    uint8_t MAX_ALPHA = 255;
-    NodeId id = 0;
+    constexpr uint8_t MAX_ALPHA = 255;
     Color ownColor(136, 136, 136, MAX_ALPHA);
-    Color parentColor(102, 102, 102, MAX_ALPHA);
-    // RSUniHwcVisitor holds a reference to RSUniRenderVisitor, so keep both alive. A fresh visitor
-    // per section resets the SolidLayer HWC enable quota (MAX_NUM_SOLID_LAYER) consumed by the
-    // preceding sections, matching the per-frame visitor lifetime in real rendering.
-    auto makeHwcVisitor = []() {
-        auto renderVisitor = std::make_shared<RSUniRenderVisitor>();
-        renderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
-        auto context = std::make_shared<RSContext>();
-        auto displayNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
-        displayNode->curMainAndLeashSurfaceNodes_.push_back(nullptr);
-        renderVisitor->curScreenNode_ = displayNode;
-        return std::make_pair(renderVisitor, std::make_shared<RSUniHwcVisitor>(*renderVisitor));
-    };
-
-    // No parent: SolidLayer takes its own background color
-    RSSurfaceRenderNodeConfig noParentConfig;
-    noParentConfig.id = ++id;
-    noParentConfig.name = "solidLayerTagNoParent";
-    auto noParentNode = RSTestUtil::CreateSurfaceNode(noParentConfig);
-    ASSERT_NE(noParentNode, nullptr);
-    if (noParentNode->GetStagingRenderParams() == nullptr) {
-        noParentNode->InitRenderParams();
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1;
+    config.name = "solidLayerTagNoParent";
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    if (surfaceNode->GetStagingRenderParams() == nullptr) {
+        surfaceNode->InitRenderParams();
     }
-    ASSERT_NE(noParentNode->GetStagingRenderParams().get(), nullptr);
-    noParentNode->SetAncoForceDoDirect(false);
-    noParentNode->SetSolidLayerEnabled(true);
-    noParentNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
+    ASSERT_NE(surfaceNode->GetStagingRenderParams().get(), nullptr);
+    surfaceNode->SetAncoForceDoDirect(false);
+    surfaceNode->SetSolidLayerEnabled(true);
+    surfaceNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
     std::shared_ptr<RSUniRenderVisitor> rsUniRenderVisitor;
     std::shared_ptr<RSUniHwcVisitor> rsUniHwcVisitor;
-    std::tie(rsUniRenderVisitor, rsUniHwcVisitor) = makeHwcVisitor();
-    rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*noParentNode);
-    auto noParentParams = static_cast<RSSurfaceRenderParams *>(noParentNode->GetStagingRenderParams().get());
-    ASSERT_TRUE(noParentParams->GetIsHwcEnabledBySolidLayer());
-    ASSERT_TRUE(noParentParams->GetSolidLayerColor() == ownColor);
+    std::tie(rsUniRenderVisitor, rsUniHwcVisitor) = MakeSolidLayerTagVisitor();
+    rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*surfaceNode);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams *>(surfaceNode->GetStagingRenderParams().get());
+    ASSERT_TRUE(surfaceParams->GetIsHwcEnabledBySolidLayer());
+    ASSERT_TRUE(surfaceParams->GetSolidLayerColor() == ownColor);
+}
 
-    // Parent is CanvasNode: SolidLayer takes parent's background color
-    auto canvasParent = std::make_shared<RSCanvasRenderNode>(++id);
+/**
+ * @tc.name: ProcessSolidLayerEnabledByTagColorSource002
+ * @tc.desc: Test color source of SolidLayer tag path: parent is CanvasNode, parent's background color
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource002, TestSize.Level1)
+{
+    constexpr uint8_t MAX_ALPHA = 255;
+    Color ownColor(136, 136, 136, MAX_ALPHA);
+    Color parentColor(102, 102, 102, MAX_ALPHA);
+    auto canvasParent = std::make_shared<RSCanvasRenderNode>(1);
     canvasParent->InitRenderParams();
     ASSERT_NE(canvasParent, nullptr);
     canvasParent->GetMutableRenderProperties().SetBackgroundColor(parentColor);
-    RSSurfaceRenderNodeConfig canvasChildConfig;
-    canvasChildConfig.id = ++id;
-    canvasChildConfig.name = "solidLayerTagCanvasChild";
-    auto canvasChildNode = RSTestUtil::CreateSurfaceNode(canvasChildConfig);
+    RSSurfaceRenderNodeConfig config;
+    config.id = 2;
+    config.name = "solidLayerTagCanvasChild";
+    auto canvasChildNode = RSTestUtil::CreateSurfaceNode(config);
     ASSERT_NE(canvasChildNode, nullptr);
     if (canvasChildNode->GetStagingRenderParams() == nullptr) {
         canvasChildNode->InitRenderParams();
@@ -2669,23 +2679,36 @@ HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource001, TestS
     canvasChildNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
     canvasParent->AddChild(canvasChildNode, -1);
     canvasParent->GenerateFullChildrenList();
-    std::tie(rsUniRenderVisitor, rsUniHwcVisitor) = makeHwcVisitor();
+    std::shared_ptr<RSUniRenderVisitor> rsUniRenderVisitor;
+    std::shared_ptr<RSUniHwcVisitor> rsUniHwcVisitor;
+    std::tie(rsUniRenderVisitor, rsUniHwcVisitor) = MakeSolidLayerTagVisitor();
     rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*canvasChildNode);
     auto canvasChildParams = static_cast<RSSurfaceRenderParams *>(canvasChildNode->GetStagingRenderParams().get());
     ASSERT_TRUE(canvasChildParams->GetIsHwcEnabledBySolidLayer());
     ASSERT_TRUE(canvasChildParams->GetSolidLayerColor() == parentColor);
+}
 
-    // Parent is not CanvasNode: SolidLayer takes its own background color
-    RSSurfaceRenderNodeConfig surfaceParentConfig;
-    surfaceParentConfig.id = ++id;
-    surfaceParentConfig.name = "solidLayerTagSurfaceParent";
-    auto surfaceParent = RSTestUtil::CreateSurfaceNode(surfaceParentConfig);
+/**
+ * @tc.name: ProcessSolidLayerEnabledByTagColorSource003
+ * @tc.desc: Test color source of SolidLayer tag path: parent is not CanvasNode, own background color
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource003, TestSize.Level1)
+{
+    constexpr uint8_t MAX_ALPHA = 255;
+    Color ownColor(136, 136, 136, MAX_ALPHA);
+    Color parentColor(102, 102, 102, MAX_ALPHA);
+    RSSurfaceRenderNodeConfig parentConfig;
+    parentConfig.id = 3;
+    parentConfig.name = "solidLayerTagSurfaceParent";
+    auto surfaceParent = RSTestUtil::CreateSurfaceNode(parentConfig);
     ASSERT_NE(surfaceParent, nullptr);
     surfaceParent->GetMutableRenderProperties().SetBackgroundColor(parentColor);
-    RSSurfaceRenderNodeConfig surfaceChildConfig;
-    surfaceChildConfig.id = ++id;
-    surfaceChildConfig.name = "solidLayerTagSurfaceChild";
-    auto surfaceChildNode = RSTestUtil::CreateSurfaceNode(surfaceChildConfig);
+    RSSurfaceRenderNodeConfig config;
+    config.id = 4;
+    config.name = "solidLayerTagSurfaceChild";
+    auto surfaceChildNode = RSTestUtil::CreateSurfaceNode(config);
     ASSERT_NE(surfaceChildNode, nullptr);
     if (surfaceChildNode->GetStagingRenderParams() == nullptr) {
         surfaceChildNode->InitRenderParams();
@@ -2696,7 +2719,9 @@ HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource001, TestS
     surfaceChildNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
     surfaceParent->AddChild(surfaceChildNode, -1);
     surfaceParent->GenerateFullChildrenList();
-    std::tie(rsUniRenderVisitor, rsUniHwcVisitor) = makeHwcVisitor();
+    std::shared_ptr<RSUniRenderVisitor> rsUniRenderVisitor;
+    std::shared_ptr<RSUniHwcVisitor> rsUniHwcVisitor;
+    std::tie(rsUniRenderVisitor, rsUniHwcVisitor) = MakeSolidLayerTagVisitor();
     rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*surfaceChildNode);
     auto surfaceChildParams = static_cast<RSSurfaceRenderParams *>(surfaceChildNode->GetStagingRenderParams().get());
     ASSERT_TRUE(surfaceChildParams->GetIsHwcEnabledBySolidLayer());
@@ -8597,13 +8622,13 @@ HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTag_EnabledParentNull_Re
 }
 
 /**
- * @tc.name: ProcessSolidLayerEnabledByTag_EnabledWithParent_ReturnsTrueAndColorFromParent
+ * @tc.name: ProcessSolidLayerEnabledByTag_EnabledWithParent_ColorFromParent
  * @tc.desc: Test ProcessSolidLayerEnabledByTag when SolidLayerEnabled is true and parent is non-null,
  *           solidColor comes from parent's background color, returns true.
  * @tc.type: FUNC
  * @tc.require: issueIAL2EA
  */
-HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTag_EnabledWithParent_ReturnsTrueAndColorFromParent, TestSize.Level1)
+HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTag_EnabledWithParent_ColorFromParent, TestSize.Level1)
 {
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
@@ -9058,14 +9083,14 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeInfo_NonSolidLayerNoBuffer_ForcedDisa
 }
 
 /**
- * @tc.name: UpdateHwcNodeInfo_SolidLayerNoBufferHasHardwareForcedDisabled_ReturnsEarly_001
+ * @tc.name: UpdateHwcNodeInfo_SolidLayerNoBufferForcedDisabled_ReturnsEarly_001
  * @tc.desc: Test UpdateHwcNodeInfo when isHardwareForcedDisabled is true due to other reasons but
  *           SolidLayerEnabled=true + no buffer, IsSolidLayerEnabledNoBuffer still returns true to skip
  *           buffer-dependent calc. Covers FixRotationByUser/subTreeSkipped false path then return.
  * @tc.type: FUNC
  * @tc.require: issueIAL2EA
  */
-HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeInfo_SolidLayerNoBufferHasHardwareForcedDisabled_ReturnsEarly_001, TestSize.Level2)
+HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeInfo_SolidLayerNoBufferForcedDisabled_ReturnsEarly_001, TestSize.Level2)
 {
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);
@@ -9146,10 +9171,10 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesInSkippedSubTree001, TestS
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     ASSERT_NE(parent, nullptr);
- 
+
     auto child1 = RSTestUtil::CreateSurfaceNode();
     child1->isHardwareEnabledNode_ = true;
     child1->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
@@ -9157,17 +9182,17 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesInSkippedSubTree001, TestS
     parent->AddChild(child1, -1);
     parent->AddChild(child2, -1);
     parent->GenerateFullChildrenList();
- 
+
     child1->GetAllHwcNodeAndFilterNode().push_back(child1);
     auto grandChild = RSTestUtil::CreateSurfaceNode();
     child2->GetAllHwcNodeAndFilterNode().push_back(grandChild);
- 
+
     auto staleNode = RSTestUtil::CreateSurfaceNode();
     parent->GetAllHwcNodeAndFilterNode().push_back(staleNode);
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesInSkippedSubTree(*parent);
- 
+
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 2u);
     auto first = parent->GetAllHwcNodeAndFilterNode()[0].lock();
     auto second = parent->GetAllHwcNodeAndFilterNode()[1].lock();
@@ -9176,7 +9201,7 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesInSkippedSubTree001, TestS
     EXPECT_EQ(first->GetId(), child1->GetId());
     EXPECT_EQ(second->GetId(), grandChild->GetId());
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesInSkippedSubTree002
  * @tc.desc: Node with no children clears stale entries and ends up with an empty list.
@@ -9188,15 +9213,15 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesInSkippedSubTree002, TestS
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto node = RSTestUtil::CreateSurfaceNode();
     ASSERT_NE(node, nullptr);
     auto staleNode = RSTestUtil::CreateSurfaceNode();
     node->GetAllHwcNodeAndFilterNode().push_back(staleNode);
     ASSERT_EQ(node->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesInSkippedSubTree(*node);
- 
+
     EXPECT_EQ(node->GetAllHwcNodeAndFilterNode().size(), 0u);
 }
 
@@ -9212,35 +9237,35 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesInSkippedSubTree003, TestS
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     ASSERT_NE(parent, nullptr);
- 
+
     auto validChild = RSTestUtil::CreateSurfaceNode();
     validChild->isHardwareEnabledNode_ = true;
     validChild->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     validChild->GetAllHwcNodeAndFilterNode().push_back(validChild);
- 
+
     // Inject a nullptr child alongside the valid child into fullChildrenList_.
     RSRenderNode::ChildrenListSharedPtr mixedList =
         std::make_shared<const std::vector<std::shared_ptr<RSRenderNode>>>(
             std::vector<std::shared_ptr<RSRenderNode>>{nullptr, validChild});
     parent->fullChildrenList_ = mixedList;
- 
+
     // Pre-populate stale data to verify it is cleared.
     auto staleNode = RSTestUtil::CreateSurfaceNode();
     parent->GetAllHwcNodeAndFilterNode().push_back(staleNode);
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesInSkippedSubTree(*parent);
- 
+
     // Null child was skipped (no crash, no phantom entry); only validChild's entry remains.
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 1u);
     auto aggregated = parent->GetAllHwcNodeAndFilterNode().front().lock();
     ASSERT_NE(aggregated, nullptr);
     EXPECT_EQ(aggregated->GetId(), validChild->GetId());
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesToParent001
  * @tc.desc: Verify self-insertion by isBlendNeedFilter / IsHardwareEnabledType combinations
@@ -9253,32 +9278,32 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesToParent001, TestSize.Leve
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto nonHwcNode = std::make_shared<RSRenderNode>(1);
     ASSERT_FALSE(nonHwcNode->IsHardwareEnabledType());
- 
+
     auto hwcNode = RSTestUtil::CreateSurfaceNode();
     hwcNode->isHardwareEnabledNode_ = true;
     hwcNode->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     ASSERT_TRUE(hwcNode->IsHardwareEnabledType());
- 
+
     hwcNode->ClearAllHwcNodeAndFilterNode();
     rsUniHwcVisitor->CollectHwcAndFilterNodesToParent(*hwcNode, false, true);
     ASSERT_EQ(hwcNode->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     nonHwcNode->ClearAllHwcNodeAndFilterNode();
     rsUniHwcVisitor->CollectHwcAndFilterNodesToParent(*nonHwcNode, false, true);
     ASSERT_EQ(nonHwcNode->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     hwcNode->ClearAllHwcNodeAndFilterNode();
     rsUniHwcVisitor->CollectHwcAndFilterNodesToParent(*hwcNode, false, false);
     ASSERT_EQ(hwcNode->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     nonHwcNode->ClearAllHwcNodeAndFilterNode();
     rsUniHwcVisitor->CollectHwcAndFilterNodesToParent(*nonHwcNode, false, false);
     EXPECT_EQ(nonHwcNode->GetAllHwcNodeAndFilterNode().size(), 0u);
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesToParent002
  * @tc.desc: When isParentPrepareInReverseOrder is true, child list is prepended to parent's front.
@@ -9290,26 +9315,26 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesToParent002, TestSize.Leve
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     auto existingNode = RSTestUtil::CreateSurfaceNode();
     parent->GetAllHwcNodeAndFilterNode().push_back(existingNode);
- 
+
     auto child = RSTestUtil::CreateSurfaceNode();
     child->isHardwareEnabledNode_ = true;
     child->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     parent->AddChild(child, -1);
     auto childEntry = RSTestUtil::CreateSurfaceNode();
     child->GetAllHwcNodeAndFilterNode().push_back(childEntry);
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesToParent(*child, true, false);
- 
+
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 3u);
     auto front = parent->GetAllHwcNodeAndFilterNode()[0].lock();
     ASSERT_NE(front, nullptr);
     EXPECT_EQ(front->GetId(), child->GetId());
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesForCrossNode001
  * @tc.desc: Clone cross-node mirrors the source's aggregated list and propagates to parent.
@@ -9321,14 +9346,14 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode001, TestSize.
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto sourceNode = RSTestUtil::CreateSurfaceNode();
     sourceNode->isCrossNode_ = true;
     auto sourceChild = RSTestUtil::CreateSurfaceNode();
     sourceChild->isHardwareEnabledNode_ = true;
     sourceChild->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     sourceNode->GetAllHwcNodeAndFilterNode().push_back(sourceChild);
- 
+
     auto cloneNode = RSTestUtil::CreateSurfaceNode();
     cloneNode->isCrossNode_ = true;
     cloneNode->isCloneCrossNode_ = true;
@@ -9337,16 +9362,16 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode001, TestSize.
     cloneNode->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     auto staleNode = RSTestUtil::CreateSurfaceNode();
     cloneNode->GetAllHwcNodeAndFilterNode().push_back(staleNode);
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     parent->AddChild(cloneNode, -1);
- 
+
     auto rsContext = std::make_shared<RSContext>();
     rsUniRenderVisitor->curScreenNode_ = std::make_shared<RSScreenRenderNode>(1000, 0, rsContext);
     ASSERT_NE(rsUniRenderVisitor->curScreenNode_->GetId(), cloneNode->GetId());
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesForCrossNode(*cloneNode, false);
- 
+
     ASSERT_EQ(cloneNode->GetAllHwcNodeAndFilterNode().size(), 2u);
     auto cloneFront = cloneNode->GetAllHwcNodeAndFilterNode()[0].lock();
     auto cloneSecond = cloneNode->GetAllHwcNodeAndFilterNode()[1].lock();
@@ -9354,13 +9379,13 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode001, TestSize.
     ASSERT_NE(cloneSecond, nullptr);
     EXPECT_EQ(cloneFront->GetId(), cloneNode->GetId());
     EXPECT_EQ(cloneSecond->GetId(), sourceChild->GetId());
- 
+
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 2u);
     auto parentFirst = parent->GetAllHwcNodeAndFilterNode()[0].lock();
     ASSERT_NE(parentFirst, nullptr);
     EXPECT_EQ(parentFirst->GetId(), cloneNode->GetId());
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesForCrossNode002
  * @tc.desc: Clone with unresolved source clears stale data; nothing propagated when not HWC-enabled.
@@ -9372,26 +9397,26 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode002, TestSize.
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto cloneNode = RSTestUtil::CreateSurfaceNode();
     cloneNode->isCrossNode_ = true;
     cloneNode->isCloneCrossNode_ = true;
     auto staleNode = RSTestUtil::CreateSurfaceNode();
     cloneNode->GetAllHwcNodeAndFilterNode().push_back(staleNode);
     ASSERT_EQ(cloneNode->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     parent->AddChild(cloneNode, -1);
- 
+
     auto rsContext = std::make_shared<RSContext>();
     rsUniRenderVisitor->curScreenNode_ = std::make_shared<RSScreenRenderNode>(1001, 0, rsContext);
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesForCrossNode(*cloneNode, false);
- 
+
     EXPECT_EQ(cloneNode->GetAllHwcNodeAndFilterNode().size(), 0u);
     EXPECT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 0u);
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesForCrossNode003
  * @tc.desc: When curScreenNode_ is null the propagation to parent is skipped.
@@ -9404,28 +9429,28 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode003, TestSize.
     ASSERT_EQ(rsUniRenderVisitor->curScreenNode_, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto sourceNode = RSTestUtil::CreateSurfaceNode();
     sourceNode->isCrossNode_ = true;
     auto sourceChild = RSTestUtil::CreateSurfaceNode();
     sourceChild->isHardwareEnabledNode_ = true;
     sourceChild->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     sourceNode->GetAllHwcNodeAndFilterNode().push_back(sourceChild);
- 
+
     auto cloneNode = RSTestUtil::CreateSurfaceNode();
     cloneNode->isCrossNode_ = true;
     cloneNode->isCloneCrossNode_ = true;
     cloneNode->sourceCrossNode_ = sourceNode;
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     parent->AddChild(cloneNode, -1);
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesForCrossNode(*cloneNode, false);
- 
+
     ASSERT_EQ(cloneNode->GetAllHwcNodeAndFilterNode().size(), 1u);
     EXPECT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 0u);
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesForCrossNode004
  * @tc.desc: Source cross-node (not a clone) keeps its list untouched and propagates to parent
@@ -9438,7 +9463,7 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode004, TestSize.
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto sourceNode = RSTestUtil::CreateSurfaceNode();
     sourceNode->isCrossNode_ = true;
     auto sourceChild = RSTestUtil::CreateSurfaceNode();
@@ -9446,27 +9471,27 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode004, TestSize.
     sourceChild->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     sourceNode->GetAllHwcNodeAndFilterNode().push_back(sourceChild);
     ASSERT_EQ(sourceNode->GetAllHwcNodeAndFilterNode().size(), 1u);
- 
+
     auto parent = RSTestUtil::CreateSurfaceNode();
     parent->AddChild(sourceNode, -1);
- 
+
     auto rsContext = std::make_shared<RSContext>();
     rsUniRenderVisitor->curScreenNode_ = std::make_shared<RSScreenRenderNode>(1002, 0, rsContext);
     ASSERT_NE(rsUniRenderVisitor->curScreenNode_->GetId(), sourceNode->GetId());
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesForCrossNode(*sourceNode, true);
- 
+
     ASSERT_EQ(sourceNode->GetAllHwcNodeAndFilterNode().size(), 1u);
     auto preservedChild = sourceNode->GetAllHwcNodeAndFilterNode().front().lock();
     ASSERT_NE(preservedChild, nullptr);
     EXPECT_EQ(preservedChild->GetId(), sourceChild->GetId());
- 
+
     ASSERT_EQ(parent->GetAllHwcNodeAndFilterNode().size(), 1u);
     auto parentChild = parent->GetAllHwcNodeAndFilterNode().front().lock();
     ASSERT_NE(parentChild, nullptr);
     EXPECT_EQ(parentChild->GetId(), sourceChild->GetId());
 }
- 
+
 /**
  * @tc.name: CollectHwcAndFilterNodesForCrossNode005
  * @tc.desc: When the node itself is the current screen root (same id) the collection guard
@@ -9479,25 +9504,25 @@ HWTEST_F(RSUniHwcVisitorTest, CollectHwcAndFilterNodesForCrossNode005, TestSize.
     ASSERT_NE(rsUniRenderVisitor, nullptr);
     auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
     ASSERT_NE(rsUniHwcVisitor, nullptr);
- 
+
     auto sourceNode = RSTestUtil::CreateSurfaceNode();
     sourceNode->isCrossNode_ = true;
     auto sourceChild = RSTestUtil::CreateSurfaceNode();
     sourceChild->isHardwareEnabledNode_ = true;
     sourceChild->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     sourceNode->GetAllHwcNodeAndFilterNode().push_back(sourceChild);
- 
+
     auto cloneNode = RSTestUtil::CreateSurfaceNode();
     cloneNode->isCrossNode_ = true;
     cloneNode->isCloneCrossNode_ = true;
     cloneNode->sourceCrossNode_ = sourceNode;
- 
+
     auto rsContext = std::make_shared<RSContext>();
     rsUniRenderVisitor->curScreenNode_ = std::make_shared<RSScreenRenderNode>(cloneNode->GetId(), 0, rsContext);
     ASSERT_EQ(rsUniRenderVisitor->curScreenNode_->GetId(), cloneNode->GetId());
- 
+
     rsUniHwcVisitor->CollectHwcAndFilterNodesForCrossNode(*cloneNode, false);
- 
+
     ASSERT_EQ(cloneNode->GetAllHwcNodeAndFilterNode().size(), 1u);
     auto mirrored = cloneNode->GetAllHwcNodeAndFilterNode().front().lock();
     ASSERT_NE(mirrored, nullptr);

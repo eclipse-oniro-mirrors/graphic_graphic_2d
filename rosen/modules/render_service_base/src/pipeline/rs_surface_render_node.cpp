@@ -285,10 +285,6 @@ void RSSurfaceRenderNode::RestoreTunnelRuntimeState()
 void RSSurfaceRenderNode::UpdateSrcRect(const Drawing::Canvas& canvas, const Drawing::RectI& dstRect,
     bool hasRotation)
 {
-    // if surfaceNode bound change, send message to aps
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
-    SendSurfaceNodeBoundChange();
-#endif
     auto localClipRect = RSPaintFilterCanvas::GetLocalClipBounds(canvas, &dstRect).value_or(Drawing::Rect());
     const RSProperties& properties = GetRenderProperties();
     int left = std::clamp<int>(localClipRect.GetLeft(), 0, properties.GetBoundsWidth());
@@ -3034,9 +3030,7 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
             "on tree: %{public}d, nodeType: %{public}d, uniqueId: %{public}s, screenNodeId: %{public}" PRIu64,
             GetName().c_str(), GetId(), onTree, static_cast<int>(nodeType_), uniqueIdStr.c_str(), screenNodeId);
     }
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
     UpdateSurfaceNodeTreeStatusForAps(onTree);
-#endif
     RS_TRACE_NAME_FMT("RSSurfaceRenderNode:SetIsOnTheTree, node:[name: %s, id: %" PRIu64 "], "
         "on tree: %d, nodeType: %d", GetName().c_str(), GetId(), onTree, static_cast<int>(nodeType_));
     instanceRootNodeId = IsLeashOrMainWindow() ? GetId() : instanceRootNodeId;
@@ -3085,7 +3079,6 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
         onTree, instanceRootNodeId, firstLevelNodeId, INVALID_NODEID, screenNodeId, logicalDisplayNodeId);
 }
 
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
 void RSSurfaceRenderNode::UpdateSurfaceNodeTreeStatusForAps(bool onTree)
 {
     if (nodeType_ == RSSurfaceNodeType::SELF_DRAWING_NODE) {
@@ -3100,16 +3093,16 @@ void RSSurfaceRenderNode::UpdateSurfaceNodeTreeStatusForAps(bool onTree)
 
 void RSSurfaceRenderNode::SendSurfaceNodeBoundChange()
 {
-    if (nodeType_ == RSSurfaceNodeType::SELF_DRAWING_WINDOW_NODE && prevSelfDrawHeight_ != properties.GetBoundHeight()
-        && prevSelfDrawWidth_ != properties.GetBoundsWidth()) {
-        prevSelfDrawHeight_ = properties.GetBoundHeight();
+    const RSProperties& properties = GetRenderProperties();
+    if (nodeType_ == RSSurfaceNodeType::SELF_DRAWING_NODE &&
+        !ROSEN_EQ(prevSelfDrawWidth_, properties.GetBoundsWidth()) &&
+        !ROSEN_EQ(prevSelfDrawHeight_, properties.GetBoundsHeight())) {
+        prevSelfDrawHeight_ = properties.GetBoundsHeight();
         prevSelfDrawWidth_ = properties.GetBoundsWidth();
-        std::shared_ptr<ApsMonitorImpl> apsMonitor_ = std::make_shared<ApsMonitorImpl>();
-        apsMonitor_->SetApsSurfaceBoundChange(name_, std::to_string(prevSelfDrawHeight_),
-            std::to_string(prevSelfDrawWidth_), std::to_string((uint64_t)GetId()));
+        ApsMonitorImpl::GetInstance().SetApsSurfaceBoundChange(name_, std::to_string(prevSelfDrawHeight_),
+            std::to_string(prevSelfDrawWidth_), std::to_string(GetId()));
     }
 }
-#endif
 
 void RSSurfaceRenderNode::SetUIExtensionUnobscured(bool obscured)
 {

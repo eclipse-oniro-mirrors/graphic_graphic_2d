@@ -1475,7 +1475,7 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeProperty_002, Function | SmallTes
     leashWindowNode->renderProperties_.boundsGeo_->ConcatMatrix(leashWindowMatrix);
     auto rootNode = std::make_shared<RSRootRenderNode>(++id);
     rootNode->InitRenderParams();
-    rootNode->renderProperties_.boundsGeo_->SetRect(-10, 10, 20 ,30);
+    rootNode->renderProperties_.boundsGeo_->SetRect(-10, 10, 20, 30);
     rootNode->renderProperties_.clipToBounds_ = true;
     rootNode->renderProperties_.clipToFrame_ = true;
     auto canvasNode1 = std::make_shared<RSCanvasRenderNode>(++id);
@@ -1899,9 +1899,6 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_RadiusTooSmall, Function
     parentNode->GetMutableRenderProperties().GetBoundsGeometry()->absRect_ = {0, 0, 1000, 1000};
     hwcNode->selfDrawRect_ = {0, 0, 1000, 1000};
     hwcNode->SetDstRect({0, 0, 1000, 1000});
-    // Drawing::Matrix scaleMatrix;
-    // scaleMatrix.SetScale(1.0f, 1.0f);
-    // hwcNode->GetMutableRenderProperties().GetBoundsGeometry()->ConcatMatrix(scaleMatrix);
 
     RSUniHwcComputeUtil::UpdateHwcNodeVcldInfo(hwcNode, parentNode);
 
