@@ -1207,7 +1207,7 @@ HWTEST_F(CanvasTest, RecordStateTest, TestSize.Level1)
     ASSERT_TRUE(canvas != nullptr);
     canvas->RecordState(canvas.get());
 }
-
+ 
 /**
  * @tc.name: SetParallelRenderTest
  * @tc.desc: Test Set Parallel.
@@ -1261,7 +1261,7 @@ HWTEST_F(CanvasTest, DrawParticleNullParticleEffect, TestSize.Level1)
     canvas->DrawParticle(particleEffect);
     EXPECT_TRUE(canvas != nullptr);
 }
- 
+
 /**
  * @tc.name: DrawParticleTest002
  * @tc.desc: Test DrawParticle with valid particle effect.
@@ -1278,7 +1278,15 @@ HWTEST_F(CanvasTest, DrawParticleValidParticleEffect, TestSize.Level1)
 
     builder->SetUpdateCode("void main() { }");
     auto particleEffect = builder->MakeParticleEffect(1024);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    ASSERT_TRUE(particleEffect != nullptr);
+
+    canvas->DrawParticle(particleEffect);
+    auto data = particleEffect->Serialize();
+    EXPECT_TRUE(data != nullptr);
+#else
     ASSERT_TRUE(particleEffect == nullptr);
+#endif
 }
 
 /**
