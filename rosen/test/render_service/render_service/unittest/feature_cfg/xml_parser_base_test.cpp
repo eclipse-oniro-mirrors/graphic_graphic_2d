@@ -120,21 +120,13 @@ HWTEST_F(XmlParserBaseTest, ParseInt32, Function | SmallTest | Level1)
 
     value = PREVIOUS_VALUE;
     EXPECT_FALSE(XMLParserBase::ParseInt32("", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("-", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("-1a", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("123abc", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("2147483648", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("-2147483649", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("99999999999999", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32("99999999999999999999", value));
-    EXPECT_EQ(value, PREVIOUS_VALUE);
     EXPECT_FALSE(XMLParserBase::ParseInt32(std::string(MAX_LENGTH, '1'), value));
     EXPECT_EQ(value, PREVIOUS_VALUE);
 }

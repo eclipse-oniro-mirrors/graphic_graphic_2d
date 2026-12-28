@@ -108,7 +108,8 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
 
 /**
  * @tc.name: ParseFeatureParam002
- * @tc.desc: Test ParseFeatureParam accepts valid single params and ignores out-of-range values
+ * @tc.desc: Verify numeric MEM params are set for valid int32 values and keep previous values for malformed
+ *            or out-of-range values
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -139,8 +140,7 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
     EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "2147483648"),
         ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
-    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "abc"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
 
     EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "20000"),

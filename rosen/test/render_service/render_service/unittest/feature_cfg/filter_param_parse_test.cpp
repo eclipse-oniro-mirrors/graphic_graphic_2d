@@ -40,7 +40,7 @@ void FilterParamParseTest::TearDown()
     // both are process-global state and must be restored for the following test cases.
     FilterParam::SetSimplifiedMesaMode(0);
     FilterParam::SetFilterCacheSizeThresold(0);
-    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(0);
+    FilterParamParse().FilterCCMInit();
     auto& controller = RSFilterCacheMemoryController::Instance();
     controller.cacheMem_ = 0;
     controller.cacheCount_ = 0;
@@ -48,7 +48,7 @@ void FilterParamParseTest::TearDown()
 }
 
 namespace {
-int32_t ParseParamNode(FilterParamParse& paramParse, const std::string& name, const std::string& value)
+int32_t ParseSingleParamNode(FilterParamParse& paramParse, const std::string& name, const std::string& value)
 {
     FeatureParamMapType featureParam;
     xmlNode child = {};
@@ -63,7 +63,7 @@ int32_t ParseParamNode(FilterParamParse& paramParse, const std::string& name, co
 
 int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
 {
-    return ParseParamNode(paramParse, "FilterCacheSizeThreshold", value);
+    return ParseSingleParamNode(paramParse, "FilterCacheSizeThreshold", value);
 }
 } // namespace
 
@@ -155,15 +155,15 @@ HWTEST_F(FilterParamParseTest, ParseSimplifiedMesaModeTest001, TestSize.Level1)
     FilterParamParse paramParse;
     FilterParam::SetSimplifiedMesaMode(1);
 
-    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "2"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "2"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
-    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "2147483648"),
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "2147483648"),
         ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
-    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "-2147483649"),
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "-2147483649"),
         ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
-    EXPECT_EQ(ParseParamNode(paramParse, "SimplifiedMesaMode", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
 }
 

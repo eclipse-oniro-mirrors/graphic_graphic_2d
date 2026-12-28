@@ -106,6 +106,7 @@ HWTEST_F(GpuCacheParamParseTest, ParseFeatureParamTest, TestSize.Level1)
  * @tc.desc: Verify MaxGpuCacheSize is updated for in-range numbers and keeps the previous value for
  *           malformed or out-of-int-range values
  * @tc.type: FUNC
+ * @tc.require: issue#IBZZ8D
  */
 HWTEST_F(GpuCacheParamParseTest, ParseMaxGpuCacheSizeInvalidTest, TestSize.Level1)
 {
@@ -113,10 +114,8 @@ HWTEST_F(GpuCacheParamParseTest, ParseMaxGpuCacheSizeInvalidTest, TestSize.Level
     const int originalSize = GpuCacheParam::GetRSGpuCacheSize();
     GpuCacheParam::SetRSGpuCacheSize(100);
 
-    EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "MaxGpuCacheSize", "200"),
-        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "MaxGpuCacheSize", "200"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 200);
-
     EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "MaxGpuCacheSize", "2147483648"),
         ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 200);
