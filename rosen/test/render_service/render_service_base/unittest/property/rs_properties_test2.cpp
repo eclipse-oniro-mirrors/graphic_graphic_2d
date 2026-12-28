@@ -2795,7 +2795,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftTop001, TestSize.Level1)
     Vector3f leftTop1(1.0f, 2.0f, 3.0f);
     properties.SetSpatialEffectLeftTop(leftTop1);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftTop, leftTop1);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftTop(), leftTop1);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2804,7 +2804,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftTop001, TestSize.Level1)
     Vector3f leftTop2(4.0f, 5.0f, 6.0f);
     properties.SetSpatialEffectLeftTop(leftTop2);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftTop, leftTop2);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftTop(), leftTop2);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2813,7 +2813,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftTop001, TestSize.Level1)
     Vector3f leftTop3(7.0f, 8.0f, 9.0f);
     properties.SetSpatialEffectLeftTop(leftTop3);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftTop, leftTop3);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftTop(), leftTop3);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2824,7 +2824,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftTop001, TestSize.Level1)
     Vector3f leftTop4(10.0f, 11.0f, 12.0f);
     properties.SetSpatialEffectLeftTop(leftTop4);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftTop, leftTop4);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftTop(), leftTop4);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.size(), 1);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.size(), 1);
 
@@ -2844,7 +2844,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightTop001, TestSize.Level1)
     Vector3f rightTop1(1.0f, 2.0f, 3.0f);
     properties.SetSpatialEffectRightTop(rightTop1);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightTop, rightTop1);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightTop(), rightTop1);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2853,7 +2853,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightTop001, TestSize.Level1)
     Vector3f rightTop2(4.0f, 5.0f, 6.0f);
     properties.SetSpatialEffectRightTop(rightTop2);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightTop, rightTop2);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightTop(), rightTop2);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2862,7 +2862,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightTop001, TestSize.Level1)
     Vector3f rightTop3(7.0f, 8.0f, 9.0f);
     properties.SetSpatialEffectRightTop(rightTop3);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightTop, rightTop3);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightTop(), rightTop3);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2873,7 +2873,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightTop001, TestSize.Level1)
     Vector3f rightTop4(10.0f, 11.0f, 12.0f);
     properties.SetSpatialEffectRightTop(rightTop4);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightTop, rightTop4);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightTop(), rightTop4);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.size(), 1);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.size(), 1);
 
@@ -2893,7 +2893,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftBottom001, TestSize.Level1)
     Vector3f leftBottom1(1.0f, 2.0f, 3.0f);
     properties.SetSpatialEffectLeftBottom(leftBottom1);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftBottom, leftBottom1);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftBottom(), leftBottom1);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2902,7 +2902,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftBottom001, TestSize.Level1)
     Vector3f leftBottom2(4.0f, 5.0f, 6.0f);
     properties.SetSpatialEffectLeftBottom(leftBottom2);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftBottom, leftBottom2);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftBottom(), leftBottom2);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2911,7 +2911,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftBottom001, TestSize.Level1)
     Vector3f leftBottom3(7.0f, 8.0f, 9.0f);
     properties.SetSpatialEffectLeftBottom(leftBottom3);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftBottom, leftBottom3);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftBottom(), leftBottom3);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2922,7 +2922,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectLeftBottom001, TestSize.Level1)
     Vector3f leftBottom4(10.0f, 11.0f, 12.0f);
     properties.SetSpatialEffectLeftBottom(leftBottom4);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().leftBottom, leftBottom4);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().LeftBottom(), leftBottom4);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.size(), 1);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.size(), 1);
 
@@ -2942,7 +2942,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightBottom001, TestSize.Level1)
     Vector3f rightBottom1(1.0f, 2.0f, 3.0f);
     properties.SetSpatialEffectRightBottom(rightBottom1);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightBottom, rightBottom1);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightBottom(), rightBottom1);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2951,7 +2951,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightBottom001, TestSize.Level1)
     Vector3f rightBottom2(4.0f, 5.0f, 6.0f);
     properties.SetSpatialEffectRightBottom(rightBottom2);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightBottom, rightBottom2);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightBottom(), rightBottom2);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2960,7 +2960,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightBottom001, TestSize.Level1)
     Vector3f rightBottom3(7.0f, 8.0f, 9.0f);
     properties.SetSpatialEffectRightBottom(rightBottom3);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightBottom, rightBottom3);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightBottom(), rightBottom3);
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.empty());
     EXPECT_TRUE(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.empty());
 
@@ -2971,7 +2971,7 @@ HWTEST_F(PropertiesTest, SetSpatialEffectRightBottom001, TestSize.Level1)
     Vector3f rightBottom4(10.0f, 11.0f, 12.0f);
     properties.SetSpatialEffectRightBottom(rightBottom4);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
-    EXPECT_EQ(properties.GetSpatialEffectPara().value().rightBottom, rightBottom4);
+    EXPECT_EQ(properties.GetSpatialEffectPara().value().RightBottom(), rightBottom4);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->depthSpatialEffectNodeMap_.size(), 1);
     EXPECT_EQ(RSSpatialEffectManager::Instance()->spatialEffectDepthNodeMap_.size(), 1);
 
@@ -3125,10 +3125,10 @@ HWTEST_F(PropertiesTest, SetSpatialEffectPara001, TestSize.Level1)
     RSProperties properties;
 
     SpatialEffectPara para;
-    para.leftTop = {0.0f, 0.0f, 0.0f};
-    para.rightTop = {1.0f, 0.0f, 0.0f};
-    para.leftBottom = {0.0f, 1.0f, 0.0f};
-    para.rightBottom = {1.0f, 1.0f, 0.0f};
+    para.LeftTop() = {0.0f, 0.0f, 0.0f};
+    para.RightTop() = {1.0f, 0.0f, 0.0f};
+    para.LeftBottom() = {0.0f, 1.0f, 0.0f};
+    para.RightBottom() = {1.0f, 1.0f, 0.0f};
     para.occlusionWeight = 0.5f;
 
     properties.SetSpatialEffectPara(para);
@@ -3174,10 +3174,10 @@ HWTEST_F(PropertiesTest, GetSpatialEffectPara001, TestSize.Level1)
     EXPECT_FALSE(properties.GetSpatialEffectPara().has_value());
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = {0.0f, 0.0f, 0.0f};
-    spatialPara.rightTop = {1.0f, 0.0f, 0.0f};
-    spatialPara.leftBottom = {0.0f, 1.0f, 0.0f};
-    spatialPara.rightBottom = {1.0f, 1.0f, 0.0f};
+    spatialPara.LeftTop() = {0.0f, 0.0f, 0.0f};
+    spatialPara.RightTop() = {1.0f, 0.0f, 0.0f};
+    spatialPara.LeftBottom() = {0.0f, 1.0f, 0.0f};
+    spatialPara.RightBottom() = {1.0f, 1.0f, 0.0f};
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
     EXPECT_TRUE(properties.GetSpatialEffectPara().has_value());
@@ -3292,10 +3292,10 @@ HWTEST_F(PropertiesTest, UpdateGeometryByParentWithSpatialEffectTest001, TestSiz
     properties.backref_ = renderNode;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3359,10 +3359,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest002, TestSize.Level1)
     properties.backref_ = renderNode;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3388,10 +3388,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest003, TestSize.Level1)
     properties.backref_ = renderNode;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3430,10 +3430,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest004, TestSize.Level1)
     properties.SetDepthCameraPara(cameraPara);
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3485,10 +3485,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest005, TestSize.Level1)
     properties.SetDepthCameraPara(cameraPara);
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3551,10 +3551,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest006, TestSize.Level1)
     properties.SetDepthCameraPara(globalCameraPara);
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3608,10 +3608,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest007, TestSize.Level1)
     properties.SetDepthCameraPara(cameraPara);
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3662,10 +3662,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest008, TestSize.Level1)
     cameraPara.zFar = 100.0f;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3716,10 +3716,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest009, TestSize.Level1)
     properties.SetDepthCameraPara(cameraPara);
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightTop = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.rightBottom = Vector3f(0.0f, 0.0f, 0.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightTop() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.RightBottom() = Vector3f(0.0f, 0.0f, 0.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 0.0f, 0.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
@@ -3770,10 +3770,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest010, TestSize.Level1)
     cameraPara.zFar = 100.0f;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(-0.5f, -0.5f, -5.0f);
-    spatialPara.rightTop = Vector3f(0.5f, -0.5f, -5.0f);
-    spatialPara.rightBottom = Vector3f(0.5f, 0.5f, -5.0f);
-    spatialPara.leftBottom = Vector3f(-0.5f, 0.5f, -5.0f);
+    spatialPara.LeftTop() = Vector3f(-0.5f, -0.5f, -5.0f);
+    spatialPara.RightTop() = Vector3f(0.5f, -0.5f, -5.0f);
+    spatialPara.RightBottom() = Vector3f(0.5f, 0.5f, -5.0f);
+    spatialPara.LeftBottom() = Vector3f(-0.5f, 0.5f, -5.0f);
     spatialPara.occlusionWeight = 0.5f;
     spatialPara.spatialEffectMode = SpatialEffectMode::NDC_XY_WORLD_Z_MODE;
     properties.SetSpatialEffectPara(spatialPara);
@@ -3836,10 +3836,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest011, TestSize.Level1)
     cameraPara.zFar = 100.0f;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, -5.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, -5.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, -5.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, -5.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, -5.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, -5.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, -5.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, -5.0f);
     spatialPara.occlusionWeight = 0.5f;
     spatialPara.spatialEffectMode = SpatialEffectMode::WORLD_XYZ_MODE;
     properties.SetSpatialEffectPara(spatialPara);
@@ -3899,10 +3899,10 @@ HWTEST_F(PropertiesTest, ApplySpatialEffectMatrixTest012, TestSize.Level1)
     cameraPara.zFar = 100.0f;
 
     SpatialEffectPara spatialPara;
-    spatialPara.leftTop = Vector3f(0.0f, 0.0f, -5.0f);
-    spatialPara.rightTop = Vector3f(100.0f, 0.0f, -5.0f);
-    spatialPara.rightBottom = Vector3f(100.0f, 100.0f, -5.0f);
-    spatialPara.leftBottom = Vector3f(0.0f, 100.0f, -5.0f);
+    spatialPara.LeftTop() = Vector3f(0.0f, 0.0f, -5.0f);
+    spatialPara.RightTop() = Vector3f(100.0f, 0.0f, -5.0f);
+    spatialPara.RightBottom() = Vector3f(100.0f, 100.0f, -5.0f);
+    spatialPara.LeftBottom() = Vector3f(0.0f, 100.0f, -5.0f);
     spatialPara.occlusionWeight = 0.5f;
     properties.SetSpatialEffectPara(spatialPara);
 
