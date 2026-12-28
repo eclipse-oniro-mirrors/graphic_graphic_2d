@@ -1484,6 +1484,29 @@ HWTEST_F(RecordingCanvasTest, DrawUIColor003, TestSize.Level1)
     drawCmdList2->Playback(canvas);
 }
 
+#ifdef ENABLE_HM_SYSTEM_TEST
+/**
+ * @tc.name: DrawGlyphs001
+ * @tc.desc: Test RecordingCanvas DrawGlyphs.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RecordingCanvasTest, DrawGlyphs001, TestSize.Level1)
+{
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(CANAS_WIDTH, CANAS_HEIGHT);
+    ASSERT_TRUE(recordingCanvas != nullptr);
+    uint16_t glyphs[] = {100, 200, 300};
+    Point positions[] = {{0, 100}, {100, 200}, {200, 300}};
+    auto typeface = Typeface::MakeDefault();
+    Font font = Font(typeface, 1, 1, 1);
+    Font font2;
+    recordingCanvas->DrawGlyphs(0, glyphs, positions, {0, 0}, &font);
+    recordingCanvas->DrawGlyphs(3, glyphs, positions, {0, 0}, nullptr);
+    recordingCanvas->DrawGlyphs(3, glyphs, positions, {0, 0}, &font);
+    recordingCanvas->DrawGlyphs(3, glyphs, positions, {0, 0}, &font2);
+}
+
+#endif
 /**
  * @tc.name: DrawParticle001
  * @tc.desc: Test RecordingCanvas DrawParticle with null particle effect.
@@ -1499,6 +1522,83 @@ HWTEST_F(RecordingCanvasTest, DrawParticleNullParticleEffect, TestSize.Level1)
     ASSERT_TRUE(drawCmdList != nullptr);
 }
 
+#ifdef ENABLE_HM_SYSTEM_TEST
+/**
+ * @tc.name: DrawParticle002
+ * @tc.desc: Test RecordingCanvas DrawParticle with valid particle effect.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RecordingCanvasTest, DrawParticleValidParticleEffect, TestSize.Level1)
+{
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(CANAS_WIDTH, CANAS_HEIGHT);
+    ASSERT_TRUE(recordingCanvas != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+
+    recordingCanvas->DrawParticle(particleEffect);
+    auto drawCmdList = recordingCanvas->GetDrawCmdList();
+    ASSERT_TRUE(drawCmdList != nullptr);
+    ASSERT_FALSE(drawCmdList->IsEmpty());
+}
+
+/**
+ * @tc.name: DrawParticle003
+ * @tc.desc: Test RecordingCanvas DrawParticle with config data.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RecordingCanvasTest, DrawParticleWithConfig, TestSize.Level1)
+{
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(CANAS_WIDTH, CANAS_HEIGHT);
+    ASSERT_TRUE(recordingCanvas != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    std::string configStr = "float value;";
+    builder->AddConfigData("testConfig", configStr, 16);
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+
+    float data = 1.0f;
+    particleEffect->UpdateConfigData("testConfig", &data, 0, sizeof(data));
+
+    recordingCanvas->DrawParticle(particleEffect);
+    auto drawCmdList = recordingCanvas->GetDrawCmdList();
+    ASSERT_TRUE(drawCmdList != nullptr);
+
+    Canvas canvas;
+    drawCmdList->Playback(canvas);
+    EXPECT_EQ(recordingCanvas->GetWidth(), CANAS_WIDTH);
+    EXPECT_EQ(recordingCanvas->GetHeight(), CANAS_HEIGHT);
+    EXPECT_FALSE(drawCmdList->IsEmpty());
+}
+
+/**
+ * @tc.name: DrawParticle004
+ * @tc.desc: Test RecordingCanvas DrawParticle with false addDrawOpImmediate
+ * @tc.type: FUNC
+ * @tc.require: AR000
+ */
+HWTEST_F(RecordingCanvasTest, DrawParticleNotImmediate, TestSize.Level1)
+{
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(CANAS_WIDTH, CANAS_HEIGHT, false);
+    ASSERT_TRUE(recordingCanvas != nullptr);
+    
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+    
+    recordingCanvas->DrawParticle(particleEffect);
+    auto drawCmdList = recordingCanvas->GetDrawCmdList();
+    ASSERT_TRUE(drawCmdList != nullptr);
+}
+
+#endif
 /**
  * @tc.name: DrawShadowIsRecordCmd001
  * @tc.desc: Test DrawShadow with IsRecordCmd=true and non-directional light, matrix invertible.
