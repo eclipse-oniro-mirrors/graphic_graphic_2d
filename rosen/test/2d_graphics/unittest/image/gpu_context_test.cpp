@@ -650,7 +650,7 @@ HWTEST_F(GpuContextTest, GetHpsEffectSupportTest001, TestSize.Level1)
 
 /**
  * @tc.name: RegisterVulkanErrorCallbackTest001
- * @tc.desc: Test for register vulkan error callback.
+ * @tc.desc: Test for register vulkan error callback function.
  * @tc.type: FUNC
  * @tc.require: IBOLWU
  */
@@ -675,6 +675,7 @@ HWTEST_F(GpuContextTest, RegisterVulkanErrorCallbackTest002, TestSize.Level1)
     gpuContext->RegisterVulkanErrorCallback(vulkanErrorCallback);
 }
 
+#ifndef ENABLE_HM_SYSTEM_TEST
 /**
  * @tc.name: SetEarlyZFlagTest001
  * @tc.desc: Test for set earlyz flag function.
@@ -688,15 +689,20 @@ HWTEST_F(GpuContextTest, SetEarlyZFlagTest001, TestSize.Level1)
     gpuContext->SetEarlyZEnabled(true);
 }
 
+#endif
 /**
  * @tc.name: RegisterWaitSemCallbackTest
  * @tc.desc: Test for register wait sem callback
  * @tc.type: FUNC
- * @tc.require: IC8TIV
+ * @tc.require:
  */
 HWTEST_F(GpuContextTest, RegisterWaitSemCallbackTest, TestSize.Level1)
 {
+#ifdef ENABLE_HM_SYSTEM_TEST
+    std::unique_ptr<GPUContext> gpuContext = std::make_unique<GPUContext>();
+#else
     auto gpuContext = std::make_unique<GPUContext>();
+#endif
     ASSERT_TRUE(gpuContext != nullptr);
     gpuContext->RegisterWaitSemCallback(nullptr, 0);
 }
@@ -713,20 +719,39 @@ HWTEST_F(GpuContextTest, UnRegisterWaitSemCallbackTest, TestSize.Level1)
     ASSERT_TRUE(gpuContext != nullptr);
     gpuContext->UnRegisterWaitSemCallback();
 }
-
+ 
 /**
  * @tc.name: FlushCommandsTest
- * @tc.desc: Test for FlushCommands
+ * @tc.desc: Test for flush commands
  * @tc.type: FUNC
- * @tc.require: IC8TIV
+ * @tc.require:
  */
 HWTEST_F(GpuContextTest, FlushCommandsTest, TestSize.Level1)
 {
+#ifdef ENABLE_HM_SYSTEM_TEST
+    std::unique_ptr<GPUContext> gpuContext = std::make_unique<GPUContext>();
+#else
     auto gpuContext = std::make_unique<GPUContext>();
+#endif
     ASSERT_TRUE(gpuContext != nullptr);
     gpuContext->FlushCommands(true);
 }
 
+#ifdef ENABLE_HM_SYSTEM_TEST
+/**
+ * @tc.name: SetEarlyZFlagTest001
+ * @tc.desc: Test for set earlyz flag function.
+ * @tc.type: FUNC
+ * @tc.require: IBOLWU
+ */
+HWTEST_F(GpuContextTest, SetEarlyZFlagTest001, TestSize.Level1)
+{
+    std::unique_ptr<GPUContext> gpuContext = std::make_unique<GPUContext>();
+    ASSERT_TRUE(gpuContext != nullptr);
+    gpuContext->SetEarlyZEnabled(true);
+}
+
+#endif
 /**
  * @tc.name: SetParamTest
  * @tc.desc: Test for SetParam
