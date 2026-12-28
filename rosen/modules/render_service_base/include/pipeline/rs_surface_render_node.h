@@ -2303,7 +2303,7 @@ private:
     bool autoClearCloneNode_ = false;
     bool hasVisitedCrossNode_ = false;
     std::weak_ptr<RSSurfaceRenderNode> sourceCrossNode_;
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
+    std::vector<std::weak_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
 
     // app filter rate
     int apsFilterRate_ = INVALID_FILTER_RATE;

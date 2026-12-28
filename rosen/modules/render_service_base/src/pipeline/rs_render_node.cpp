@@ -1115,10 +1115,12 @@ void RSRenderNode::AddCrossScreenChild(const std::shared_ptr<RSSurfaceRenderNode
 
     child->autoClearCloneNode_ = autoClearCloneNode;
 
-    RS_OPTIONAL_TRACE_NAME_FMT("RSRenderNode::AddCrossScreenChild cloneNodeId=%" PRIu64 "", cloneNodeId);
+    const std::string cloneNodeName = child->GetNodeName() + "_cloneNode";
+    RS_TRACE_NAME_FMT("AddCrossScreenChild parentNode[%" PRIu64 "]: cloneNode[%" PRIu64 "][%s] <- sourceNode[%" PRIu64
+        "], autoClear[%d]", GetId(), cloneNodeId, cloneNodeName.c_str(), child->GetId(), autoClearCloneNode);
     RSSurfaceRenderNodeConfig config = {
         .id = cloneNodeId,
-        .name = child->GetNodeName() + "_cloneNode",
+        .name = cloneNodeName,
         .nodeType = RSSurfaceNodeType::LEASH_WINDOW_NODE,
         .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW
     };
@@ -1126,14 +1128,15 @@ void RSRenderNode::AddCrossScreenChild(const std::shared_ptr<RSSurfaceRenderNode
         context->weak_from_this()), RSRenderNodeGC::NodeDestructor);
     auto res = context->GetMutableNodeMap().RegisterRenderNode(cloneNode);
     if (!res) {
-        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild register clone node failed! id=%{public}"
-            "" PRIu64 "", cloneNode->GetId());
+        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild register cloneNode[%{public}" PRIu64 "][%{public}s] failed!",
+            cloneNodeId, cloneNodeName.c_str());
         return;
     }
     auto cloneNodeParams = static_cast<RSSurfaceRenderParams*>(cloneNode->GetStagingRenderParams().get());
     if (cloneNodeParams == nullptr) {
-        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild failed! clone node params is null. id=%{public}"
-            "" PRIu64 "", GetId());
+        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild cloneNode[%{public}" PRIu64 "][%{public}s] params is null!",
+            cloneNodeId, cloneNodeName.c_str());
+        context->GetMutableNodeMap().UnregisterRenderNode(cloneNodeId);
         return;
     }
     child->ApplyPositionZModifier();
@@ -1157,23 +1160,24 @@ void RSRenderNode::RemoveCrossScreenChild(const std::shared_ptr<RSSurfaceRenderN
         return;
     }
 
-    auto cloneIt = std::find_if(child->cloneCrossNodeVec_.begin(), child->cloneCrossNodeVec_.end(),
-        [this](auto cloneNode) -> bool {
-            if (cloneNode) {
-                auto parent = cloneNode->GetParent().lock();
-                return parent && parent->GetId() == id_;
-            } else {
-                return false;
-            }
-        });
-    if (cloneIt == child->cloneCrossNodeVec_.end()) {
-        ROSEN_LOGE("RSRenderNode::RemoveCrossScreenChild can not find clone node %{public}" PRIu64 " in source node"
-            "(id %{public}" PRIu64 ")", GetId(), child->GetId());
+    for (auto it = child->cloneCrossNodeVec_.begin(); it != child->cloneCrossNodeVec_.end(); ++it) {
+        auto cloneNode = it->lock();
+        if (cloneNode == nullptr) {
+            continue;
+        }
+        auto parent = cloneNode->GetParent().lock();
+        if (parent == nullptr || parent->GetId() != id_) {
+            continue;
+        }
+        child->cloneCrossNodeVec_.erase(it);
+        RemoveChild(cloneNode, true);
+        if (auto context = GetContext().lock()) {
+            context->GetMutableNodeMap().UnregisterRenderNode(cloneNode->GetId());
+        }
         return;
     }
-    auto cloneNode = *cloneIt;
-    child->cloneCrossNodeVec_.erase(cloneIt);
-    RemoveChild(cloneNode, true);
+    ROSEN_LOGE("RSRenderNode::%{public}s sourceNode[%{public}" PRIu64 "] has no valid cloneNode whose parent is "
+        "parentNode[%{public}" PRIu64 "]", __func__, child->GetId(), GetId());
 }
 
 void RSRenderNode::RemoveFromTree(bool skipTransition)
