@@ -332,14 +332,14 @@ HWTEST_F(RSImageTest, DrawImageRepeatRectTest001, TestSize.Level1)
 }
 
 /**
- * @tc.name: DrawImageRepeatRectLoopTimeUpperLimitTest
- * @tc.desc: Verify DrawImageRepeatRect returns early without drawing when loopTime reaches
+ * @tc.name: DrawImageRepeatRectRepeatXUpperLimitTest
+ * @tc.desc: Verify DrawImageRepeatRect returns early when X-axis repeat count reaches
  *           REPEAT_LOOP_TIME_MAXIMUM (5,000,000): dst_ must stay untouched (default empty rect)
  * @tc.type:FUNC
  */
-HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeUpperLimitTest, TestSize.Level1)
+HWTEST_F(RSImageTest, DrawImageRepeatRectRepeatXUpperLimitTest, TestSize.Level1)
 {
-    // dst 1x1, frame 5000001x1, REPEAT_X: loopTime = 5,000,001 >= 5,000,000,
+    // dst 1x1, frame 5000001x1, REPEAT_X: repeatX = 5,000,001 >= 5,000,000,
     // single-axis so the legacy offscreen shortcut does not apply
     auto image = std::make_shared<RSImage>();
     Drawing::SamplingOptions samplingOptions;
@@ -357,13 +357,37 @@ HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeUpperLimitTest, TestSize.Level1
 }
 
 /**
- * @tc.name: DrawImageRepeatRectLoopTimeExactLimitTest
- * @tc.desc: Verify the upper limit branch uses >=: loopTime exactly 5,000,000 also returns early
+ * @tc.name: DrawImageRepeatRectRepeatYUpperLimitTest
+ * @tc.desc: Verify DrawImageRepeatRect returns early when Y-axis repeat count reaches
+ *           REPEAT_LOOP_TIME_MAXIMUM (5,000,000)
  * @tc.type:FUNC
  */
-HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeExactLimitTest, TestSize.Level1)
+HWTEST_F(RSImageTest, DrawImageRepeatRectRepeatYUpperLimitTest, TestSize.Level1)
 {
-    // dst 1x1, frame 5000000x1, REPEAT_X: loopTime = 5,000,000 (exact boundary, >= triggers)
+    // dst 1x1, frame 1x5000001, REPEAT_Y: repeatY = 5,000,001 >= 5,000,000
+    auto image = std::make_shared<RSImage>();
+    Drawing::SamplingOptions samplingOptions;
+    Drawing::Canvas canvas;
+    image->image_ = std::make_shared<Drawing::Image>();
+    image->imageRepeat_ = ImageRepeat::REPEAT_Y;
+    image->dstRect_ = RectF(0, 0, 1, 1);
+    image->frameRect_ = RectF(0, 0, 1, 5000001);
+    image->DrawImageRepeatRect(samplingOptions, canvas);
+    EXPECT_EQ(image->dst_.GetLeft(), 0);
+    EXPECT_EQ(image->dst_.GetTop(), 0);
+    EXPECT_EQ(image->dst_.GetWidth(), 0);
+    EXPECT_EQ(image->dst_.GetHeight(), 0);
+}
+
+/**
+ * @tc.name: DrawImageRepeatRectRepeatXExactLimitTest
+ * @tc.desc: Verify the upper limit branch uses >=: X-axis repeat count exactly
+ *           5,000,000 also returns early
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSImageTest, DrawImageRepeatRectRepeatXExactLimitTest, TestSize.Level1)
+{
+    // dst 1x1, frame 5000000x1, REPEAT_X: repeatX = 5,000,000 (exact boundary, >= triggers)
     auto image = std::make_shared<RSImage>();
     Drawing::SamplingOptions samplingOptions;
     Drawing::Canvas canvas;
@@ -377,14 +401,14 @@ HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeExactLimitTest, TestSize.Level1
 }
 
 /**
- * @tc.name: DrawImageRepeatRectLoopTimeBelowLimitTest
- * @tc.desc: Contrast case: loopTime far below the upper limit, draw loop executes normally
- *           and dst_ is set by the last iteration
+ * @tc.name: DrawImageRepeatRectRepeatBelowLimitTest
+ * @tc.desc: Contrast case: repeat count far below the upper limit, draw loop executes
+ *           normally and dst_ is set by the last iteration
  * @tc.type:FUNC
  */
-HWTEST_F(RSImageTest, DrawImageRepeatRectLoopTimeBelowLimitTest, TestSize.Level1)
+HWTEST_F(RSImageTest, DrawImageRepeatRectRepeatBelowLimitTest, TestSize.Level1)
 {
-    // dst 1x1, frame 100x1, REPEAT_X: loopTime = 100 * 1 = 100 < 5,000,000
+    // dst 1x1, frame 100x1, REPEAT_X: repeatX = 100 < 5,000,000
     auto image = std::make_shared<RSImage>();
     Drawing::SamplingOptions samplingOptions;
     Drawing::Canvas canvas;
