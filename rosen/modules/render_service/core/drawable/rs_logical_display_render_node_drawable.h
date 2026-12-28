@@ -41,6 +41,7 @@ public:
     {
         return sizeof(*this);
     }
+
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override;
 

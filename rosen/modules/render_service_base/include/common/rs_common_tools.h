@@ -41,8 +41,10 @@ static auto findMapValueRef(Map& map, const int8_t key)
     if (it != map.end()) {
         return it->second;
     }
+
+    // 返回静态空对象的引用（需确保mapped_type有nullptr静态成员）
     static typename Map::mapped_type null_instance{nullptr};
-    return null_instance;
+    return null_instance;     // 返回预定义的空引用
 }
 
 template<typename Map>
@@ -54,8 +56,10 @@ static auto findMapValueRef(const Map& map, const int8_t key)
 {
     auto it = map.find(key);
     if (it != map.end()) {
-        return it->second;
+        return it->second;  // 安全返回非const引用
     }
+
+    // 返回静态空对象的引用（需确保mapped_type有nullptr静态成员）
     static typename Map::mapped_type null_instance{nullptr};
     return null_instance;
 }
@@ -71,6 +75,7 @@ void assignOrEraseOnAccess(Container& container, Key key, T value)
         container.erase(key);
     }
 }
+
 } // namespace TemplateUtils
 } // namespace Rosen
 } // namespace OHOS
