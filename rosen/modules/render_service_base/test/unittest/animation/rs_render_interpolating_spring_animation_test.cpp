@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <cmath>
+#include <limits>
 #include "gtest/gtest.h"
 
 #include "animation/rs_render_interpolating_spring_animation.h"
@@ -1955,6 +1957,38 @@ HWTEST_F(RSRenderInterpolatingSpringAnimationTest, AtlasInfoPropertyTypeMismatch
     EXPECT_FALSE(atlasProp->IsAbsNearEqual(floatProp, floatProp));
     atlasProp->TakeAbsMaxFrom(floatProp);
     EXPECT_FALSE(atlasProp->IsReachProgress(floatProp, floatProp, 0.5f));
+}
+
+HWTEST_F(RSRenderInterpolatingSpringAnimationTest, ValidateSpringParamsInvalidConverge001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto anim = std::make_shared<RSRenderInterpolatingSpringAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property, property1, property2);
+    anim->response_ = 1.0f;
+    anim->dampingRatio_ = 0.5f;
+    anim->normalizedInitialVelocity_ = 0.0f;
+    anim->minimumAmplitudeRatio_ = 0.01f;
+    anim->zeroThreshold_ = 0.001f;
+
+    anim->convergeParams_ = ConvergeParams { std::numeric_limits<float>::quiet_NaN(), 0.5f };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { 0.5f, std::numeric_limits<float>::quiet_NaN() };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { -0.1f, 0.5f };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { 1.1f, 0.5f };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { 0.5f, -0.1f };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { 0.5f, 0.5f };
+    EXPECT_TRUE(anim->ValidateSpringParams());
 }
 
 } // namespace Rosen

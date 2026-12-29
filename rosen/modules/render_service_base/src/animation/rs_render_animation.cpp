@@ -15,6 +15,8 @@
 
 #include "animation/rs_render_animation.h"
 
+#include <cmath>
+
 #include "animation/rs_render_interactive_implict_animator.h"
 #include "command/rs_animation_command.h"
 #include "common/rs_optional_trace.h"
@@ -237,6 +239,10 @@ void RSRenderAnimation::SetFraction(float fraction)
 {
     if (!IsPaused()) {
         ROSEN_LOGE("Failed to set fraction, animation is not paused!");
+        return;
+    }
+    if (!std::isfinite(fraction)) {
+        ROSEN_LOGE("Failed to set fraction, fraction is not finite!");
         return;
     }
 

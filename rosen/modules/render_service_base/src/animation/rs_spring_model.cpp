@@ -38,7 +38,7 @@ bool WillOvershootImpl(float response, float dampingRatio, double initialOffset,
     // Determine whether the future speed direction will change by calculating the time of the extreme point.
     // For details, see EstimateDurationForCriticalDampedModel and EstimateDurationForOverDampedModel.
     double naturalAngularVelocity = 2.0 * FLOAT_PI / response;
-    if (ROSEN_EQ(dampingRatio, 1.0f)) {
+    if (ROSEN_EQ(dampingRatio, 1.0f, SPRING_DAMPING_RATIO_EPSILON)) {
         double tmpCoeff = initialVelocity + naturalAngularVelocity * initialOffset;
         if (ROSEN_EQ(tmpCoeff, 0.0, DOUBLE_NEAR_ZERO_THRESHOLD)) {
             return false;

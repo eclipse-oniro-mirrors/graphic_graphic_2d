@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <cmath>
+#include <limits>
 #include "gtest/gtest.h"
 
 #include "animation/rs_render_curve_animation.h"
@@ -2579,6 +2581,50 @@ HWTEST_F(RSRenderSpringAnimationTest, GetType001, TestSize.Level1)
     auto anim = std::make_shared<RSRenderSpringAnimation>(
         ANIMATION_ID, PROPERTY_ID, property, startProperty, endProperty);
     EXPECT_EQ(anim->GetType(), RSRenderAnimationType::SPRING_ANIMATION);
+}
+
+HWTEST_F(RSRenderSpringAnimationTest, ValidateSpringParamsInvalidConverge001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto anim = std::make_shared<RSRenderSpringAnimation>(ANIMATION_ID, PROPERTY_ID, property, property1, property2);
+    anim->response_ = 1.0f;
+    anim->dampingRatio_ = 0.5f;
+    anim->minimumAmplitudeRatio_ = 0.01f;
+
+    anim->convergeParams_ = ConvergeParams { std::numeric_limits<float>::quiet_NaN(), 0.5f };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { 0.5f, -0.1f };
+    EXPECT_FALSE(anim->ValidateSpringParams());
+
+    anim->convergeParams_ = ConvergeParams { 0.5f, 0.5f };
+    EXPECT_TRUE(anim->ValidateSpringParams());
+}
+
+HWTEST_F(RSRenderSpringAnimationTest, OnInitializeTimeBeforeLastFrame001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto anim = std::make_shared<RSRenderSpringAnimation>(ANIMATION_ID, PROPERTY_ID, property, property1, property2);
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(ANIMATION_ID);
+    anim->Attach(renderNode.get());
+
+    anim->property_ = property;
+    anim->InitValueEstimator();
+    ASSERT_NE(anim->springValueEstimator_, nullptr);
+
+    anim->blendDuration_ = 100;
+    anim->isConverging_ = false;
+    anim->response_ = 0.5f;
+    anim->springValueEstimator_->SetResponse(0.5f);
+    anim->animationFraction_.SetLastFrameTime(2000);
+
+    float responseBefore = anim->springValueEstimator_->GetResponse();
+    anim->OnInitialize(1000, false);
+    EXPECT_FLOAT_EQ(anim->springValueEstimator_->GetResponse(), responseBefore);
 }
 
 } // namespace Rosen
