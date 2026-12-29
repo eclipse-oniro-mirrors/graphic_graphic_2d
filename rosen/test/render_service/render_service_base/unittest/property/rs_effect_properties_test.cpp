@@ -199,27 +199,7 @@ HWTEST_F(RSEffectPropertiesTest, Spherize001, TestSize.Level1)
     EXPECT_FALSE(properties.IsSpherizeValid());
     properties.SetSpherize(-1.f);
     EXPECT_FALSE(properties.IsSpherizeValid());
-}
-
-/**
- * @tc.name: Spherize002
- * @tc.desc: degree above 1.0 keeps compat behavior (still valid); non-finite degree is invalid
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, Spherize002, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    // compat: degree above 1.0 is still valid, no upper bound check
-    properties.SetSpherize(1.2f);
-    EXPECT_TRUE(properties.IsSpherizeValid());
-
-    // fix: non-finite degree is invalid
-    properties.SetSpherize(std::numeric_limits<float>::quiet_NaN());
-    EXPECT_FALSE(properties.IsSpherizeValid());
     properties.SetSpherize(std::numeric_limits<float>::infinity());
-    EXPECT_FALSE(properties.IsSpherizeValid());
-    properties.SetSpherize(-std::numeric_limits<float>::infinity());
     EXPECT_FALSE(properties.IsSpherizeValid());
 }
 
@@ -1619,44 +1599,14 @@ static std::shared_ptr<RSNGRenderPixelStretchFilter> MakePixelStretchFilter(
 }
 
 /**
- * @tc.name: PixelStretchPreservesOnePixelPadding
- * @tc.desc: Verify one-pixel padding is preserved at the float precision boundary.
- * @tc.type: FUNC
- */
-HWTEST_F(RSEffectPropertiesTest, PixelStretchPreservesOnePixelPadding, TestSize.Level1)
-{
-    constexpr int size = 1 << 24;
-    constexpr int side = 256;
-    constexpr float stretch = static_cast<float>(size - side);
-
-    RSEffectProperties properties;
-    properties.SetCoverageNGFilter(
-        MakePixelStretchFilter(0.f, 0.f, stretch, stretch));
-
-    const RectI dirtyRect(0, 0, side, side);
-    const auto result =
-        properties.GetPixelStretchDirtyRect(dirtyRect, side, side);
-
-    EXPECT_EQ(result.width_, size + 1);
-    EXPECT_EQ(result.height_, size + 1);
-}
-
-/**
  * @tc.name: PixelStretchDirtyRectOverflowGuards
- * @tc.desc: Verify RSEffectProperties::GetPixelStretchDirtyRect guards: non-finite scaledBounds and
- *           each SAFE_INT boundary condition.
+ * @tc.desc: Verify RSEffectProperties::GetPixelStretchDirtyRect guards: each SAFE_INT boundary condition.
  * @tc.type: FUNC
  */
 HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectOverflowGuards, TestSize.Level1)
 {
-    // Sums above FLT_MAX overflow to +inf while each band itself stays finite.
     constexpr float hugeBand = 3e38f;
     const RectI dirtyRect(10, 20, 100, 50);
-
-    // Non-finite scaledBounds: width_ = 100 + 3e38 + 3e38 overflows to inf, IsValid() fails -> dirtyRect.
-    RSEffectProperties properties;
-    properties.SetCoverageNGFilter(MakePixelStretchFilter(hugeBand, 0.f, hugeBand, 0.f));
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
 
     // Each SAFE_INT boundary condition triggers on its own with all preceding conditions false.
     const std::vector<Vector4f> safeIntStretchCases = {

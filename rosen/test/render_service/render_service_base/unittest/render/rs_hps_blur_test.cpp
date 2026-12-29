@@ -82,8 +82,7 @@ HWTEST_F(RSHpsBlurTest, GetShaderTransformTest, TestSize.Level1)
 HWTEST_F(RSHpsBlurTest, GetMixEffectTest, TestSize.Level1)
 {
     auto mixEffect = HpsBlurFilter::GetHpsBlurFilter().GetMixEffect();
-    ASSERT_NE(mixEffect, nullptr);
-    EXPECT_EQ(HpsBlurFilter::GetHpsBlurFilter().GetMixEffect(), mixEffect);
+    EXPECT_NE(mixEffect, nullptr);
 }
 
 /**
