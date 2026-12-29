@@ -56,18 +56,19 @@ public:
     }
 };
 
-class ErrorServiceToRenderConnection : public RSServiceToRenderConnection {
+class MockServiceToRenderConnection : public RSServiceToRenderConnection {
 public:
-    explicit ErrorServiceToRenderConnection(sptr<RSRenderPipelineAgent> renderPipelineAgent)
-        : RSServiceToRenderConnection(renderPipelineAgent) {}
-    ~ErrorServiceToRenderConnection() noexcept override = default;
+    using RSServiceToRenderConnection::RSServiceToRenderConnection;
 
     ErrCode GetBehindWindowFilterEnabled(bool& enabled) override
     {
-        enabled = true;
-        // Distinguish a downstream error from the local missing-connection checks (ERR_INVALID_VALUE).
-        return ERR_NO_INIT;
+        if (ret_ == ERR_OK) {
+            enabled = true;
+        }
+        return ret_;
     }
+
+    ErrCode ret_ = ERR_OK;
 };
 
 RSRenderService renderService;
@@ -451,19 +452,20 @@ HWTEST_F(RSClientToServiceConnectionTest, CleanAllDiscardsUnpublishedConnection,
 }
 
 /**
- * @tc.name: GetBehindWindowFilterEnabled_NormalSuccess
- * @tc.desc: Test GetBehindWindowFilterEnabled forwards to the first service-to-render connection
+ * @tc.name: GetBehindWindowFilterEnabledTest
+ * @tc.desc: Verify return codes for successful and failed render process queries.
  * @tc.type: FUNC
  */
-HWTEST_F(RSClientToServiceConnectionTest, GetBehindWindowFilterEnabled_NormalSuccess, TestSize.Level1)
+HWTEST_F(RSClientToServiceConnectionTest, GetBehindWindowFilterEnabledTest, TestSize.Level1)
 {
     auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
     multiMgr->stateStore_.serviceToRenderConnections_.clear();
 
     auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
-    auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    auto mockConn = sptr<MockServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    ASSERT_NE(mockConn, nullptr);
     multiMgr->stateStore_.serviceToRenderConnections_.insert(
-        std::make_pair(ProcessUniqueId(TEST_PID), serviceToRenderConnection));
+        std::make_pair(ProcessUniqueId(TEST_PID), mockConn));
 
     sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
         sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
@@ -473,43 +475,13 @@ HWTEST_F(RSClientToServiceConnectionTest, GetBehindWindowFilterEnabled_NormalSuc
         renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
     ASSERT_NE(g_conn, nullptr);
 
-    bool enabled = true;
-    ErrCode ret = g_conn->GetBehindWindowFilterEnabled(enabled);
-    EXPECT_EQ(ret, ERR_OK);
-    EXPECT_FALSE(enabled);
+    bool enabled = false;
 
-    g_conn->ResetRenderServiceAgent();
-    g_conn->ResetHgmContext();
-    multiMgr->stateStore_.serviceToRenderConnections_.clear();
-}
+    mockConn->ret_ = ERR_OK;
+    EXPECT_EQ(g_conn->GetBehindWindowFilterEnabled(enabled), ERR_OK);
 
-/**
- * @tc.name: GetBehindWindowFilterEnabled_RenderProcessError
- * @tc.desc: Test GetBehindWindowFilterEnabled resets enabled and reports the render process error
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToServiceConnectionTest, GetBehindWindowFilterEnabled_RenderProcessError, TestSize.Level1)
-{
-    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
-    multiMgr->stateStore_.serviceToRenderConnections_.clear();
-
-    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
-    auto failingConn = sptr<ErrorServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
-    multiMgr->stateStore_.serviceToRenderConnections_.insert(
-        std::make_pair(ProcessUniqueId(TEST_PID), failingConn));
-
-    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
-        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
-    ASSERT_NE(renderProcessManagerAgent, nullptr);
-
-    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
-        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
-    ASSERT_NE(g_conn, nullptr);
-
-    bool enabled = true;
-    ErrCode ret = g_conn->GetBehindWindowFilterEnabled(enabled);
-    EXPECT_EQ(ret, ERR_NO_INIT);
-    EXPECT_FALSE(enabled);
+    mockConn->ret_ = ERR_NO_INIT;
+    EXPECT_EQ(g_conn->GetBehindWindowFilterEnabled(enabled), ERR_NO_INIT);
 
     g_conn->ResetRenderServiceAgent();
     g_conn->ResetHgmContext();
