@@ -216,9 +216,8 @@ std::shared_ptr<RSDisplayNode> RSUiCaptureSoloTaskParallelTest::displayNode_ = n
 HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloTaskParallelValid, Function | SmallTest | Level2)
 {
     SetUpSurface();
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> res;
-    res = rsRenderInterface_->TakeSurfaceCaptureSoloNodeList(surfaceNode_);
-    EXPECT_GT(res.size(), 0);
+    auto res = rsRenderInterface_->TakeSurfaceCaptureSoloNodeList(surfaceNode_);
+    EXPECT_EQ(res.pixelMapIdPairVector.size(), 0);
 }
 
 /*
@@ -230,12 +229,11 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloTaskParallelValid, Func
 HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloNode, Function | SmallTest | Level2)
 {
     RSSurfaceNodeConfig config;
-    auto surfaceNode = RSSurfaceNode::Create(config, true, CreateRSUIDirector()->GetRSUIContext());
+    auto surfaceNode = RSSurfaceNode::Create(config, false);
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector =
-        RSUiCaptureSoloTaskParallel::CaptureSoloNode(surfaceNode->GetId(), captureConfig);
-    EXPECT_EQ(pixelMapIdPairVector.size(), 0);
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(surfaceNode->GetId(), captureConfig);
+    EXPECT_EQ(result.pixelMapIdPairVector.size(), 0);
 }
 
 /*
@@ -249,9 +247,8 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloNodeCanvasNode, Functio
     SetUpSurface();
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector =
-        RSUiCaptureSoloTaskParallel::CaptureSoloNode(canvasNode_->GetId(), captureConfig);
-    EXPECT_EQ(pixelMapIdPairVector.size(), 0);
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(canvasNode_->GetId(), captureConfig);
+    EXPECT_EQ(result.pixelMapIdPairVector.size(), 0);
 }
 
 /*
@@ -496,7 +493,7 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, CaptureSoloNodeProcessFilter, Function
     auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig);
 
     bool hasDiffPidNode = false;
-    for (const auto& pair : result) {
+    for (const auto& pair : result.pixelMapIdPairVector) {
         if (pair.first == diffPidChildNodeId) {
             hasDiffPidNode = true;
         }

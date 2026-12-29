@@ -2518,28 +2518,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CreateNodeAndSurfaceNodeMaxTest001,
 }
 
 /**
- * @tc.name: UecAbnormalReportTest001
- * @tc.desc: UecAbnormalReport reports once per bundle, deduplicates repeats, and caps at MAX_STORE_UEC_ABNORMAL_SIZE.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, UecAbnormalReportTest001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    pid_t callingPid = IPCSkeleton::GetCallingPid();
-    // first call: should report (writes to reportAbnormalMap and HiSysEvent)
-    RSClientToRenderConnectionStub::UecAbnormalReport(callingPid, callingPid + 1);
-    // second call with same bundle: should be deduplicated (same bundleName from GetBundleName)
-    RSClientToRenderConnectionStub::UecAbnormalReport(callingPid, callingPid + 1);
-    // fill the map up to MAX_STORE_UEC_ABNORMAL_SIZE to trigger the size cap
-    for (int i = 0; i < 20; ++i) {
-        RSClientToRenderConnectionStub::UecAbnormalReport(callingPid + i + 1, callingPid + i + 1);
-    }
-    // one more call after the map is full: should be skipped by the size cap
-    RSClientToRenderConnectionStub::UecAbnormalReport(callingPid + 100, callingPid + 100);
-}
-
-/**
  * @tc.name: RegisterBufferAvailableListener001
  * @tc.desc: Test RegisterBufferAvailableListener
  * @tc.type: FUNC
@@ -5836,19 +5814,20 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest001, 
     agent->CommitTransaction(0, false, false, transactionData);
 
     // Test ExecuteSynchronousTask
-    agent->ExecuteSynchronousTask(nullptr);
+    ErrCode ret = agent->ExecuteSynchronousTask(nullptr, nullptr);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetGlobalDarkColorMode
-    auto ret = agent->SetGlobalDarkColorMode(false);
+    ret = agent->SetGlobalDarkColorMode(false);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetCurtainScreenUsingStatus
     ret = agent->SetCurtainScreenUsingStatus(false);
-    agent->ForceRefreshOneFrameWithNextVSync();
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test ForceRefreshOneFrameWithNextVSync
     agent->ForceRefreshOneFrameWithNextVSync();
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
 /**

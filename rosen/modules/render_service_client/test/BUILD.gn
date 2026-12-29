@@ -85,6 +85,8 @@ ohos_executable("render_service_client_app_demo") {
     "window_manager:libwm",
     "window_manager:sms",
     "zlib:libz",
+    "eventhandler:libeventhandler",
+    "safwk:system_ability_fwk",
   ]
 
   public_external_deps = [ "$public_deps_skia" ]
@@ -170,6 +172,7 @@ ohos_executable("render_service_client_multi_instance_demo") {
     "hilog:libhilog",
     "window_manager:libwm",
     "window_manager:sms",
+    "window_manager:libdm",
   ]
 
   part_name = "graphic_2d"
@@ -193,6 +196,9 @@ ohos_executable("render_service_client_gesture_interrupt_animation_demo") {
     "window_manager:libwm",
     "zlib:libz",
     "$public_deps_skia",
+    "access_token:libaccesstoken_sdk",
+    "access_token:libnativetoken",
+    "access_token:libtoken_setproc",
   ]
 
   part_name = "graphic_2d"
@@ -232,7 +238,35 @@ ohos_executable("render_service_client_surface_capture_demo") {
   }
 
   deps = [
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
+  ]
+
+  external_deps = [
+    "access_token:libaccesstoken_sdk",
+    "access_token:libnativetoken",
+    "access_token:libtoken_setproc",
+    "c_utils:utils",
+    "hilog:libhilog",
+    "init:libbegetutil",
+  ]
+
+  public_external_deps = [
+    "$public_deps_skia",
+    "libpng:libpng",
+    "window_manager:libwm",
+    "zlib:libz",
+  ]
+
+  part_name = "graphic_2d"
+  subsystem_name = "graphic"
+}
+
+ohos_executable("render_service_client_ui_capture_demo") {
+  sources = [ "render_service_client_ui_capture_demo.cpp" ]
+
+  deps = [
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
@@ -267,9 +301,9 @@ ohos_executable("render_service_client_get_gpu_max_size_demo") {
   }
 
   deps = [
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]
 
   external_deps = [
@@ -301,9 +335,9 @@ ohos_executable("render_service_client_surface_capture_errcode_demo") {
   }
 
   deps = [
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]
 
   external_deps = [
@@ -375,9 +409,9 @@ ohos_executable("render_service_client_ui_capture_range_demo") {
   }
 
   deps = [
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]
 
   external_deps = [
@@ -399,29 +433,65 @@ ohos_executable("render_service_client_ui_capture_range_demo") {
   subsystem_name = "graphic"
 }
 
+ohos_executable("render_service_client_ui_capture_solo_demo") {
+  sources = [ "render_service_client_ui_capture_solo_demo.cpp" ]
+
+  sanitize = {
+    cfi = true
+    cfi_cross_dso = true
+    debug = false
+  }
+
+  deps = [
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+  ]
+
+  external_deps = [
+    "access_token:libaccesstoken_sdk",
+    "access_token:libnativetoken",
+    "access_token:libtoken_setproc",
+    "c_utils:utils",
+    "hilog:libhilog",
+    "init:libbegetutil",
+    "image_framework:image_native",
+  ]
+
+  public_external_deps = [
+    "$public_deps_skia",
+    "libpng:libpng",
+    "window_manager:libwm",
+    "window_manager:libdm",
+    "zlib:libz",
+  ]
+
+  part_name = "graphic_2d"
+  subsystem_name = "graphic"
+}
+
 ohos_executable("render_service_client_composite_layer_self_drawing_demo") {
   sources = [ "render_service_client_composite_layer_self_drawing_demo.cpp" ]
- 
+
     sanitize = {
       cfi = true
       cfi_cross_dso = true
       debug = false
     }
- 
+
   deps = [
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
- 
+
   external_deps = [
-    "$public_deps_skia",
     "c_utils:utils",
     "hilog:libhilog",
     "image_framework:image_native",
     "window_manager:libdm",
     "window_manager:sms",
+    "$public_deps_skia",
   ]
- 
+
   part_name = "graphic_2d"
   subsystem_name = "graphic"
 }
@@ -476,19 +546,19 @@ ohos_executable("render_service_client_rs_animation_demo") {
 
 ohos_executable("render_service_client_ui_context_message_callback_demo") {
   sources = [ "render_service_client_ui_context_message_callback_demo.cpp" ]
- 
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
     debug = false
   }
- 
+
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
- 
+
   external_deps = [
     "$public_deps_skia",
     "c_utils:utils",
@@ -497,26 +567,26 @@ ohos_executable("render_service_client_ui_context_message_callback_demo") {
     "safwk:system_ability_fwk",
     "zlib:libz",
   ]
- 
+
   part_name = "graphic_2d"
   subsystem_name = "graphic"
 }
 
 ohos_executable("render_service_client_group_animation_demo") {
   sources = [ "render_service_client_group_animation_demo.cpp" ]
- 
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
     debug = false
   }
- 
+
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
-  
+
   external_deps = [
     "access_token:libaccesstoken_sdk",
     "access_token:libnativetoken",
@@ -528,7 +598,7 @@ ohos_executable("render_service_client_group_animation_demo") {
     "window_manager:libwm",
     "window_manager:sms",
   ]
- 
+
   part_name = "graphic_2d"
   subsystem_name = "graphic"
 }
@@ -673,7 +743,10 @@ ohos_executable("render_service_client_uni_render_demo") {
 ohos_executable("render_service_client_watermark_demo") {
   sources = [ "render_service_client_watermark_demo.cpp" ]
 
-  deps = [ "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client" ]
+  deps = [
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+  ]
 
   external_deps = [ "skia:skia_canvaskit" ]
 
@@ -692,9 +765,9 @@ ohos_executable("rs_uni_render_pixelmap_demo") {
   sources = [ "rs_uni_render_pixelmap_demo.cpp" ]
 
   deps = [
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]
 
   external_deps = [
@@ -720,7 +793,7 @@ ohos_executable("rs_ipc_binder_protection_demo") {
     cfi_cross_dso = true
     debug = false
   }
-  
+
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
@@ -785,7 +858,7 @@ ohos_executable("rs_surface_watermark_demo") {
     cfi_cross_dso = true
     debug = false
   }
-  
+
   deps = [
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
@@ -882,11 +955,11 @@ ohos_executable("rs_surface_watermark_rowcol_demo") {
 }
 
 ohos_executable("rs_interface_stable_demo") {
-  sources = [ 
+  sources = [
     "Interfacetest/rs_interface_stable_demo.cpp",
     "Interfacetest/rs_interface_client_frame_test.cpp",
   ]
-  
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
@@ -931,10 +1004,10 @@ ohos_executable("rs_interface_stable_demo") {
 }
 
 ohos_executable("rs_interface_frame_stability_demo") {
-  sources = [ 
+  sources = [
     "Interfacetest/rs_interface_frame_stability_demo.cpp",
   ]
-  
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
@@ -964,10 +1037,10 @@ ohos_executable("rs_interface_frame_stability_demo") {
 }
 
 ohos_executable("rs_interface_robustness_demo") {
-  sources = [ 
+  sources = [
     "Interfacetest/rs_interface_robustness_demo.cpp",
   ]
-  
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
@@ -1006,12 +1079,12 @@ ohos_executable("rs_interface_robustness_demo") {
     ]
     defines += [ "SUPPORT_ACCESS_TOKEN" ]
   }
-  
+
   cflags = [
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  
+
   part_name = "graphic_2d"
   subsystem_name = "graphic"
 }
@@ -1026,9 +1099,9 @@ ohos_executable("rs_uni_render_fix_rotation_demo") {
   }
 
   deps = [
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]
 
   external_deps = [
@@ -1189,9 +1262,10 @@ ohos_executable("snapshot_surface") {
 
   external_deps = [
     "libpng:libpng",
-    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "c_utils:utils",
     "hilog:libhilog",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+    "drivers_interface_display:display_commontype_idl_headers",
   ]
 
   part_name = "graphic_2d"
@@ -1227,9 +1301,9 @@ ohos_executable("render_service_client_pointer_window_demo") {
   sources = [ "render_service_client_pointer_window_demo.cpp" ]
 
   deps = [
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]
 
   public_external_deps = [ "$public_deps_skia" ]
@@ -1418,7 +1492,7 @@ ohos_executable("render_service_client_content_transition_demo") {
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
-  
+
   external_deps = [
     "access_token:libaccesstoken_sdk",
     "access_token:libnativetoken",
@@ -1451,7 +1525,7 @@ ohos_executable("screen_special_layer_demo") {
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
-  
+
   external_deps = [
     "c_utils:utils",
     "eventhandler:libeventhandler",
@@ -1660,7 +1734,7 @@ ohos_executable("blur_tracker_demo") {
 
 ohos_executable("render_service_client_scene_board_consistency_demo") {
   sources = [ "render_service_client_scene_board_consistency_demo.cpp" ]
- 
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
