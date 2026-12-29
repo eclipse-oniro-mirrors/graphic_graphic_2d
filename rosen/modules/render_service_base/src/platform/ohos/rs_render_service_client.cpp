@@ -497,6 +497,37 @@ void RSRenderServiceClient::RemoveVirtualScreen(ScreenId id)
     clientToService->RemoveVirtualScreen(id);
 }
 
+int32_t RSRenderServiceClient::EnterLiveDirectMode(
+    ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
+        return RENDER_SERVICE_NULL;
+    }
+    return clientToService->EnterLiveDirectMode(id, config, producerSurface);
+}
+
+int32_t RSRenderServiceClient::ExitLiveDirectMode(ScreenId id)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
+        return RENDER_SERVICE_NULL;
+    }
+    return clientToService->ExitLiveDirectMode(id);
+}
+
+int32_t RSRenderServiceClient::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
+        return RENDER_SERVICE_NULL;
+    }
+    return clientToService->SetLiveDirectRotation(id, rotation);
+}
+
 class CustomScreenChangeCallback : public RSScreenChangeCallbackStub
 {
 public:

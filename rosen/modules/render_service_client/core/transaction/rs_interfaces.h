@@ -24,7 +24,11 @@
 #include <memory>
 #include <mutex>
 
+#include "rs_render_interface.h"
+
 #include "common/rs_event_def.h"
+#include "common/rs_live_direct_def.h"
+#include "ipc_callbacks/rs_iocclusion_change_callback.h"
 #include "memory/rs_memory_graphic.h"
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
@@ -32,8 +36,6 @@
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_ui_director.h"
-#include "ipc_callbacks/rs_iocclusion_change_callback.h"
-#include "rs_render_interface.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -435,7 +437,7 @@ public:
      */
     RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node,
         NodeId stopNodeId = INVALID_NODEID);
-    
+
     /**
      * @brief Get snapshot of surfaceNode, and security layer area is a drawn normally, not white.
      * @param node Indicates which node, usually point to a window.
@@ -653,18 +655,18 @@ public:
      * @return Virtual screen resolution, see RSVirtualScreenResolution.
      */
     RSVirtualScreenResolution GetVirtualScreenResolution(ScreenId id);
-    
+
     /**
      * @brief RenderService will cease rendering when screen power is off. If necessary
      * call this to refresh one moreframe.
      */
     void MarkPowerOffNeedProcessOneFrame();
-    
+
     /**
      * @brief Call this to force refresh one more frame.
      */
     void RepaintEverything();
-    
+
     /**
      * @brief RenderService will cease rendering when screen power is off. If necessary, call this disable such control
      * in virtual screen cases.
@@ -768,14 +770,14 @@ public:
      * @param type
      */
     void SetShowRefreshRateEnabled(bool enabled, int32_t type = 1);
-    
+
     /**
      * @brief Get realtime refresh rate by screen id.
      * @param id id of screenled.
      * @return Return realtime refresh rate.
      */
     uint32_t GetRealtimeRefreshRate(ScreenId id);
-    
+
     /**
      * @brief Get fps string by pid.
      * @param pid indicates id of process.
@@ -1025,7 +1027,7 @@ public:
        DEFAULT_SKIP_FRAME_INTERVAL means refresh each frame,
        change screen refresh rate finally */
     int32_t SetScreenSkipFrameInterval(ScreenId id, uint32_t skipFrameInterval);
-    
+
     /**
      * @brief Set virtual screen refresh rate.
      * @param id Id of the screen.
@@ -1229,7 +1231,7 @@ public:
      * @return true if succeed, otherwise false.
      */
     bool SetSystemAnimatedScenes(SystemAnimatedScenes systemAnimatedScenes, bool isRegularAnimation = false);
-    
+
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     /**
      * @brief Register Canvas SurfaceBuffer callback for memory attribution.
@@ -1422,6 +1424,30 @@ public:
      *        - >= bufferQueueSize: No frame dropping
      */
     void DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0);
+
+    /**
+     * @brief Enter live direct mode of the screen.
+     * @param id Id of the screen.
+     * @param config Live direct config, see RSLiveDirectConfig.
+     * @param producerSurface Output producer surface created by live direct mode.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface);
+
+    /**
+     * @brief Exit live direct mode of the screen.
+     * @param id Id of the screen.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t ExitLiveDirectMode(ScreenId id);
+
+    /**
+     * @brief Set the rotation of the live direct layer of the screen.
+     * @param id Id of the screen.
+     * @param rotation Live direct layer rotation, see ScreenRotation.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation);
 
     /**
      * @brief Get active dirty region info.

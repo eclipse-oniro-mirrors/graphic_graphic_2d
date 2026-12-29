@@ -734,6 +734,34 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
     NotifyRefreshRateEvent(event);
 }
 
+int32_t RSClientToServiceConnection::EnterLiveDirectMode(
+    ScreenId screenId, const RSLiveDirectConfig& param, sptr<Surface>& producerSurface)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("EnterLiveDirectMode screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->EnterLiveDirectMode(screenId, param, producerSurface);
+}
+
+int32_t RSClientToServiceConnection::ExitLiveDirectMode(ScreenId screenId)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("ExitLiveDirectMode screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->ExitLiveDirectMode(screenId);
+}
+
+int32_t RSClientToServiceConnection::SetLiveDirectRotation(ScreenId screenId, ScreenRotation rotation)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("SetLiveDirectRotation screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->SetLiveDirectRotation(screenId, rotation);
+}
+
 int32_t RSClientToServiceConnection::SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback)
 {
     if (!renderServiceAgent_ || !screenManagerAgent_) {

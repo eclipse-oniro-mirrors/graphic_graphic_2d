@@ -121,8 +121,11 @@ const uint8_t DO_NOTIFY_PAGE_NAME = 29;
 const uint8_t DO_SET_COLOR_FOLLOW = 30;
 const uint8_t DO_SET_FORCE_REFRESH = 31;
 const uint8_t DO_SET_SCREEN_OFFSET = 32;
-const uint8_t TARGET_SIZE = 33;
 const uint8_t DO_SET_HDR_FORCE_HWC_ENABLED = 34;
+const uint8_t DO_ENTER_LIVE_DIRECT_MODE = 35;
+const uint8_t DO_EXIT_LIVE_DIRECT_MODE = 36;
+const uint8_t DO_SET_LIVE_DIRECT_ROTATION = 37;
+const uint8_t TARGET_SIZE = 38;
 const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
@@ -1040,6 +1043,51 @@ void DoSetColorFollow()
     dataParcel.WriteBool(isColorFollow);
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }
+
+void DoEnterLiveDirectMode()
+{
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    MessageOption option;
+    MessageParcel dataParcel;
+    MessageParcel replyParcel;
+    option.SetFlags(MessageOption::TF_SYNC);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteUint64(GetData<uint64_t>()); // screenId
+    dataParcel.WriteUint32(GetData<uint32_t>()); // width
+    dataParcel.WriteUint32(GetData<uint32_t>()); // height
+    dataParcel.WriteUint32(GetData<uint32_t>()); // pixelFormat
+    dataParcel.WriteUint32(GetData<uint32_t>()); // colorSpace
+    dataParcel.WriteUint32(GetData<uint32_t>()); // rotation
+    dataParcel.WriteUint32(GetData<uint32_t>()); // queueSize
+    dataParcel.WriteUint64(GetData<uint64_t>()); // usage
+    dataParcel.WriteUint32(GetData<uint32_t>()); // refreshRate
+    g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
+}
+
+void DoExitLiveDirectMode()
+{
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    MessageOption option;
+    MessageParcel dataParcel;
+    MessageParcel replyParcel;
+    option.SetFlags(MessageOption::TF_SYNC);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteUint64(GetData<uint64_t>()); // screenId
+    g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
+}
+
+void DoSetLiveDirectRotation()
+{
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    MessageOption option;
+    MessageParcel dataParcel;
+    MessageParcel replyParcel;
+    option.SetFlags(MessageOption::TF_SYNC);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteUint64(GetData<uint64_t>()); // screenId
+    dataParcel.WriteUint32(GetData<uint32_t>()); // rotation
+    g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
+}
 } // namespace Rosen
 } // namespace OHOS
 
@@ -1343,6 +1391,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             break;
         case OHOS::Rosen::DO_SET_COLOR_FOLLOW:
             OHOS::Rosen::DoSetColorFollow();
+            break;
+        case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
+            OHOS::Rosen::DoEnterLiveDirectMode();
+            break;
+        case OHOS::Rosen::DO_EXIT_LIVE_DIRECT_MODE:
+            OHOS::Rosen::DoExitLiveDirectMode();
+            break;
+        case OHOS::Rosen::DO_SET_LIVE_DIRECT_ROTATION:
+            OHOS::Rosen::DoSetLiveDirectRotation();
             break;
         default:
             return -1;

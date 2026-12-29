@@ -71,6 +71,9 @@
 #include "vulkan_context/rs_vulkan_context.h"
 #endif
 #include "file_ex.h"
+
+#include "common/rs_live_direct_def.h"
+
 using namespace testing;
 using namespace testing::ext;
 using namespace OHOS::Security::AccessToken;
@@ -8381,6 +8384,589 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_SwiperBoostOffE
     std::unordered_map<std::string, std::string> params;
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::SWIPER_BOOST_OFF, params);
     EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeReadParcelFail
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when parcel has no params after token.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeReadParcelFail, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    // No params written -> ReadUint64/ReadUint32 fail at first read
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeInvalidPixelFormat
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when pixelFormat >= GRAPHIC_PIXEL_FMT_BUTT.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidPixelFormat, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t validQueueSize = 4;
+    constexpr uint64_t validUsage = 0;
+    constexpr uint32_t validFrameRate = 60;
+    data.WriteUint64(INVALID_SCREEN_ID);                             // id
+    data.WriteUint32(480);                                           // width
+    data.WriteUint32(320);                                           // height
+    data.WriteUint32(static_cast<uint32_t>(GRAPHIC_PIXEL_FMT_BUTT)); // pixelFormat out of range
+    data.WriteUint32(validColorSpace);
+    data.WriteUint32(validRotation);
+    data.WriteUint32(validQueueSize);
+    data.WriteUint64(validUsage);
+    data.WriteUint32(validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeInvalidRotation
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when rotation >= INVALID_SCREEN_ROTATION.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidRotation, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validPixelFormat = 0;
+    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    constexpr uint32_t validQueueSize = 4;
+    constexpr uint64_t validUsage = 0;
+    constexpr uint32_t validFrameRate = 60;
+    data.WriteUint64(INVALID_SCREEN_ID); // id
+    data.WriteUint32(480);               // width
+    data.WriteUint32(320);               // height
+    data.WriteUint32(validPixelFormat);
+    data.WriteUint32(validColorSpace);
+    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION)); // rotation invalid
+    data.WriteUint32(validQueueSize);
+    data.WriteUint64(validUsage);
+    data.WriteUint32(validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeInvalidColorSpace
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when colorSpace is not a valid
+ *           GraphicColorGamut enum value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidColorSpace, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validPixelFormat = 0;
+    constexpr uint32_t invalidColorSpace = 0x7FFFFFFFU;
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t validQueueSize = 4;
+    constexpr uint64_t validUsage = 0;
+    constexpr uint32_t validFrameRate = 60;
+    data.WriteUint64(INVALID_SCREEN_ID); // id
+    data.WriteUint32(480);               // width
+    data.WriteUint32(320);               // height
+    data.WriteUint32(validPixelFormat);
+    data.WriteUint32(invalidColorSpace); // not a GraphicColorGamut enum value
+    data.WriteUint32(validRotation);
+    data.WriteUint32(validQueueSize);
+    data.WriteUint64(validUsage);
+    data.WriteUint32(validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeZeroColorSpace
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler with colorSpace == 0 (GRAPHIC_COLOR_GAMUT_NATIVE) is a valid enum value,
+ *           so it passes the enum check; stub returns NO_ERROR and the service writes a non-OK status into the reply
+ *           parcel because the screen does not exist.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeZeroColorSpace, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validPixelFormat = 0;
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t validQueueSize = 4;
+    constexpr uint64_t validUsage = 0;
+    constexpr uint32_t validFrameRate = 60;
+    constexpr uint32_t zeroColorSpace = 0;
+    data.WriteUint64(INVALID_SCREEN_ID); // id
+    data.WriteUint32(480);               // width
+    data.WriteUint32(320);               // height
+    data.WriteUint32(validPixelFormat);
+    data.WriteUint32(zeroColorSpace); // GRAPHIC_COLOR_GAMUT_NATIVE is a valid enum value
+    data.WriteUint32(validRotation);
+    data.WriteUint32(validQueueSize);
+    data.WriteUint64(validUsage);
+    data.WriteUint32(validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, NO_ERROR);
+    int32_t status = 0;
+    ASSERT_TRUE(reply.ReadInt32(status));
+    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeScreenNotFound
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler with valid params but a non-existent screen returns NO_ERROR and writes
+ *           a non-zero status into the reply parcel.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeScreenNotFound, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validPixelFormat = 0;
+    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t validQueueSize = 4;
+    constexpr uint64_t validUsage = 0;
+    constexpr uint32_t validFrameRate = 60;
+    data.WriteUint64(INVALID_SCREEN_ID); // id guaranteed not registered as a live-direct screen
+    data.WriteUint32(480);               // width
+    data.WriteUint32(320);               // height
+    data.WriteUint32(validPixelFormat);
+    data.WriteUint32(validColorSpace);
+    data.WriteUint32(validRotation);
+    data.WriteUint32(validQueueSize);
+    data.WriteUint64(validUsage);
+    data.WriteUint32(validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, NO_ERROR);
+    int32_t status = 0;
+    ASSERT_TRUE(reply.ReadInt32(status));
+    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeReadParcelFail
+ * @tc.desc: EXIT_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when parcel has no id after token.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeReadParcelFail, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    // No id written -> ReadUint64 fails
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeScreenNotFound
+ * @tc.desc: EXIT_LIVE_DIRECT_MODE handler with a non-existent screen returns NO_ERROR and writes a non-OK status
+ *           into the reply parcel.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeScreenNotFound, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID); // id guaranteed not in live-direct mode
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, NO_ERROR);
+    int32_t status = 0;
+    ASSERT_TRUE(reply.ReadInt32(status));
+    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationReadParcelFail
+ * @tc.desc: SET_LIVE_DIRECT_ROTATION handler returns ERR_INVALID_DATA when parcel params are truncated.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationReadParcelFail, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID); // rotation missing
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationInvalidRotation
+ * @tc.desc: SET_LIVE_DIRECT_ROTATION handler returns ERR_INVALID_DATA when rotation >= INVALID_SCREEN_ROTATION.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationInvalidRotation, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID);
+    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION));
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationScreenNotFound
+ * @tc.desc: SET_LIVE_DIRECT_ROTATION handler with a non-existent screen returns NO_ERROR and a non-OK status.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationScreenNotFound, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID);
+    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::ROTATION_90));
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, NO_ERROR);
+    int32_t status = 0;
+    ASSERT_TRUE(reply.ReadInt32(status));
+    EXPECT_NE(status, LIVE_DIRECT_ERR_OK);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationReplyWriteFail
+ * @tc.desc: SET_LIVE_DIRECT_ROTATION handler returns ERR_INVALID_REPLY when the reply parcel is not writable.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationReplyWriteFail, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    MessageParcel data;
+    MessageParcel replyWriteFail;
+    replyWriteFail.writable_ = false;
+    replyWriteFail.data_ = nullptr;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID);
+    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::ROTATION_90));
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
+    EXPECT_EQ(ret, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationNullScreenManagerAgent
+ * @tc.desc: RSClientToServiceConnection::SetLiveDirectRotation returns RENDER_SERVICE_NULL when its agent is null.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetLiveDirectRotationNullScreenManagerAgent, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto screenManagerAgent = connectionStub_->screenManagerAgent_;
+    connectionStub_->screenManagerAgent_ = nullptr;
+    auto ret = connectionStub_->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, static_cast<int32_t>(RENDER_SERVICE_NULL));
+    connectionStub_->screenManagerAgent_ = screenManagerAgent;
+}
+
+/**
+ * @tc.name: SetApsConfigParams_FilterCacheFrameForward
+ * @tc.desc: Test SetApsConfigParams with event == ApsEventType::FILTER_CACHE_FRAME forwards to render conn
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFrameForward, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
+    auto serviceToRenderConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
+    ASSERT_NE(serviceToRenderConn, nullptr);
+
+    std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
+        { "FRAME_RATE", "30" } };
+    auto ret = connectionStub_->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params);
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+namespace {
+void WriteEnterLiveDirectModeParcel(MessageParcel& data, ScreenId id, uint32_t pixelFormat, uint32_t colorSpace,
+    uint32_t rotation, uint32_t queueSize, uint32_t refreshRate)
+{
+    constexpr uint32_t defaultWidth = 480;
+    constexpr uint32_t defaultHeight = 320;
+    data.WriteUint64(id);
+    data.WriteUint32(defaultWidth);
+    data.WriteUint32(defaultHeight);
+    data.WriteUint32(pixelFormat);
+    data.WriteUint32(colorSpace);
+    data.WriteUint32(rotation);
+    data.WriteUint32(queueSize);
+    data.WriteUint64(0);
+    data.WriteUint32(refreshRate);
+}
+} // namespace
+
+/**
+ * @tc.name: EnterLiveDirectModeTruncatedParcel
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA for every truncated field position.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeTruncatedParcel, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    constexpr uint32_t fieldCount = 9;
+    for (uint32_t writtenFields = 0; writtenFields < fieldCount; ++writtenFields) {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        constexpr uint32_t validPixelFormat = 0;
+        constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+        constexpr uint32_t validRotation = 0;
+        constexpr uint32_t validQueueSize = 4;
+        if (writtenFields >= 1) {
+            data.WriteUint64(INVALID_SCREEN_ID);
+        }
+        if (writtenFields >= 2) {
+            data.WriteUint32(480);
+        }
+        if (writtenFields >= 3) {
+            data.WriteUint32(320);
+        }
+        if (writtenFields >= 4) {
+            data.WriteUint32(validPixelFormat);
+        }
+        if (writtenFields >= 5) {
+            data.WriteUint32(validColorSpace);
+        }
+        if (writtenFields >= 6) {
+            data.WriteUint32(validRotation);
+        }
+        if (writtenFields >= 7) {
+            data.WriteUint32(validQueueSize);
+        }
+        if (writtenFields >= 8) {
+            data.WriteUint64(0);
+        }
+        int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+        EXPECT_EQ(ret, ERR_INVALID_DATA);
+    }
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeInvalidQueueSizeZero
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when queueSize == 0.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidQueueSizeZero, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validPixelFormat = 0;
+    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t zeroQueueSize = 0;
+    constexpr uint32_t validFrameRate = 60;
+    WriteEnterLiveDirectModeParcel(
+        data, INVALID_SCREEN_ID, validPixelFormat, validColorSpace, validRotation, zeroQueueSize, validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeInvalidQueueSizeTooLarge
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when queueSize exceeds the upper bound.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidQueueSizeTooLarge, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t validPixelFormat = 0;
+    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t oversizedQueueSize = 0xFFFFFFFFU;
+    constexpr uint32_t validFrameRate = 60;
+    WriteEnterLiveDirectModeParcel(
+        data, INVALID_SCREEN_ID, validPixelFormat, validColorSpace, validRotation, oversizedQueueSize, validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeNegativePixelFormat
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when pixelFormat casts to a negative value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeNegativePixelFormat, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    constexpr uint32_t negativePixelFormat = 0x80000000U;
+    constexpr uint32_t validColorSpace = static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    constexpr uint32_t validRotation = 0;
+    constexpr uint32_t validQueueSize = 4;
+    constexpr uint32_t validFrameRate = 60;
+    WriteEnterLiveDirectModeParcel(
+        data, INVALID_SCREEN_ID, negativePixelFormat, validColorSpace, validRotation, validQueueSize, validFrameRate);
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeReplyWriteFail
+ * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_REPLY when the reply parcel is not writable.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeReplyWriteFail, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    MessageParcel data;
+    MessageParcel replyWriteFail;
+    replyWriteFail.writable_ = false;
+    replyWriteFail.data_ = nullptr;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID); // id: service rejects, status write still fails on bad reply
+    data.WriteUint32(480);               // width
+    data.WriteUint32(320);               // height
+    data.WriteUint32(0);                 // pixelFormat
+    data.WriteUint32(static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB)); // colorSpace
+    data.WriteUint32(0);                                               // rotation
+    data.WriteUint32(4);                                               // queueSize
+    data.WriteUint64(0);                                               // usage
+    data.WriteUint32(60);                                              // refreshRate
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
+    EXPECT_EQ(ret, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeReplyWriteFail
+ * @tc.desc: EXIT_LIVE_DIRECT_MODE handler returns ERR_INVALID_REPLY when the reply parcel is not writable.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeReplyWriteFail, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    MessageParcel data;
+    MessageParcel replyWriteFail;
+    replyWriteFail.writable_ = false;
+    replyWriteFail.data_ = nullptr;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(INVALID_SCREEN_ID); // id: service rejects, status write fails on bad reply
+    int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
+    EXPECT_EQ(ret, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeNullScreenManagerAgent
+ * @tc.desc: RSClientToServiceConnection::EnterLiveDirectMode returns RENDER_SERVICE_NULL when its agent is null.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeNullScreenManagerAgent, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto screenManagerAgent = connectionStub_->screenManagerAgent_;
+    connectionStub_->screenManagerAgent_ = nullptr;
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    sptr<Surface> producerSurface;
+    auto ret = connectionStub_->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, static_cast<int32_t>(RENDER_SERVICE_NULL));
+    connectionStub_->screenManagerAgent_ = screenManagerAgent;
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeNullScreenManagerAgent
+ * @tc.desc: RSClientToServiceConnection::ExitLiveDirectMode returns RENDER_SERVICE_NULL when its agent is null.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ExitLiveDirectModeNullScreenManagerAgent, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto screenManagerAgent = connectionStub_->screenManagerAgent_;
+    connectionStub_->screenManagerAgent_ = nullptr;
+    auto ret = connectionStub_->ExitLiveDirectMode(1);
+    EXPECT_EQ(ret, static_cast<int32_t>(RENDER_SERVICE_NULL));
+    connectionStub_->screenManagerAgent_ = screenManagerAgent;
 }
 
 /**

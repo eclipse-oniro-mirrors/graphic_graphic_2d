@@ -22,13 +22,16 @@
 #include <message_option.h>
 #include <message_parcel.h>
 #include <vector>
+
 #include "buffer_utils.h"
+#include "rs_trace.h"
+
+#include "common/rs_live_direct_def.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "transaction/rs_ashmem_helper.h"
 #include "transaction/rs_hrp_service.h"
 #include "transaction/rs_marshalling_helper.h"
-#include "rs_trace.h"
 #endif
 namespace OHOS {
 namespace Rosen {
@@ -882,6 +885,130 @@ void RSClientToServiceConnectionProxy::RemoveVirtualScreen(ScreenId id)
         ROSEN_LOGE("RSClientToServiceConnectionProxy::RemoveVirtualScreen: Send Request err.");
         return;
     }
+}
+
+int32_t RSClientToServiceConnectionProxy::EnterLiveDirectMode(
+    ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("Proxy::EnterLiveDirectMode WriteInterfaceToken err.");
+        return WRITE_PARCEL_ERR;
+    }
+    option.SetFlags(MessageOption::TF_SYNC);
+    if (!data.WriteUint64(id) || !data.WriteUint32(config.width) || !data.WriteUint32(config.height) ||
+        !data.WriteUint32(static_cast<uint32_t>(config.pixelFormat)) ||
+        !data.WriteUint32(static_cast<uint32_t>(config.colorSpace)) ||
+        !data.WriteUint32(static_cast<uint32_t>(config.rotation)) || !data.WriteUint32(config.queueSize) ||
+        !data.WriteUint64(config.usage) || !data.WriteUint32(config.refreshRate)) {
+        ROSEN_LOGE("Proxy::EnterLiveDirectMode Write params err.");
+        return WRITE_PARCEL_ERR;
+    }
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("Proxy::EnterLiveDirectMode SendRequest err:%{public}d", err);
+        return RS_CONNECTION_ERROR;
+    }
+    int32_t status { 0 };
+    if (!reply.ReadInt32(status)) {
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::EnterLiveDirectMode Read status failed");
+        return READ_PARCEL_ERR;
+    }
+    return ReadLiveDirectProducerSurface(reply, status, producerSurface);
+}
+
+int32_t RSClientToServiceConnectionProxy::ReadLiveDirectProducerSurface(
+    MessageParcel& reply, int32_t status, sptr<Surface>& producerSurface)
+{
+    bool hasProducerSurface = false;
+    if (!reply.ReadBool(hasProducerSurface)) {
+        ROSEN_LOGE("Proxy::EnterLiveDirectMode ReadBool hasProducerSurface failed.");
+        return RS_CONNECTION_ERROR;
+    }
+    if (hasProducerSurface) {
+        auto remoteObj = reply.ReadRemoteObject();
+        if (remoteObj == nullptr) {
+            ROSEN_LOGE("Proxy::EnterLiveDirectMode ReadRemoteObject null.");
+            return RS_CONNECTION_ERROR;
+        }
+        auto bufferProducer = iface_cast<IBufferProducer>(remoteObj);
+        if (bufferProducer == nullptr) {
+            ROSEN_LOGE("Proxy::EnterLiveDirectMode bufferProducer is null.");
+            return RS_CONNECTION_ERROR;
+        }
+        producerSurface = Surface::CreateSurfaceAsProducer(bufferProducer);
+        if (producerSurface == nullptr) {
+            ROSEN_LOGE("RSClientToServiceConnectionProxy::EnterLiveDirectMode CreateSurfaceAsProducer failed");
+            return READ_PARCEL_ERR;
+        }
+    }
+    if (status == LIVE_DIRECT_ERR_OK && !hasProducerSurface) {
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::EnterLiveDirectMode success but producer surface is null");
+        return RS_CONNECTION_ERROR;
+    }
+    return status;
+}
+
+int32_t RSClientToServiceConnectionProxy::ExitLiveDirectMode(ScreenId id)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("Proxy::ExitLiveDirectMode WriteInterfaceToken err.");
+        return WRITE_PARCEL_ERR;
+    }
+    option.SetFlags(MessageOption::TF_SYNC);
+    if (!data.WriteUint64(id)) {
+        ROSEN_LOGE("Proxy::ExitLiveDirectMode WriteUint64 id err.");
+        return WRITE_PARCEL_ERR;
+    }
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("Proxy::ExitLiveDirectMode SendRequest err:%{public}d", err);
+        return RS_CONNECTION_ERROR;
+    }
+    int32_t status { 0 };
+    if (!reply.ReadInt32(status)) {
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::ExitLiveDirectMode Read status failed");
+        return READ_PARCEL_ERR;
+    }
+    return status;
+}
+
+int32_t RSClientToServiceConnectionProxy::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("Proxy::SetLiveDirectRotation WriteInterfaceToken err.");
+        return WRITE_PARCEL_ERR;
+    }
+    option.SetFlags(MessageOption::TF_SYNC);
+    if (!data.WriteUint64(id) || !data.WriteUint32(static_cast<uint32_t>(rotation))) {
+        ROSEN_LOGE("Proxy::SetLiveDirectRotation Write params err.");
+        return WRITE_PARCEL_ERR;
+    }
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("Proxy::SetLiveDirectRotation SendRequest err:%{public}d", err);
+        return RS_CONNECTION_ERROR;
+    }
+    int32_t status { 0 };
+    if (!reply.ReadInt32(status)) {
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::SetLiveDirectRotation Read status failed");
+        return READ_PARCEL_ERR;
+    }
+    return status;
 }
 
 int32_t RSClientToServiceConnectionProxy::AddVirtualScreenSurface(

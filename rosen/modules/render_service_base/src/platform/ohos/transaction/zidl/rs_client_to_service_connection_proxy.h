@@ -90,6 +90,12 @@ public:
     int32_t SetVirtualScreenSurface(ScreenId id, sptr<Surface> surface) override;
     void RemoveVirtualScreen(ScreenId id) override;
 
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface) override;
+
+    int32_t ExitLiveDirectMode(ScreenId id) override;
+
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation) override;
+
     int32_t SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback) override;
 
     int32_t SetScreenSwitchingNotifyCallback(sptr<RSIScreenSwitchingNotifyCallback> callback) override;
@@ -377,6 +383,9 @@ public:
     bool WriteSurfaceCaptureBlurParam(const RSSurfaceCaptureBlurParam& blurParam, MessageParcel& data);
 
     bool WriteSurfaceCaptureAreaRect(const Drawing::Rect& specifiedAreaRect, MessageParcel& data);
+
+    int32_t ReadLiveDirectProducerSurface(MessageParcel& reply, int32_t status, sptr<Surface>& producerSurface);
+
 private:
 
     void ReportDataBaseRs(MessageParcel& data, MessageParcel& reply, MessageOption& option, DataBaseRs info);

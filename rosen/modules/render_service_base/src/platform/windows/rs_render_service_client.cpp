@@ -851,6 +851,22 @@ bool RSRenderServiceClient::AvcodecVideoGetRecent()
     return false;
 }
 
+int32_t RSRenderServiceClient::EnterLiveDirectMode(
+    ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+{
+    return {};
+}
+
+int32_t RSRenderServiceClient::ExitLiveDirectMode(ScreenId id)
+{
+    return {};
+}
+
+int32_t RSRenderServiceClient::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    return {};
+}
+
 void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
 {
 }

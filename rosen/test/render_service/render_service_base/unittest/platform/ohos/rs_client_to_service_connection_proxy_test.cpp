@@ -13,10 +13,9 @@
  * limitations under the License.
  */
 
-#include <gtest/gtest.h>
-#include <gmock/gmock.h>
-
 #include <fcntl.h>
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
 #include <if_system_ability_manager.h>
 #include <iremote_stub.h>
 #include <iservice_registry.h>
@@ -25,21 +24,24 @@
 #include <thread>
 #include <unistd.h>
 
+#include "feature/capture/rs_capture_pixelmap_manager.h"
 #include "feature/capture/rs_ui_capture.h"
 #include "file_ex.h"
-#include "common/rs_common_def.h"
-#include "common/rs_event_def.h"
-#include "text/typeface.h"
-#include "ipc_callbacks/rs_iexposed_event_callback.h"
-#include "ipc_callbacks/rs_exposed_event_callback_stub.h"
-#include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
-#include "platform/ohos/rs_render_service_connect_hub.h"
-#include "screen_manager/rs_virtual_screen_option.h"
-#include "command/rs_animation_command.h"
-#include "command/rs_node_showing_command.h"
 #include "iconsumer_surface.h"
 #include "pixel_map.h"
-#include "feature/capture/rs_capture_pixelmap_manager.h"
+
+#include "command/rs_animation_command.h"
+#include "command/rs_node_showing_command.h"
+#include "common/rs_common_def.h"
+#include "common/rs_event_def.h"
+#include "common/rs_live_direct_def.h"
+#include "ipc_callbacks/rs_exposed_event_callback_stub.h"
+#include "ipc_callbacks/rs_iexposed_event_callback.h"
+#include "platform/ohos/rs_render_service_connect_hub.h"
+#include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
+#include "screen_manager/rs_virtual_screen_option.h"
+#include "screen_manager/screen_types.h"
+#include "text/typeface.h"
 using namespace testing;
 using namespace testing::ext;
 
@@ -3028,6 +3030,298 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, CreateVirtualScreen_WriteHdrModeW
     auto id = mockProxy->CreateVirtualScreen(option, errorCode);
     EXPECT_EQ(id, expectedId);
     EXPECT_EQ(errorCode, StatusCode::SUCCESS);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeSendRequestError
+ * @tc.desc: When SendRequest returns non-NO_ERROR, EnterLiveDirectMode returns RS_CONNECTION_ERROR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeSendRequestError, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    constexpr int32_t sendRequestError = 1; // non-NO_ERROR to trigger error branch
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            [sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return sendRequestError; });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.colorSpace = 1;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+    EXPECT_EQ(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeNoProducerSurface
+ * @tc.desc: When reply has status OK but hasProducerSurface false, EnterLiveDirectMode treats it as a connection
+ *           error and leaves the producer surface unset.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeNoProducerSurface, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(LIVE_DIRECT_ERR_OK); // status OK
+            reply.WriteBool(false);               // hasProducerSurface = false
+            return NO_ERROR;
+        });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.colorSpace = 1;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+    EXPECT_EQ(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeNullRemoteObject
+ * @tc.desc: When reply signals hasProducerSurface true but provides no remote object, EnterLiveDirectMode returns
+ *           RS_CONNECTION_ERROR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeNullRemoteObject, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(0);   // status
+            reply.WriteBool(true); // hasProducerSurface = true
+            // No remote object written, ReadRemoteObject returns nullptr
+            return NO_ERROR;
+        });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.colorSpace = 1;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+    EXPECT_EQ(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeSendRequestError
+ * @tc.desc: When SendRequest returns non-NO_ERROR, ExitLiveDirectMode returns RS_CONNECTION_ERROR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, ExitLiveDirectModeSendRequestError, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    constexpr int32_t sendRequestError = 1; // non-NO_ERROR to trigger error branch
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            [sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return sendRequestError; });
+    int32_t ret = mockProxy->ExitLiveDirectMode(1);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeReadStatusOk
+ * @tc.desc: When SendRequest succeeds and reply carries a status, ExitLiveDirectMode returns that status.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, ExitLiveDirectModeReadStatusOk, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    constexpr int32_t replyStatus = 0; // OK status echoed back by service
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(0); // status
+            return NO_ERROR;
+        });
+    int32_t ret = mockProxy->ExitLiveDirectMode(1);
+    EXPECT_EQ(ret, replyStatus);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeReadProducerFlagFail
+ * @tc.desc: When reply carries status but no hasProducerSurface flag, EnterLiveDirectMode returns RS_CONNECTION_ERROR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeReadProducerFlagFail, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(0); // status only, ReadBool(hasProducerSurface) then fails
+            return NO_ERROR;
+        });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+    EXPECT_EQ(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeNonOkStatusReturnsStatus
+ * @tc.desc: When the service returns a non-OK status without a producer surface, the status is returned as-is.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeNonOkStatusReturnsStatus, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    constexpr int32_t replyStatus = LIVE_DIRECT_ERR_INVALID_ARG;
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([replyStatus](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(replyStatus);
+            reply.WriteBool(false); // no producer surface
+            return NO_ERROR;
+        });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, replyStatus);
+    EXPECT_EQ(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeWithProducerSurface
+ * @tc.desc: When reply carries a valid IBufferProducer, EnterLiveDirectMode builds the producer surface and returns
+ *           the service status.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeWithProducerSurface, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    auto consumerSurface = IConsumerSurface::Create();
+    ASSERT_NE(consumerSurface, nullptr);
+    sptr<IBufferProducer> producer = consumerSurface->GetProducer();
+    ASSERT_NE(producer, nullptr);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([producer](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(LIVE_DIRECT_ERR_OK);
+            reply.WriteBool(true);
+            reply.WriteRemoteObject(producer->AsObject());
+            return NO_ERROR;
+        });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_OK);
+    EXPECT_NE(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: EnterLiveDirectModeReadStatusFail
+ * @tc.desc: When reply is empty, EnterLiveDirectMode returns READ_PARCEL_ERR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeReadStatusFail, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            return NO_ERROR; // no status written, ReadInt32 fails
+        });
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    sptr<Surface> producerSurface;
+    int32_t ret = mockProxy->EnterLiveDirectMode(1, config, producerSurface);
+    EXPECT_EQ(ret, READ_PARCEL_ERR);
+    EXPECT_EQ(producerSurface, nullptr);
+}
+
+/**
+ * @tc.name: ExitLiveDirectModeReadStatusFail
+ * @tc.desc: When reply is empty, ExitLiveDirectMode returns READ_PARCEL_ERR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, ExitLiveDirectModeReadStatusFail, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            return NO_ERROR; // no status written, ReadInt32 fails
+        });
+    int32_t ret = mockProxy->ExitLiveDirectMode(1);
+    EXPECT_EQ(ret, READ_PARCEL_ERR);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationSendRequestError
+ * @tc.desc: When SendRequest returns non-NO_ERROR, SetLiveDirectRotation returns RS_CONNECTION_ERROR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetLiveDirectRotationSendRequestError, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    constexpr int32_t sendRequestError = 1;
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            [sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return sendRequestError; });
+    int32_t ret = mockProxy->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationStatusOk
+ * @tc.desc: When SendRequest succeeds and the reply carries a status, SetLiveDirectRotation returns it.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetLiveDirectRotationStatusOk, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteInt32(LIVE_DIRECT_ERR_OK);
+            return NO_ERROR;
+        });
+    int32_t ret = mockProxy->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_OK);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotationReadStatusFail
+ * @tc.desc: When the reply is empty, SetLiveDirectRotation returns READ_PARCEL_ERR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetLiveDirectRotationReadStatusFail, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return NO_ERROR; });
+    int32_t ret = mockProxy->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, READ_PARCEL_ERR);
 }
 
 /**

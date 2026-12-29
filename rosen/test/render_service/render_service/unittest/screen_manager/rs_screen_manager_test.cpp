@@ -32,6 +32,7 @@
 #ifdef RS_ENABLE_VK
 #include "vulkan_context/rs_vulkan_context.h"
 #endif
+#include "feature/livedirect/rs_live_direct_types.h"
 #include "rs_render_composer_manager.h"
 
 using namespace testing;
@@ -4865,4 +4866,320 @@ HWTEST_F(RSScreenManagerTest, CreateVirtualScreen_NullErrorCodeInvalidArgs, Test
     EXPECT_EQ(id, INVALID_SCREEN_ID);
     EXPECT_EQ(errorCode, static_cast<int32_t>(StatusCode::INVALID_ARGUMENTS));
 }
+
+/*
+ * @tc.name: EnterLiveDirectMode_001
+ * @tc.desc: Test EnterLiveDirectMode with invalid screen id
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_001, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode_002
+ * @tc.desc: Test EnterLiveDirectMode with valid screen id but invalid config
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_002, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(id, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+    screenManager_->screens_.erase(id);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode_003
+ * @tc.desc: Test EnterLiveDirectMode with screen not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_003, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = 99999;
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.queueSize = 4;
+    config.usage = 0x1000;
+    config.pixelFormat = 24;
+    config.colorSpace = static_cast<int32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    config.rotation = 0;
+    config.refreshRate = 60;
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(id, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode_001
+ * @tc.desc: Test ExitLiveDirectMode with invalid screen id
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, ExitLiveDirectMode_001, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    auto ret = screenManager_->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode_002
+ * @tc.desc: Test ExitLiveDirectMode with screen not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, ExitLiveDirectMode_002, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = 99999;
+    auto ret = screenManager_->ExitLiveDirectMode(id);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode_003
+ * @tc.desc: Test ExitLiveDirectMode with existing screen but no active live direct mode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, ExitLiveDirectMode_003, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    auto ret = screenManager_->ExitLiveDirectMode(id);
+    EXPECT_NE(ret, LIVE_DIRECT_ERR_OK);
+    screenManager_->screens_.erase(id);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode_InvalidWidth
+ * @tc.desc: Test EnterLiveDirectMode when width is zero and height is valid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_InvalidWidth, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    RSLiveDirectConfig config;
+    config.width = 0;
+    config.height = VIRTUAL_SCREEN_HEIGHT;
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(id, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+    screenManager_->screens_.erase(id);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode_InvalidHeight
+ * @tc.desc: Test EnterLiveDirectMode when width is valid and height is zero
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_InvalidHeight, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    RSLiveDirectConfig config;
+    config.width = VIRTUAL_SCREEN_WIDTH;
+    config.height = 0;
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(id, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+    screenManager_->screens_.erase(id);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode_ServiceRejectsRequest
+ * @tc.desc: Test EnterLiveDirectMode when config is valid but the live direct service rejects the request
+ *           because no screen render node exists in the main thread context.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_ServiceRejectsRequest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    RSLiveDirectConfig config;
+    config.width = VIRTUAL_SCREEN_WIDTH;
+    config.height = VIRTUAL_SCREEN_HEIGHT;
+    config.queueSize = LIVE_DIRECT_DEFAULT_QUEUE_SIZE;
+    config.pixelFormat = LIVE_DIRECT_DEFAULT_PIXEL_FORMAT;
+    config.colorSpace = static_cast<int32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    config.rotation = 0;
+    config.refreshRate = 60;
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(id, config, producerSurface);
+    EXPECT_NE(ret, LIVE_DIRECT_ERR_OK);
+    EXPECT_EQ(producerSurface, nullptr);
+    screenManager_->screens_.erase(id);
+}
+
+/*
+ * @tc.name: IsValidLiveDirectConfig_UnsupportedResolution
+ * @tc.desc: Test IsValidLiveDirectConfig rejects a resolution not advertised by the screen.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_UnsupportedResolution, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
+    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
+    RSLiveDirectConfig config;
+    config.width = 1920;
+    config.height = 1080;
+    config.colorSpace = static_cast<int32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    EXPECT_FALSE(screenManager_->IsValidLiveDirectConfig(*rsScreen, config));
+}
+
+/*
+ * @tc.name: IsValidLiveDirectConfig_UnsupportedColorSpace
+ * @tc.desc: Test IsValidLiveDirectConfig rejects a color gamut not advertised by the screen.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_UnsupportedColorSpace, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
+    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.colorSpace = static_cast<int32_t>(GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
+    EXPECT_FALSE(screenManager_->IsValidLiveDirectConfig(*rsScreen, config));
+}
+
+/*
+ * @tc.name: IsValidLiveDirectConfig_InvalidColorSpaceEnum
+ * @tc.desc: Test IsValidLiveDirectConfig rejects a colorSpace that is not in the screen's supported gamut list.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_InvalidColorSpaceEnum, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
+    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.colorSpace = 0x7FFFFFFF;
+    EXPECT_FALSE(screenManager_->IsValidLiveDirectConfig(*rsScreen, config));
+}
+
+/*
+ * @tc.name: IsValidLiveDirectConfig_Valid
+ * @tc.desc: Test IsValidLiveDirectConfig accepts a supported resolution and color gamut.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_Valid, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
+    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
+    RSLiveDirectConfig config;
+    config.width = 480;
+    config.height = 320;
+    config.colorSpace = static_cast<int32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    EXPECT_TRUE(screenManager_->IsValidLiveDirectConfig(*rsScreen, config));
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode_VirtualScreenRejected
+ * @tc.desc: Test EnterLiveDirectMode rejects virtual screens.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, EnterLiveDirectMode_VirtualScreenRejected, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    constexpr ScreenId virtualScreenId = 0xEEEE;
+    VirtualScreenConfigs configs;
+    configs.id = virtualScreenId;
+    configs.name = "virtual_livedirect_rejected";
+    configs.width = VIRTUAL_SCREEN_WIDTH;
+    configs.height = VIRTUAL_SCREEN_HEIGHT;
+    screenManager_->screens_[virtualScreenId] = std::make_shared<RSScreen>(configs);
+    RSLiveDirectConfig config;
+    config.width = VIRTUAL_SCREEN_WIDTH;
+    config.height = VIRTUAL_SCREEN_HEIGHT;
+    config.colorSpace = static_cast<int32_t>(GRAPHIC_COLOR_GAMUT_SRGB);
+    sptr<Surface> producerSurface;
+    auto ret = screenManager_->EnterLiveDirectMode(virtualScreenId, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+    EXPECT_EQ(producerSurface, nullptr);
+    screenManager_->screens_.erase(virtualScreenId);
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation_InvalidScreen
+ * @tc.desc: Test SetLiveDirectRotation returns INVALID_ARG for an unknown screen.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, SetLiveDirectRotation_InvalidScreen, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    auto ret = screenManager_->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation_InvalidRotation
+ * @tc.desc: Test SetLiveDirectRotation rejects INVALID_SCREEN_ROTATION.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, SetLiveDirectRotation_InvalidRotation, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    auto ret = screenManager_->SetLiveDirectRotation(id, ScreenRotation::INVALID_SCREEN_ROTATION);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+    screenManager_->screens_.erase(id);
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation_ValidScreen
+ * @tc.desc: Test SetLiveDirectRotation on an existing screen without an active live direct channel.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerTest, SetLiveDirectRotation_ValidScreen, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    ScreenId id = mockScreenId_;
+    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    auto ret = screenManager_->SetLiveDirectRotation(id, ScreenRotation::ROTATION_90);
+    EXPECT_NE(ret, LIVE_DIRECT_ERR_OK);
+    screenManager_->screens_.erase(id);
+}
+
 } // namespace OHOS::Rosen
