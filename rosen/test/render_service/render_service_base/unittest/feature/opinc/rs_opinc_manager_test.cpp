@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <parameters.h>
 #include "feature/opinc/rs_opinc_manager.h"
 #include "gtest/gtest.h"
 #include "params/rs_render_params.h"
@@ -969,7 +970,9 @@ HWTEST_F(RSOpincManagerTest, QuickMarkStableNodeAncestorRenderGroupDefaultParam,
  */
 HWTEST_F(RSOpincManagerTest, SetRealDirtyEnable, TestSize.Level0)
 {
-    // params.find("OPINC_REAL_DIRTY") != params.end() && it->second == "ENABLE"
+    const std::string key = "persist.rosen.opinc.realdirty.enabled";
+    const std::string oldValue = system::GetParameter(key, "1");
+    system::SetParameter(key, "1");
     auto& manager = RSOpincManager::Instance();
     auto savedRealDirtyEnable = manager.isRealDirtyEnable_.load();
 
@@ -979,5 +982,29 @@ HWTEST_F(RSOpincManagerTest, SetRealDirtyEnable, TestSize.Level0)
     ASSERT_TRUE(manager.isRealDirtyEnable_.load());
 
     manager.isRealDirtyEnable_.store(savedRealDirtyEnable);
+    system::SetParameter(key, oldValue);
+}
+
+/**
+ * @tc.name: SetRealDirtyEnableSwitchOff
+ * @tc.desc: Test SetRealDirtyEnable sets false when system property switch is off
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSOpincManagerTest, SetRealDirtyEnableSwitchOff, TestSize.Level0)
+{
+    const std::string key = "persist.rosen.opinc.realdirty.enabled";
+    const std::string oldValue = system::GetParameter(key, "1");
+    system::SetParameter(key, "0");
+    auto& manager = RSOpincManager::Instance();
+    auto savedRealDirtyEnable = manager.isRealDirtyEnable_.load();
+
+    std::unordered_map<std::string, std::string> params = { { "OPINC_REAL_DIRTY", "ENABLE" } };
+    manager.SetRealDirtyEnable(params);
+
+    ASSERT_FALSE(manager.isRealDirtyEnable_.load());
+
+    manager.isRealDirtyEnable_.store(savedRealDirtyEnable);
+    system::SetParameter(key, oldValue);
 }
 }

@@ -19,6 +19,7 @@
 #include "params/rs_render_params.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "platform/common/rs_log.h"
+#include "platform/common/rs_system_properties.h"
 #include "string_utils.h"
 
 namespace OHOS {
@@ -131,6 +132,10 @@ bool RSOpincManager::IsOpincSubTreeDirty(RSRenderNode& node, bool opincEnable)
 
 void RSOpincManager::SetRealDirtyEnable(const std::unordered_map<std::string, std::string>& params)
 {
+    if (!RSSystemProperties::GetOpincRealDirtyEnabled()) {
+        isRealDirtyEnable_.store(false);
+        return;
+    }
     auto it = params.find("OPINC_REAL_DIRTY");
     isRealDirtyEnable_.store(it != params.end() && it->second == "ENABLE");
 }
