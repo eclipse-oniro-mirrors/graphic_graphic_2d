@@ -36,14 +36,6 @@ public:
     ~RSColorPicker() {}
     NATIVEEXPORT static std::shared_ptr<RSColorPicker> CreateColorPicker(
         const std::shared_ptr<Drawing::Pixmap>& pixmap, uint32_t &errorCode);
-    // Create a color picker for a sub-region of the pixmap.
-    // coordinates points to 4 normalized doubles in [0,1]: left, top, right, bottom.
-    // When pixmap or coordinates is null, returns nullptr and sets errorCode to
-    // RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE.
-    // When the normalized region is empty or inverted (left >= right or top >= bottom),
-    // the picker is created successfully (errorCode = RS_COLOR_PICKER_SUCCESS) but
-    // featureColors_ remains empty; subsequent color queries will return
-    // RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE.
     NATIVEEXPORT static std::shared_ptr<RSColorPicker> CreateColorPicker(
         const std::shared_ptr<Drawing::Pixmap>& pixmap, double* coordinates, uint32_t &errorCode);
 
