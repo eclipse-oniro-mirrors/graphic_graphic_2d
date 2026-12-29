@@ -197,6 +197,14 @@ public:
     {
         (void)isDelegateMode;
     };
+    virtual bool GetHdrLive() const
+    {
+        return false;
+    };
+    virtual void SetHdrLive(bool isHdrLive)
+    {
+        (void)isHdrLive;
+    };
     virtual void SetDelegateSrcRect(const GraphicIRect& crop)
     {
         (void)crop;

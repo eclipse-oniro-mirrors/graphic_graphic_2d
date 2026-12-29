@@ -189,6 +189,8 @@ public:
     GraphicIRect GetDelegateSrcRect() override;
     bool GetDelegateMode() const override;
     void SetDelegateMode(bool isDelegateMode) override;
+    bool GetHdrLive() const override;
+    void SetHdrLive(bool isHdrLive) override;
     void SetAlphaType(GraphicAlphaType alphaType) override;
     GraphicAlphaType GetAlphaType() const override;
 private:
@@ -264,6 +266,7 @@ private:
     bool splitLayerTag_ = false;
     // opinc_split end
     bool isDelegateMode_ = false;
+    bool isHdrLive_ = false;
 };
 } // namespace Rosen
 } // namespace OHOS

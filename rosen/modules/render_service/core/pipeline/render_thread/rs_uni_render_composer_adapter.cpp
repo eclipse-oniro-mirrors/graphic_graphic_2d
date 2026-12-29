@@ -1191,6 +1191,7 @@ RSLayerPtr RSUniRenderComposerAdapter::CreateLayer(DrawableV2::RSScreenRenderNod
             screenParams->SetNeedRotationRestore(false);
         }
         layer->SetNeedBilinearInterpolation(true);
+        layer->SetHdrLive(false);
     }
     // do not crop or scale down for displayNode's layer.
     return layer;
@@ -1312,6 +1313,7 @@ RSLayerPtr RSUniRenderComposerAdapter::CreateLiveDirectLayer(
         }
         layer->SetNodeId(screenDrawable.GetId());
         layer->SetUniRenderFlag(true);
+        layer->SetHdrLive(true);
         screenDrawable.SetRSLayer(screenInfo_.id, layer);
         SetComposeInfoToLayer(layer, info, consumer, true);
         auto layerSize = layer->GetLayerSize();
