@@ -15,6 +15,8 @@
 #include "xml_parser_base.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include "graphic_feature_param_manager.h"
 
 namespace OHOS::Rosen {
@@ -193,7 +195,25 @@ bool XMLParserBase::IsNumber(const std::string& str)
     auto number = static_cast<uint32_t>(std::count_if(str.begin(), str.end(), [](unsigned char c) {
         return std::isdigit(c);
     }));
-    return number == str.length() || (str.compare(0, 1, "-") == 0 && number == str.length() - 1);
+    // all digits, or a '-' sign followed by digits (at least one)
+    bool isPositiveNumber = number == str.length();
+    bool isNegativeNumber = str.length() > 1 && str.compare(0, 1, "-") == 0 &&
+        number == str.length() - 1;
+    return isPositiveNumber || isNegativeNumber;
+}
+
+bool XMLParserBase::ParseInt32(const std::string& str, int32_t& value)
+{
+    if (!IsNumber(str)) {
+        return false;
+    }
+    constexpr int decimalBase = 10;
+    const long long parsed = std::strtoll(str.c_str(), nullptr, decimalBase);
+    if (parsed < std::numeric_limits<int32_t>::min() || parsed > std::numeric_limits<int32_t>::max()) {
+        return false;
+    }
+    value = static_cast<int32_t>(parsed);
+    return true;
 }
 
 bool XMLParserBase::ParseFeatureSwitch(std::string val)

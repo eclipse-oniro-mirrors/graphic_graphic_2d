@@ -115,7 +115,7 @@ void DoUpdateFoldScreenConnectStatusLocked(FuzzedDataProvider& fdp)
     fdp.ConsumeIntegral<uint32_t>();
     ScreenId screenId = fdp.ConsumeIntegral<ScreenId>();
     bool connected = fdp.ConsumeBool();
-    g_screenManager->UpdateFoldScreenConnectStatusLocked(screenId, connected);
+    g_screenManager->UpdateFoldScreenConnectStatus(screenId, connected);
 }
 
 void DoSetScreenVsyncEnableById(FuzzedDataProvider& fdp)

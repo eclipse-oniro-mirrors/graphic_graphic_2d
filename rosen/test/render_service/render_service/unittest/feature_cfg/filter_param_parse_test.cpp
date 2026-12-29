@@ -38,8 +38,9 @@ void FilterParamParseTest::TearDown()
 {
     // XML parsing writes FilterParam and FilterCCMInit dispatches to the controller singleton,
     // both are process-global state and must be restored for the following test cases.
+    FilterParam::SetSimplifiedMesaMode(0);
     FilterParam::SetFilterCacheSizeThresold(0);
-    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(0);
+    FilterParamParse().FilterCCMInit();
     auto& controller = RSFilterCacheMemoryController::Instance();
     controller.cacheMem_ = 0;
     controller.cacheCount_ = 0;
@@ -47,17 +48,22 @@ void FilterParamParseTest::TearDown()
 }
 
 namespace {
-int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
+int32_t ParseSingleParamNode(FilterParamParse& paramParse, const std::string& name, const std::string& value)
 {
     FeatureParamMapType featureParam;
     xmlNode child = {};
     child.type = xmlElementType::XML_ELEMENT_NODE;
     child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
-    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)("FilterCacheSizeThreshold"));
+    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)(name.c_str()));
     xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
     xmlNode parent = {};
     parent.xmlChildrenNode = &child;
     return paramParse.ParseFeatureParam(featureParam, parent);
+}
+
+int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
+{
+    return ParseSingleParamNode(paramParse, "FilterCacheSizeThreshold", value);
 }
 } // namespace
 
@@ -117,8 +123,8 @@ HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest001, TestSize.Level1)
 /**
  * @tc.name: ParseFilterCacheInternalTest002
  * @tc.desc: Verify boundary FilterCacheSizeThreshold values do not interrupt parsing: a lone '-'
- *           and an out-of-int-range number pass IsNumber but fail the stream extraction, keeping
- *           the previous threshold; a partially numeric value is rejected by IsNumber
+ *           and a partially numeric value are rejected by IsNumber, while an out-of-int-range
+ *           number passes IsNumber but fails the stream extraction, keeping the previous threshold
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -127,14 +133,38 @@ HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest002, TestSize.Level1)
     FilterParamParse paramParse;
     FilterParam::SetFilterCacheSizeThresold(12345);
 
-    // A lone '-' and 14-digit values pass IsNumber but fail istringstream extraction instead of
-    // aborting like stoi did; parsing succeeds and keeps the previous threshold.
+    // A lone '-' and a partially numeric value are rejected by IsNumber; an out-of-range number
+    // passes IsNumber but fails istringstream extraction; parsing still succeeds and keeps the threshold.
     EXPECT_EQ(ParseFilterCacheNode(paramParse, "-"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
     EXPECT_EQ(ParseFilterCacheNode(paramParse, "99999999999999"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
     EXPECT_EQ(ParseFilterCacheNode(paramParse, "123abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+}
+
+/**
+ * @tc.name: ParseSimplifiedMesaModeTest001
+ * @tc.desc: Verify SimplifiedMesaMode is updated for in-range numbers and keeps the previous value for
+ *           malformed or out-of-range values
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(FilterParamParseTest, ParseSimplifiedMesaModeTest001, TestSize.Level1)
+{
+    FilterParamParse paramParse;
+    FilterParam::SetSimplifiedMesaMode(1);
+
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "2"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "-2147483649"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
 }
 
 /**

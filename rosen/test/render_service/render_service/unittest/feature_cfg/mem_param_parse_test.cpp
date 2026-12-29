@@ -23,6 +23,23 @@ using namespace testing::ext;
 namespace OHOS {
 namespace Rosen {
 
+namespace {
+int32_t ParseMemSingleParam(MEMParamParse& paramParse, const std::string& name, const std::string& value,
+    std::shared_ptr<MEMParam> memParam = nullptr)
+{
+    FeatureParamMapType paramMapType;
+    paramMapType[FEATURE_CONFIGS[MEM]] = memParam ? memParam : std::make_shared<MEMParam>();
+    xmlNode node = {};
+    xmlNode child = {};
+    child.type = xmlElementType::XML_ELEMENT_NODE;
+    child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
+    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)(name.c_str()));
+    xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
+    node.xmlChildrenNode = &child;
+    return paramParse.ParseFeatureParam(paramMapType, node);
+}
+} // namespace
+
 class MEMParamParseTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -87,6 +104,71 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("200"));
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+}
+
+/**
+ * @tc.name: ParseFeatureParam002
+ * @tc.desc: Verify numeric MEM params are set for valid int32 values and keep previous values for malformed
+ *            or out-of-range values
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
+{
+    MEMParamParse paramParse;
+    const int originalCacheSize = MEMParam::GetRSCacheLimitsResourceSize();
+    const int originalMaxUniRenderSize = ShaderCache::Instance().GetMaxUniRenderSize();
+    const int originalMemLimit = MEMParam::GetKernelReportAvailableMemLimit();
+    const int originalMemInterval = MEMParam::GetKernelReportMemInterval();
+    auto memParam = std::make_shared<MEMParam>();
+
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RsWatchPoint", "watchPoint", memParam),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(memParam->GetRSWatchPoint(), "watchPoint");
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "1024"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "RSCacheLimitsResourceSize", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "2048"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "MaxUniRenderSize", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "20000"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 20000);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "-2147483649"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 20000);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportAvailableMemLimit", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 20000);
+
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportMemInterval", "300"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportMemInterval", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "KernelReportMemInterval", "abc"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+    EXPECT_EQ(ParseMemSingleParam(paramParse, "UnknownFeature", "1"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(MEMParam::GetKernelReportMemInterval(), 300);
+
+    MEMParam::SetRSCacheLimitsResourceSize(originalCacheSize);
+    ShaderCache::Instance().SetMaxUniRenderSize(originalMaxUniRenderSize);
+    MEMParam::SetKernelReportAvailableMemLimit(originalMemLimit);
+    MEMParam::SetKernelReportMemInterval(originalMemInterval);
 }
 } // namespace Rosen
 } // namespace OHOS

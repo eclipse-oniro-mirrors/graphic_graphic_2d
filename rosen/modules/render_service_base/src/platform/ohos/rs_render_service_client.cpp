@@ -1368,8 +1368,8 @@ uint32_t RSRenderServiceClient::SetScreenActiveRect(ScreenId id, const Rect& act
     if (clientToService == nullptr) {
         return RENDER_SERVICE_NULL;
     }
-    uint32_t repCode;
-    return clientToService->SetScreenActiveRect(id, activeRect, repCode);
+    uint32_t repCode = StatusCode::RENDER_SERVICE_NULL;
+    clientToService->SetScreenActiveRect(id, activeRect, repCode);
     return repCode;
 }
 

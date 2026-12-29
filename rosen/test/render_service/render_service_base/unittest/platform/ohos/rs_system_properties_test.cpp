@@ -1087,6 +1087,15 @@ HWTEST_F(RSSystemPropertiesTest, GetSingleFrameComposerCanvasNodeEnabled, TestSi
     ASSERT_FALSE(RSSystemProperties::GetSingleFrameComposerCanvasNodeEnabled());
 }
 
+HWTEST_F(RSSystemPropertiesTest, GetVirtualScreenScaleModeDFXNegative, TestSize.Level1)
+{
+    const std::string key = "persist.rosen.virtualScreenScaleMode.debugType";
+    auto origin = system::GetParameter(key, "2");
+    system::SetParameter(key, "-1");
+    EXPECT_EQ(RSSystemProperties::GetVirtualScreenScaleModeDFX(), 2);
+    system::SetParameter(key, origin);
+}
+
 /**
  * @tc.name: GetSubTreePrepareCheckType
  * @tc.desc: GetSubTreePrepareCheckType Test

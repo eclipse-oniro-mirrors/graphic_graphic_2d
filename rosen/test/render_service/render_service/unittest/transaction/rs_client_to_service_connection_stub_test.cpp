@@ -4756,6 +4756,60 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenActiveRectTest002, TestSi
 }
 
 /**
+ * @tc.name: SetScreenActiveRectRepCodeTest
+ * @tc.desc: Test SetScreenActiveRect returns error when screenManagerAgent_ is null and propagates repCode
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenActiveRectRepCodeTest, TestSize.Level1)
+{
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto screenManagerAgent = connection->screenManagerAgent_;
+    Rect activeRect {0, 0, 1, 1};
+    uint32_t repCode = 0;
+
+    connection->screenManagerAgent_ = nullptr;
+    repCode = StatusCode::SUCCESS;
+    EXPECT_EQ(connection->SetScreenActiveRect(0, activeRect, repCode), ERR_INVALID_OPERATION);
+    EXPECT_EQ(repCode, static_cast<uint32_t>(StatusCode::SCREEN_NOT_FOUND));
+
+    connection->screenManagerAgent_ = screenManagerAgent;
+    repCode = StatusCode::SUCCESS;
+    EXPECT_EQ(connection->SetScreenActiveRect(INVALID_SCREEN_ID, activeRect, repCode), ERR_OK);
+    EXPECT_EQ(repCode, static_cast<uint32_t>(StatusCode::SCREEN_NOT_FOUND));
+}
+
+/**
+ * @tc.name: SetScreenActiveRectSuccessRepCodeTest
+ * @tc.desc: Test SetScreenActiveRect with valid rect and with hgmContext null or non-null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenActiveRectSuccessRepCodeTest, TestSize.Level1)
+{
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto screen = screenManager_->screens_[screenId_];
+    ASSERT_NE(screen, nullptr);
+    screen->property_.SetResolution(std::make_pair(100u, 100u));
+    screen->property_.SetPhysicalModeParams(100, 100, 60);
+    Rect activeRect {0, 0, 100, 100};
+    auto origHgmContext = connection->hgmContext_;
+    uint32_t repCode = 0;
+
+    connection->hgmContext_ = nullptr;
+    EXPECT_EQ(connection->SetScreenActiveRect(screenId_, activeRect, repCode), ERR_OK);
+    EXPECT_EQ(repCode, static_cast<uint32_t>(StatusCode::SUCCESS));
+
+    auto dummyRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    auto dummyHandler = std::make_shared<OHOS::AppExecFwk::EventHandler>(dummyRunner);
+    connection->hgmContext_ = std::make_shared<HgmContext>(dummyHandler, nullptr, nullptr, nullptr, nullptr);
+    repCode = 0;
+    EXPECT_EQ(connection->SetScreenActiveRect(screenId_, activeRect, repCode), ERR_OK);
+    EXPECT_EQ(repCode, static_cast<uint32_t>(StatusCode::SUCCESS));
+    connection->hgmContext_ = origHgmContext;
+}
+
+/**
  * @tc.name: NotifyAppStrategyConfigChangeEvent001
  * @tc.desc: Test NotifyAppStrategyConfigChangeEvent001
  * @tc.type: FUNC

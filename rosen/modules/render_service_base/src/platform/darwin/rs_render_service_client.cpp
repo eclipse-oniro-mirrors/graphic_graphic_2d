@@ -363,12 +363,14 @@ PanelPowerStatus RSRenderServiceClient::GetPanelPowerStatus(ScreenId id)
 
 int32_t RSRenderServiceClient::GetScreenSupportedColorGamuts(ScreenId id, std::vector<ScreenColorGamut>& mode)
 {
-    return {};
+    mode.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenSupportedMetaDataKeys(ScreenId id, std::vector<ScreenHDRMetadataKey>& keys)
 {
-    return {};
+    keys.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenColorGamut(ScreenId id, ScreenColorGamut& mode)
@@ -388,7 +390,8 @@ int32_t RSRenderServiceClient::SetVirtualScreenHDRMode(ScreenId id, HDRMode mode
 
 int32_t RSRenderServiceClient::GetVirtualScreenHDRMode(ScreenId id, HDRMode& mode)
 {
-    return {};
+    mode = HDRMode::NONE;
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::SetScreenGamutMap(ScreenId id, ScreenGamutMap mode)
@@ -423,7 +426,7 @@ bool RSRenderServiceClient::SetVirtualMirrorScreenScaleMode(ScreenId id, ScreenS
 
 int32_t RSRenderServiceClient::GetScreenGamutMap(ScreenId id, ScreenGamutMap& mode)
 {
-    return {};
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenHDRCapability(ScreenId id, RSScreenHDRCapability& screenHdrCapability)
@@ -461,12 +464,14 @@ int32_t RSRenderServiceClient::SetScreenHDRFormat(ScreenId id, int32_t modeIdx)
 int32_t RSRenderServiceClient::GetScreenSupportedColorSpaces(
     ScreenId id, std::vector<GraphicCM_ColorSpaceType>& colorSpaces)
 {
-    return {};
+    colorSpaces.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenColorSpace(ScreenId id, GraphicCM_ColorSpaceType& colorSpace)
 {
-    return {};
+    colorSpace = GraphicCM_ColorSpaceType::GRAPHIC_CM_COLORSPACE_NONE;
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::SetScreenColorSpace(ScreenId id, GraphicCM_ColorSpaceType colorSpace)
@@ -498,7 +503,8 @@ bool RSRenderServiceClient::UnRegisterTypeface(uint32_t uniqueId)
 int32_t RSRenderServiceClient::GetDisplayIdentificationData(ScreenId id, uint8_t& outPort,
     std::vector<uint8_t>& edidData)
 {
-    return 0;
+    edidData.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::SetVirtualScreenSecurityExemptionList(
