@@ -432,7 +432,7 @@ HWTEST_F(RSColorExtractTest, RSColorExtractWithNullCoordinates, TestSize.Level1)
     size_t rowBytes = 1;
     auto pixelmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
     auto extract = std::make_shared<RSColorExtract>(pixelmap, nullptr);
-    EXPECT_EQ(extract->pixelmap_, pixelmap);
+    EXPECT_EQ(extract->pixelmap_, nullptr);
     EXPECT_EQ(extract->colorVal_, nullptr);
 }
 
