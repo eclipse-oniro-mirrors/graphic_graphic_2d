@@ -321,14 +321,25 @@ bool ConvertVector4fFromTaiheArray(OHOS::Rosen::Vector4f& vector4f, taihe::array
 static bool IsDoubleTupleItem(ani_env* env, ani_ref tupleItem, ani_class doubleClass, const char* caller)
 {
     ani_boolean isNullish = false;
-    if (env->Reference_IsNullishValue(tupleItem, &isNullish) != ANI_OK || isNullish) {
+    ani_status status = env->Reference_IsNullishValue(tupleItem, &isNullish);
+    if (status != ANI_OK) {
+        UIEFFECT_LOG_E("%{public}s failed, Reference_IsNullishValue failed, status %{public}d",
+            caller, status);
+        return false;
+    }
+    if (isNullish) {
         UIEFFECT_LOG_E("%{public}s failed, tuple item is null or undefined", caller);
         return false;
     }
 
     ani_boolean isDouble = false;
-    ani_status status = env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
-    if (status != ANI_OK || !isDouble) {
+    status = env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
+    if (status != ANI_OK) {
+        UIEFFECT_LOG_E("%{public}s failed, Object_InstanceOf failed, status %{public}d",
+            caller, status);
+        return false;
+    }
+    if (!isDouble) {
         UIEFFECT_LOG_E("%{public}s failed, tuple item is not std.core.Double", caller);
         return false;
     }
