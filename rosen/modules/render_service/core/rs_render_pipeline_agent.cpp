@@ -183,7 +183,7 @@ void RSRenderPipelineAgent::CommitTransaction(pid_t callingPid, bool isTokenType
         RS_LOGW("CommitTransaction data droped");
         return;
     }
-#if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
+#ifndef ROSEN_CROSS_PLATFORM
     RsDelegateCompositeCallbackManager::GetInstance().PrepareDelegateCompositeCommand(transactionData);
 #endif
 #if !defined(ROSEN_CROSS_PLATFORM)
@@ -3120,7 +3120,7 @@ std::shared_ptr<RSSurfaceHandler> RSRenderPipelineAgent::CreateCanvasSurfaceHand
 
 bool RSRenderPipelineAgent::SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid)
 {
-#if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
+#ifndef ROSEN_CROSS_PLATFORM
     RS_TRACE_NAME_FMT("RSRenderPipelineAgent::SetDelegateMode: NodeId=%llu, isSetDelegateMode=%d, pid=%u",
         id, isSetDelegateMode, pid);
     auto pipeline = rsRenderPipeline_.lock();
@@ -3129,21 +3129,28 @@ bool RSRenderPipelineAgent::SetDelegateMode(NodeId id, bool isSetDelegateMode, p
         return false;
     }
     int32_t repCode = static_cast<int32_t>(FrameStabilityErrorCode::UNKNOWN);
-    auto task = [renderPipeline = pipeline, id, isSetDelegateMode, pid]() -> void {
+    sptr<IConsumerSurface> consumer;
+    auto task = [renderPipeline = pipeline, id, isSetDelegateMode, pid, &consumer]() -> void {
         auto node = renderPipeline->GetMainThread()->GetContext().GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(id);
         if (!node || !node->GetRSSurfaceHandler()) {
             return;
         }
         node->SetDelegateMode(isSetDelegateMode);
-        sptr<IConsumerSurface> consumer = node->GetRSSurfaceHandler()->GetConsumer();
+#ifdef RS_ENABLE_DELEGATE_COMPOSITE
+        consumer = node->GetRSSurfaceHandler()->GetConsumer();
         if (consumer) {
             RsDelegateCompositeCallbackManager::GetInstance().SetInfo(consumer, id, pid);
-            RsDelegateCompositeCallbackManager::GetInstance().RegisterReleaseListener(consumer);
         }
-        RS_TRACE_NAME_FMT("SetDelegateMode %llu, success", id);
+        RS_TRACE_NAME_FMT("SetDelegateMode %llu success", id);
+#endif
     };
     pipeline->PostMainThreadSyncTask(task);
 
+#ifdef RS_ENABLE_DELEGATE_COMPOSITE
+    if (consumer) {
+        RsDelegateCompositeCallbackManager::GetInstance().RegisterReleaseListener(consumer);
+    }
+#endif
     return true;
 #else
     return false;
@@ -3214,9 +3221,10 @@ bool RSRenderPipelineAgent::CleanDelegateModeBufferCmd(NodeId nodeId, pid_t pid)
         }
         auto node = mainThd->GetContext().GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
         if (!node || !node->GetDelegateMode()) {
+            repCode = true;
             return;
         }
-        RsDelegateCompositeCallbackManager::GetInstance().CleanDelegateCompositeCommand(
+        (void)RsDelegateCompositeCallbackManager::GetInstance().CleanDelegateCompositeCommand(
             node->GetUIContextToken(), nodeId, pid);
         repCode = true;
     };
