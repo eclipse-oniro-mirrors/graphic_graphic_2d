@@ -37,8 +37,6 @@
 
 #include <cstdint>
 #include <algorithm>
-#include <cmath>
-#include <limits>
 
 #include "draw/canvas.h"
 #include "draw/clip.h"
@@ -57,20 +55,6 @@ namespace {
 constexpr int ONE_PIXEL = 1;
 constexpr int PARAM_DOUBLE = 2;
 constexpr int TRACE_LEVEL_TWO = 2;
-
-//stretch: The rectangle after floating-point operations must be valid with finite bounds
-bool IsFiniteRect(const RectF& rect)
-{
-    return rect.IsValid() && std::isfinite(rect.GetRight()) && std::isfinite(rect.GetBottom());
-}
-
-// Drawing::Rect members are int32_t; floor/ceil results must be finite and within the int range.
-bool IsSafeIntValue(double value)
-{
-    constexpr double safeIntMin = std::numeric_limits<int>::min();
-    constexpr double safeIntMax = std::numeric_limits<int>::max();
-    return std::isfinite(value) && value >= safeIntMin && value <= safeIntMax;
-}
 } // namespace
 
 const bool RSPropertiesPainter::BLUR_ENABLED = RSSystemProperties::GetBlurEnabled();
@@ -741,25 +725,14 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     auto scaledBounds = RectF(boundsRect.left_ - pixelStretch.x_, boundsRect.top_ - pixelStretch.y_,
         boundsRect.width_ + pixelStretch.x_ + pixelStretch.z_,
         boundsRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-    if (!IsFiniteRect(scaledBounds)) {
-        return;
-    }
     auto geoPtr = properties.GetBoundsGeometry();
     Drawing::Matrix matrix = (geoPtr && isAbsCoordinate) ? geoPtr->GetAbsMatrix() : Drawing::Matrix();
     auto drawingRect = Rect2DrawingRect(scaledBounds);
     matrix.MapRect(drawingRect, drawingRect);
-    const double left = std::floor(drawingRect.GetLeft());
-    const double top = std::floor(drawingRect.GetTop());
-    const double width = std::ceil(static_cast<double>(drawingRect.GetWidth())) + PARAM_DOUBLE;
-    const double height = std::ceil(static_cast<double>(drawingRect.GetHeight())) + PARAM_DOUBLE;
-    if (!IsSafeIntValue(left) || !IsSafeIntValue(top) || !IsSafeIntValue(width) || !IsSafeIntValue(height) ||
-        !IsSafeIntValue(left + width) || !IsSafeIntValue(top + height)) {
-        return;
-    }
-    dirtyPixelStretch.left_ = static_cast<int>(left);
-    dirtyPixelStretch.top_ = static_cast<int>(top);
-    dirtyPixelStretch.width_ = static_cast<int>(width);
-    dirtyPixelStretch.height_ = static_cast<int>(height);
+    dirtyPixelStretch.left_ = std::floor(drawingRect.GetLeft());
+    dirtyPixelStretch.top_ = std::floor(drawingRect.GetTop());
+    dirtyPixelStretch.width_ = std::ceil(drawingRect.GetWidth()) + PARAM_DOUBLE;
+    dirtyPixelStretch.height_ = std::ceil(drawingRect.GetHeight()) + PARAM_DOUBLE;
 }
 
 void RSPropertiesPainter::GetForegroundEffectDirtyRect(RectI& dirtyForegroundEffect,
