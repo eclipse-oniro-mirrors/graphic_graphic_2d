@@ -1088,6 +1088,7 @@ ohos_unittest("RSUniRenderVisitorTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src/pipeline/rs_canvas_render_node.cpp",
     "$graphic_2d_root/rosen/modules/render_service_base/src/drawable/rs_drawable_primitive.cpp",
     "main_thread/rs_uni_render_visitor_test.cpp",
+    "mock/mock_matrix.cpp",
     "mock/mock_rs_luminance_control.cpp",
   ]
   sanitize = {
