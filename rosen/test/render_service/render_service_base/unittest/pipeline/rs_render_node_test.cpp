@@ -100,6 +100,31 @@ public:
     }
 };
 
+class ReentrantClearChildrenRenderNode : public RSRenderNode {
+public:
+    ReentrantClearChildrenRenderNode(NodeId id, const std::weak_ptr<RSContext>& context)
+        : RSRenderNode(id, context)
+    {}
+    ~ReentrantClearChildrenRenderNode() override = default;
+
+    void SetOnResetParent(std::function<void()> callback)
+    {
+        onResetParent_ = std::move(callback);
+    }
+
+protected:
+    void OnResetParent() override
+    {
+        if (onResetParent_) {
+            auto callback = std::move(onResetParent_);
+            callback();
+        }
+    }
+
+private:
+    std::function<void()> onResetParent_;
+};
+
 class RSRenderNodeTest : public testing::Test {
 public:
     constexpr static float floatData[] = {
@@ -3581,6 +3606,81 @@ HWTEST_F(RSRenderNodeTest, ClearChildrenTest011, TestSize.Level1)
     EXPECT_EQ(nodeTest->children_.size(), 1);
     nodeTest->ClearChildren();
     EXPECT_EQ(nodeTest->children_.size(), 0);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantAddChild001
+ * @tc.desc: ClearChildren uses a snapshot and detaches children before ResetParent callbacks run, so a child
+ *           re-adding a sibling during ResetParent does not corrupt iteration or get cleared afterwards.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantAddChild001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    auto addedDuringClear = std::make_shared<RSRenderNode>(id + 3, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    ASSERT_NE(addedDuringClear, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, addedDuringClear, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->AddChild(addedDuringClear);
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 1u);
+    EXPECT_EQ(parent->children_.front().lock(), addedDuringClear);
+    EXPECT_EQ(addedDuringClear->GetParent().lock(), parent);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
+    EXPECT_FALSE(parent->isFullChildrenListValid_);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantClear001
+ * @tc.desc: ClearChildren tolerates a child re-entering ClearChildren from OnResetParent and still resets every
+ *           remaining child in the snapshot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantClear001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->ClearChildren();
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 0u);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
 }
 
 /**

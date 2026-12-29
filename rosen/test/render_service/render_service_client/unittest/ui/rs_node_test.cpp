@@ -8149,6 +8149,108 @@ HWTEST_F(RSNodeTest, SetIsOnTheTree003, TestSize.Level2)
     ASSERT_EQ(child->isOnTheTree_, true);
 }
 
+class ReentrantSetIsOnTheTreeCanvasNode : public RSCanvasNode {
+public:
+    ReentrantSetIsOnTheTreeCanvasNode() : RSCanvasNode(false) {}
+    ~ReentrantSetIsOnTheTreeCanvasNode() override = default;
+
+    void SetOnSetIsOnTheTree(std::function<void(bool)> callback)
+    {
+        onSetIsOnTheTree_ = std::move(callback);
+    }
+
+    void SetIsOnTheTree(bool flag) override
+    {
+        if (onSetIsOnTheTree_) {
+            auto callback = onSetIsOnTheTree_;
+            callback(flag);
+        }
+        RSCanvasNode::SetIsOnTheTree(flag);
+    }
+
+private:
+    std::function<void(bool)> onSetIsOnTheTree_;
+};
+
+/**
+ * @tc.name: SetIsOnTheTreeReentrantAddChild001
+ * @tc.desc: SetIsOnTheTree iterates over a snapshot of children so a child callback adding another child does not
+ *           invalidate iteration, and the added child is also marked on the tree.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, SetIsOnTheTreeReentrantAddChild001, TestSize.Level1)
+{
+    auto parent = RSCanvasNode::Create();
+    auto child = std::make_shared<ReentrantSetIsOnTheTreeCanvasNode>();
+    auto addedDuringSet = RSCanvasNode::Create();
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(addedDuringSet, nullptr);
+    parent->AddChild(child, -1);
+    ASSERT_EQ(parent->GetChildren().size(), 1u);
+
+    std::weak_ptr<RSNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnSetIsOnTheTree([weakParent, addedDuringSet, &reentered](bool flag) {
+        if (flag && !reentered) {
+            reentered = true;
+            if (auto parentPtr = weakParent.lock()) {
+                parentPtr->AddChild(addedDuringSet, -1);
+            }
+        }
+    });
+
+    parent->SetIsOnTheTree(true);
+
+    EXPECT_TRUE(reentered);
+    EXPECT_TRUE(parent->isOnTheTree_);
+    EXPECT_TRUE(child->isOnTheTree_);
+    EXPECT_TRUE(addedDuringSet->isOnTheTree_);
+    EXPECT_EQ(parent->GetChildren().size(), 2u);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantAddChild001
+ * @tc.desc: ClearChildren iterates over a snapshot of children so a child callback adding another child does not
+ *           invalidate iteration, and all original children are taken off the tree.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, ClearChildrenReentrantAddChild001, TestSize.Level1)
+{
+    auto parent = RSCanvasNode::Create();
+    auto child = std::make_shared<ReentrantSetIsOnTheTreeCanvasNode>();
+    auto sibling = RSCanvasNode::Create();
+    auto addedDuringClear = RSCanvasNode::Create();
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    ASSERT_NE(addedDuringClear, nullptr);
+    parent->AddChild(child, -1);
+    parent->AddChild(sibling, -1);
+    parent->SetIsOnTheTree(true);
+    ASSERT_EQ(parent->GetChildren().size(), 2u);
+
+    std::weak_ptr<RSNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnSetIsOnTheTree([weakParent, addedDuringClear, &reentered](bool flag) {
+        if (!flag && !reentered) {
+            reentered = true;
+            if (auto parentPtr = weakParent.lock()) {
+                parentPtr->AddChild(addedDuringClear, -1);
+            }
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildren().size(), 0u);
+    EXPECT_FALSE(child->isOnTheTree_);
+    EXPECT_FALSE(sibling->isOnTheTree_);
+    EXPECT_EQ(child->GetParent(), nullptr);
+    EXPECT_EQ(sibling->GetParent(), nullptr);
+}
+
 /**
  * @tc.name: MarkUifirstNode
  * @tc.desc: test results of MarkUifirstNode
