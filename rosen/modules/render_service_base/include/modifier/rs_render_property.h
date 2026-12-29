@@ -46,7 +46,6 @@ enum class Gravity;
 enum class RSValueEstimatorType : int16_t;
 class RSValueEstimator;
 class RSSpringValueEstimatorBase;
-class RSRealDirtyMarker;
 namespace ModifierNG {
 class RSRenderModifier;
 }
@@ -389,7 +388,6 @@ private:
     friend class RSSpringModel;
     template<typename T>
     friend class RSSpringValueEstimator;
-    friend class RSRealDirtyMarker;
     friend class RSAnimationTraceUtils;
     friend class ModifierNG::RSRenderModifier;
 };
