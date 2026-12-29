@@ -503,9 +503,9 @@ HWTEST_F(RSRenderInterfaceTest, RegisterTransactionDataCallback002, TestSize.Lev
 HWTEST_F(RSRenderInterfaceTest, TakeSurfaceCaptureSoloNodeList001, TestSize.Level1)
 {
     std::shared_ptr<RSNode> node = nullptr;
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> res =
-        rsRenderInterface_->TakeSurfaceCaptureSoloNodeList(node);
-    EXPECT_TRUE(res.size() == 0);
+    RSSurfaceCaptureSoloResult res = rsRenderInterface_->TakeSurfaceCaptureSoloNodeList(node);
+    EXPECT_TRUE(res.pixelMapIdPairVector.empty());
+    EXPECT_EQ(res.errorCode, CaptureError::CAPTURE_NO_NODE);
 }
 
 /**

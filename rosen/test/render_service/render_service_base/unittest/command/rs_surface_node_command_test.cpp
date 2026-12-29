@@ -81,14 +81,14 @@ HWTEST_F(RSSurfaceNodeCommandTest, TestCreateWithSceneBoardToken, TestSize.Level
     RSContext context;
 
     // Unmarked token: not marked, token still registered.
-    SurfaceNodeCommandHelper::Create(context, missNodeId, false, unknownToken);
+    SurfaceNodeCommandHelper::Create(context, missNodeId, RSSurfaceNodeType::DEFAULT, false, unknownToken);
     auto missNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(missNodeId);
     ASSERT_NE(missNode, nullptr);
     EXPECT_FALSE(missNode->IsSceneBoard());
     EXPECT_EQ(missNode->GetUIContextToken(), unknownToken);
 
     // Zero token: neither marked nor registered.
-    SurfaceNodeCommandHelper::Create(context, zeroTokenNodeId, false, 0);
+    SurfaceNodeCommandHelper::Create(context, zeroTokenNodeId, RSSurfaceNodeType::DEFAULT, false, 0);
     auto zeroNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(zeroTokenNodeId);
     ASSERT_NE(zeroNode, nullptr);
     EXPECT_FALSE(zeroNode->IsSceneBoard());
@@ -113,7 +113,7 @@ HWTEST_F(RSSurfaceNodeCommandTest, TestCreateSceneBoardFactoryPath, TestSize.Lev
     RSUIDirectorCommandHelper::MarkSceneBoard(context, directorNodeId, token);
 
     // Marked token: marked and token-registered.
-    SurfaceNodeCommandHelper::Create(context, nodeId, false, token);
+    SurfaceNodeCommandHelper::Create(context, nodeId, RSSurfaceNodeType::DEFAULT, false, token);
     auto node = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
     ASSERT_NE(node, nullptr);
     EXPECT_TRUE(node->IsSceneBoard());
@@ -571,30 +571,30 @@ HWTEST_F(RSSurfaceNodeCommandTest, AttachToDisplay001, TestSize.Level1)
     context.nodeMap.renderNodeMap_[0][0] = std::make_shared<RSSurfaceRenderNode>(0);
     std::shared_ptr<RSScreenRenderNode> screenNode = nullptr;
     context.nodeMap.screenNodeMap_.emplace(0, screenNode);
-    context.nodeMap.logicaldisplayNodeMap_.clear();
-    EXPECT_TRUE(context.nodeMap.logicaldisplayNodeMap_.empty());
+    context.nodeMap.logicalDisplayNodeMap_.clear();
+    EXPECT_TRUE(context.nodeMap.logicalDisplayNodeMap_.empty());
 
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode.reset();
-    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
     logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode->SetScreenId(2);
-    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetScreenId(1);
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(true);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetScreenId(1);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetBootAnimation(true);
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(false);
-    context.nodeMap.logicaldisplayNodeMap_[0]->isOnTheTree_ = false;
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetBootAnimation(false);
+    context.nodeMap.logicalDisplayNodeMap_[0]->isOnTheTree_ = false;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->isOnTheTree_ = true;
+    context.nodeMap.logicalDisplayNodeMap_[0]->isOnTheTree_ = true;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
-    EXPECT_EQ(context.nodeMap.logicaldisplayNodeMap_[0]->children_.size(), 0);
+    EXPECT_EQ(context.nodeMap.logicalDisplayNodeMap_[0]->children_.size(), 0);
 }
 
 /**
@@ -610,26 +610,26 @@ HWTEST_F(RSSurfaceNodeCommandTest, DetachToDisplay001, TestSize.Level1)
     context.nodeMap.renderNodeMap_[0][0] = std::make_shared<RSSurfaceRenderNode>(0);
     std::shared_ptr<RSScreenRenderNode> screenNode = nullptr;
     context.nodeMap.screenNodeMap_.emplace(0, screenNode);
-    context.nodeMap.logicaldisplayNodeMap_.clear();
-    EXPECT_TRUE(context.nodeMap.logicaldisplayNodeMap_.empty());
+    context.nodeMap.logicalDisplayNodeMap_.clear();
+    EXPECT_TRUE(context.nodeMap.logicalDisplayNodeMap_.empty());
 
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode.reset();
-    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
 
     logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode->SetScreenId(2);
-    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetScreenId(1);
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(true);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetScreenId(1);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetBootAnimation(true);
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(false);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetBootAnimation(false);
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
-    EXPECT_EQ(context.nodeMap.logicaldisplayNodeMap_[0]->children_.size(), 0);
+    EXPECT_EQ(context.nodeMap.logicalDisplayNodeMap_[0]->children_.size(), 0);
 }
 
 /**
@@ -921,37 +921,37 @@ HWTEST_F(RSSurfaceNodeCommandTest, DetachFromWindowContainer002, TestSize.Level1
     context.nodeMap.renderNodeMap_[0][0] = std::make_shared<RSSurfaceRenderNode>(0);
     std::shared_ptr<RSScreenRenderNode> screenNode = nullptr;
     context.nodeMap.screenNodeMap_.emplace(0, screenNode);
-    context.nodeMap.logicaldisplayNodeMap_.clear();
-    EXPECT_TRUE(context.nodeMap.logicaldisplayNodeMap_.empty());
+    context.nodeMap.logicalDisplayNodeMap_.clear();
+    EXPECT_TRUE(context.nodeMap.logicalDisplayNodeMap_.empty());
 
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode.reset();
-    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
     logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode->SetScreenId(2);
-    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetScreenId(1);
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(true);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetScreenId(1);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetBootAnimation(true);
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(false);
+    context.nodeMap.logicalDisplayNodeMap_[0]->SetBootAnimation(false);
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
     std::shared_ptr<RSSurfaceRenderNode> surfaceNodeInWindow = nullptr;
-    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_ = surfaceNodeInWindow;
+    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_ = surfaceNodeInWindow;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_ = std::make_shared<RSSurfaceRenderNode>(1);
-    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = false;
+    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_ = std::make_shared<RSSurfaceRenderNode>(1);
+    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = false;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = true;
+    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = true;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
-    EXPECT_EQ(context.nodeMap.logicaldisplayNodeMap_[0]->children_.size(), 0);
+    EXPECT_EQ(context.nodeMap.logicalDisplayNodeMap_[0]->children_.size(), 0);
 }
 
 /**
