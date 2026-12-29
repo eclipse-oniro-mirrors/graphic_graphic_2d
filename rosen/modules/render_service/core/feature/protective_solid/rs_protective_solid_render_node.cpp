@@ -23,8 +23,8 @@
 namespace OHOS {
 namespace Rosen {
 
-RSProtectiveSolidRenderNode::RSProtectiveSolidRenderNode(const RSProtectiveSolidNodeConfig& config,
-    const std::weak_ptr<RSContext>& context)
+RSProtectiveSolidRenderNode::RSProtectiveSolidRenderNode(
+    const RSProtectiveSolidNodeConfig& config, const std::weak_ptr<RSContext>& context)
     : RSSurfaceRenderNode(config.id, context)
 {
     name_ = config.name;
@@ -41,7 +41,7 @@ void RSProtectiveSolidRenderNode::QuickPrepare(const std::shared_ptr<RSNodeVisit
     }
     visitor->QuickPrepareProtectiveSolidRenderNode(*this, isParentPrepareInReverseOrder);
 }
-    
+
 void RSProtectiveSolidRenderNode::UpdateProtectiveSolidLayerInfo(GraphicTransformType transform)
 {
     const auto& properties = GetRenderProperties();

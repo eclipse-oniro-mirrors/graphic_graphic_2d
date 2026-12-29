@@ -33,7 +33,7 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
-    
+
     static inline std::shared_ptr<RSContext> context_ = nullptr;
     static inline NodeId nextNodeId_ = 1;
     NodeId nodeId_ = 0;
@@ -102,7 +102,7 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, QuickPrepareTest001, TestSize.Level1)
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
-    
+
     EXPECT_NO_FATAL_FAILURE(node_->QuickPrepare(visitor, false));
 }
 
@@ -113,6 +113,18 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, QuickPrepareTest001, TestSize.Level1)
  * @tc.require: issueI9NBLA
  */
 HWTEST_F(RSProtectiveSolidRenderNodeTest, QuickPrepareTest002, TestSize.Level1)
+{
+    std::shared_ptr<RSNodeVisitor> visitor = nullptr;
+    EXPECT_NO_FATAL_FAILURE(node_->QuickPrepare(visitor, false));
+}
+
+/**
+ * @tc.name: QuickPrepareTest003
+ * @tc.desc: Test QuickPrepare with valid visitor and isParentPrepareInReverseOrder true
+ * @tc.type: FUNC
+ * @tc.require: issueI9NBLA
+ */
+HWTEST_F(RSProtectiveSolidRenderNodeTest, QuickPrepareTest003, TestSize.Level1)
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
@@ -129,7 +141,7 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, QuickPrepareTest002, TestSize.Level1)
 HWTEST_F(RSProtectiveSolidRenderNodeTest, UpdateProtectiveSolidLayerInfoTest001, TestSize.Level1)
 {
     GraphicTransformType transform = GraphicTransformType::GRAPHIC_ROTATE_NONE;
-    
+
     EXPECT_NO_FATAL_FAILURE(node_->UpdateProtectiveSolidLayerInfo(transform));
 }
 
@@ -149,7 +161,7 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, UpdateProtectiveSolidLayerInfoTest002,
         GraphicTransformType::GRAPHIC_FLIP_H,
         GraphicTransformType::GRAPHIC_FLIP_V,
     };
-    
+
     for (const auto& transform : transforms) {
         EXPECT_NO_FATAL_FAILURE(node_->UpdateProtectiveSolidLayerInfo(transform));
     }
@@ -165,10 +177,10 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, UpdateProtectiveSolidLayerInfoTest003,
 {
     node_->GetMutableRenderProperties().SetBounds(Vector4f(100, 200, 300, 400));
     node_->UpdateProtectiveSolidLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    
+
     auto params = static_cast<RSSurfaceRenderParams*>(node_->GetStagingRenderParams().get());
     ASSERT_NE(params, nullptr);
-    
+
     auto layer = params->GetLayerInfo();
     EXPECT_EQ(layer.boundRect.x, 100);
     EXPECT_EQ(layer.boundRect.y, 200);
@@ -187,10 +199,10 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, UpdateProtectiveSolidLayerInfoTest004,
     constexpr float testAlpha = 0.5f;
     node_->SetGlobalAlpha(testAlpha);
     node_->UpdateProtectiveSolidLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    
+
     auto params = static_cast<RSSurfaceRenderParams*>(node_->GetStagingRenderParams().get());
     ASSERT_NE(params, nullptr);
-    
+
     auto layer = params->GetLayerInfo();
     EXPECT_FLOAT_EQ(layer.alpha, testAlpha);
 }
@@ -205,12 +217,24 @@ HWTEST_F(RSProtectiveSolidRenderNodeTest, UpdateProtectiveSolidLayerInfoTest005,
 {
     GraphicTransformType testTransform = GraphicTransformType::GRAPHIC_ROTATE_90;
     node_->UpdateProtectiveSolidLayerInfo(testTransform);
-    
+
     auto params = static_cast<RSSurfaceRenderParams*>(node_->GetStagingRenderParams().get());
     ASSERT_NE(params, nullptr);
-    
+
     auto layer = params->GetLayerInfo();
     EXPECT_EQ(layer.transformType, testTransform);
+}
+
+/**
+ * @tc.name: UpdateProtectiveSolidLayerInfoTest006
+ * @tc.desc: Test UpdateProtectiveSolidLayerInfo when stagingRenderParams is null
+ * @tc.type: FUNC
+ * @tc.require: issue24619
+ */
+HWTEST_F(RSProtectiveSolidRenderNodeTest, UpdateProtectiveSolidLayerInfoTest006, TestSize.Level1)
+{
+    node_->stagingRenderParams_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(node_->UpdateProtectiveSolidLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE));
 }
 
 /**

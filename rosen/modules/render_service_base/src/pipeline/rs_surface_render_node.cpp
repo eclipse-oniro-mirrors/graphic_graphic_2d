@@ -2118,7 +2118,14 @@ void RSSurfaceRenderNode::CalcSolidLayerRects(GraphicIRect& src, GraphicIRect& d
     const auto& props = GetRenderProperties();
     int32_t boundsW = static_cast<int32_t>(std::ceil(props.GetBoundsWidth()));
     int32_t boundsH = static_cast<int32_t>(std::ceil(props.GetBoundsHeight()));
-    const auto& absRect = props.GetBoundsGeometry()->GetAbsRect();
+    const auto& boundsGeometry = props.GetBoundsGeometry();
+    if (boundsGeometry == nullptr) {
+        RS_LOGW("CalcSolidLayerRects boundsGeometry is null, id:%{public}" PRIu64, GetId());
+        src = {0, 0, 0, 0};
+        dst = {0, 0, 0, 0};
+        return;
+    }
+    const auto& absRect = boundsGeometry->GetAbsRect();
     src = {0, 0, boundsW, boundsH};
     dst = {absRect.left_, absRect.top_, absRect.width_, absRect.height_};
 }
@@ -2136,7 +2143,6 @@ void RSSurfaceRenderNode::UpdateSolidLayerRects(RSLayerInfo& layer, const sptr<S
 
 void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform, bool isHardCursorEnable)
 {
-#ifdef RS_ENABLE_GPU
 #ifndef ROSEN_CROSS_PLATFORM
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
     auto layer = surfaceParams->GetLayerInfo();
@@ -2188,12 +2194,11 @@ void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform,
     if (dstRectDisplayNodeId_ != INVALID_NODEID || surfaceParams->GetLayerDstDisplayNodeId() != INVALID_NODEID) {
         surfaceParams->SetLayerDstDisplay(dstRectDisplayNodeId_);
     }
-    // No-buffer SolidLayer node: hardware enabled only when the solid layer is actually granted
-    // (IsHwcEnabledBySolidLayer is set by RSUniHwcVisitor before this call); other nodes only
-    // follow the forced-disabled state, keeping regular HWC nodes unchanged.
-    bool isSolidLayerNoBuffer = isSolidLayerEnabled_ && buffer == nullptr;
-    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() &&
-        (!isSolidLayerNoBuffer || surfaceParams->GetIsHwcEnabledBySolidLayer()));
+    // SolidLayer node without buffer: force hardware enabled only when per-frame HWC flag is set
+    // and not forced disabled by downstream checks (ANCO/HDR/etc.)
+    bool noBufferSolidLayerFlag = !buffer && isSolidLayerEnabled_;
+    surfaceParams->SetHardwareEnabled(
+        !IsHardwareForcedDisabled() && (!noBufferSolidLayerFlag || surfaceParams->GetIsHwcEnabledBySolidLayer()));
     surfaceParams->SetSolidLayerEnabled(isSolidLayerEnabled_);
     surfaceParams->SetNeedMakeImage(IsHardwareNeedMakeImage());
     surfaceParams->SetLastFrameHardwareEnabled(isLastFrameHwcEnabled_);
@@ -2213,7 +2218,6 @@ void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform,
     }
     UpdateDelegateRectToSurfaceParams();
     AddToPendingSyncList();
-#endif
 #endif
 }
 

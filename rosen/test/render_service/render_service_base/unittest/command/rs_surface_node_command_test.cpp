@@ -1373,6 +1373,65 @@ HWTEST_F(RSSurfaceNodeCommandTest, SetBundleNameTest001, TestSize.Level1)
     node->SetBundleName("com.test.bundle");
     EXPECT_EQ(node->GetBundleName(), "com.test.bundle");
 }
+
+/**
+ * @tc.name: SetSolidLayerEnabled_True
+ * @tc.desc: 通过 command 设 true，节点 GetSolidLayerEnabled 返回 true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSolidLayerEnabled_True, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 200;
+    SurfaceNodeCommandHelper::Create(context, nodeId);
+    auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
+    ASSERT_NE(surfaceNode, nullptr);
+    EXPECT_FALSE(surfaceNode->GetSolidLayerEnabled());
+
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, true);
+    EXPECT_TRUE(surfaceNode->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_False
+ * @tc.desc: 通过 command 设 false，节点 GetSolidLayerEnabled 返回 false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSolidLayerEnabled_False, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 201;
+    SurfaceNodeCommandHelper::Create(context, nodeId);
+    auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    // 先设 true 再设 false，验证 false 生效
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, true);
+    ASSERT_TRUE(surfaceNode->GetSolidLayerEnabled());
+
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, false);
+    EXPECT_FALSE(surfaceNode->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_InvalidNodeId
+ * @tc.desc: 无效 nodeId 不崩溃，验证空节点保护分支
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSolidLayerEnabled_InvalidNodeId, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = static_cast<NodeId>(-1);
+    // 节点不存在时调用不应崩溃，参考 SetWatermarkEnabledTest 处理风格
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, true);
+    ASSERT_EQ(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId), nullptr);
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, false);
+    ASSERT_EQ(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId), nullptr);
+}
+
 #endif
 #endif
 } // namespace OHOS::Rosen
