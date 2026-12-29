@@ -60,19 +60,6 @@ namespace effectKit {
   }
 
   /**
-   * Describes a 2D point, compatible with common2D.Point.
-   * @typedef Point
-   * @syscap SystemCapability.Multimedia.Image.Core
-   * @systemapi
-   * @stagemodelonly
-   * @since 26.1.0 dynamic&static
-   */
-  export interface Point {
-    x?: double;
-    y?: double;
-  }
-
-  /**
    * Emboss effect parameter set, used to configure the multiple light effects of the emboss effect,
    * including refraction, edge lighting, shadow, spot light, and directional light.
    * @typedef EmbossParam
@@ -88,7 +75,7 @@ namespace effectKit {
     edgeLightFeatherRate: double;
     edgeLightIntensity: double;
     edgeDarkIntensity: double;
-    spotLightCenter: Point;
+    spotLightCenter: common2D.Point;
     spotLightIntensity: double;
     specPow: double;
     specIntensity: double;
@@ -105,7 +92,7 @@ namespace effectKit {
    */
   export interface IridescenceParam {
     frequency: double;
-    direction: Point;
+    direction: common2D.Point;
     progress: double;
   }
 

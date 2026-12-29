@@ -132,6 +132,32 @@ enum FlyMode : i32 {
   TOP = 1,
 }
 
+struct EmbossParam {
+  refractionRate: f64;
+  dirIntensity: f64;
+  edgeLightWidth: f64;
+  edgeLightFeatherRate: f64;
+  edgeLightIntensity: f64;
+  edgeDarkIntensity: f64;
+  spotLightCenter: @sts_type("common2D.Point") Opaque;
+  spotLightIntensity: f64;
+  specPow: f64;
+  specIntensity: f64;
+}
+
+struct IridescenceParam {
+  frequency: f64;
+  direction: @sts_type("common2D.Point") Opaque;
+  progress: f64;
+}
+
+struct ShadowOptions {
+  @optional radius: Optional<f64>;
+  @optional lightDirection: Optional<@sts_type("common2D.Point") Opaque>;
+  @optional shadowDistance: Optional<f64>;
+  @optional color: Optional<@sts_type("common2D.Color") Opaque>;
+}
+
 interface Filter {
   Blur(blurRadius: f64): Filter;
   PixelStretch(stretchSizes: Array<f64>, tileMode: TileMode): Filter;
@@ -158,6 +184,7 @@ interface Filter {
   SpinBlur(center: @sts_type("common2D.Point") Opaque, angle: f64, samples: i32): Filter;
   HaloBloom(tintColor: Color, bloomFactor: f64, glowExposure: f64): Filter;
   MapColorByBrightness(colors: Array<Color>, positions: Array<f64>): Filter;
+  Emboss(picture: PixelMap, outlineWidth: f64, embossParam: EmbossParam): Filter;
   getNativePtr(): i64;
 }
 
@@ -279,6 +306,8 @@ interface VisualEffect {
   GlassMarbleEffect(material: GlassMarbleMaterialParam,
     marbleShell: GlassMarbleShell,
     @optional content: Optional<GlassMarbleContentParam>): VisualEffect;
+  Iridescence(picture: PixelMap, iridescenceParam: IridescenceParam, @optional outlineWidth: Optional<f64>,
+    @optional shadowOptions: Optional<ShadowOptions>): VisualEffect;
   getNativePtr(): i64;
 }
 

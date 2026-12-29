@@ -273,6 +273,37 @@ VisualEffect VisualEffectImpl::LiquidMaterial(
     return make_holder<VisualEffectImpl, VisualEffect>(nativeVisualEffect_);
 }
 
+VisualEffect VisualEffectImpl::Iridescence(ohos::multimedia::image::image::weak::PixelMap picture,
+    ::ohos::graphics::uiEffect::uiEffect::IridescenceParam const& iridescenceParam,
+    optional_view<double> outlineWidth,
+    optional_view<::ohos::graphics::uiEffect::uiEffect::ShadowOptions> shadowOptions)
+{
+    if (!IsVisualEffectValid()) {
+        UIEFFECT_LOG_E("VisualEffectImpl::iridescence failed, visual effect is invalid");
+        return make_holder<VisualEffectImpl, VisualEffect>(nativeVisualEffect_);
+    }
+    Image::PixelMapImpl* pixelMapImpl = reinterpret_cast<Image::PixelMapImpl*>(picture->GetImplPtr());
+    if (pixelMapImpl == nullptr || pixelMapImpl->GetNativePtr() == nullptr) {
+        UIEFFECT_LOG_E("VisualEffectImpl::iridescence failed, picture is invalid");
+        return make_holder<VisualEffectImpl, VisualEffect>(nativeVisualEffect_);
+    }
+    auto laserShaderPara = std::make_shared<OHOS::Rosen::StickerLaserShaderEffectPara>();
+    if (!ParseIridescenceParam(*laserShaderPara, iridescenceParam)) {
+        UIEFFECT_LOG_E("VisualEffectImpl::iridescence parse iridescenceParam failed");
+        return make_holder<VisualEffectImpl, VisualEffect>(nativeVisualEffect_);
+    }
+    laserShaderPara->SetSticker(pixelMapImpl->GetNativePtr());
+    // an absent or invalid width keeps the documented 0 default
+    float width = 0.0f;
+    if (outlineWidth.has_value() && outlineWidth.value() > 0.0) {
+        width = ClampDoubleToFloat(outlineWidth.value());
+    }
+    laserShaderPara->SetOutlineWidth(width);
+    ParseShadowOptions(*laserShaderPara, shadowOptions);
+    nativeVisualEffect_->AddPara(laserShaderPara);
+    return make_holder<VisualEffectImpl, VisualEffect>(nativeVisualEffect_);
+}
+
 bool VisualEffectImpl::IsVisualEffectValid() const
 {
     return nativeVisualEffect_ != nullptr;

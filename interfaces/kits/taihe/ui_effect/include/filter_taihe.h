@@ -43,6 +43,7 @@
 #include "filter/include/filter_pixel_stretch_para.h"
 #include "filter/include/filter_radius_gradient_blur_para.h"
 #include "filter/include/filter_spin_blur_para.h"
+#include "filter/include/filter_sticker_emboss_para.h"
 #include "filter/include/filter_variable_radius_blur_para.h"
 #include "filter/include/filter_water_ripple_para.h"
 #include "filter/include/filter_map_color_by_brightness_para.h"
@@ -91,6 +92,8 @@ public:
         double glowExposure);
     Filter MapColorByBrightness(taihe::array_view<::ohos::graphics::uiEffect::uiEffect::Color> colors,
         taihe::array_view<double> positions);
+    Filter Emboss(ohos::multimedia::image::image::weak::PixelMap picture, double outlineWidth,
+        ::ohos::graphics::uiEffect::uiEffect::EmbossParam const& embossParam);
 
 private:
     bool IsFilterValid() const;
