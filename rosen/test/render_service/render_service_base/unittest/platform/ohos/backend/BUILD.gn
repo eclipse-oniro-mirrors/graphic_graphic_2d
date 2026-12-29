@@ -25,13 +25,13 @@ ohos_unittest("RSRenderServiceBaseBackendTest") {
   sources = [
     "rs_surface_frame_ohos_gl_test.cpp",
     "rs_surface_frame_ohos_raster_test.cpp",
-    "rs_surface_frame_ohos_vulkan_test.cpp",
     "rs_surface_ohos_gl_test.cpp",
     "rs_surface_ohos_raster_test.cpp",
   ]
 
   if (graphic_2d_feature_enable_vulkan) {
     sources += [
+      "rs_surface_frame_ohos_vulkan_test.cpp",
       "rs_surface_ohos_vulkan_test.cpp",
       "surface_buffer_utils_test.cpp",
     ]
@@ -69,6 +69,7 @@ ohos_unittest("RSRenderServiceBaseBackendTest") {
   ]
 
   deps = [
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_base:render_service_base_src",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
