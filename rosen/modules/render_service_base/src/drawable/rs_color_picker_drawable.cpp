@@ -94,7 +94,6 @@ int64_t RSColorPickerDrawable::ScheduleColorPickIfReady(uint64_t vsyncTime)
     } else {
         lastUpdateTime_ = vsyncTimeMs;
     }
-
     RS_OPTIONAL_TRACE_NAME_FMT("RSColorPickerDrawable::ScheduleColorPickIfReady node %" PRIu64
                                " scheduling pick with delay %" PRId64 "ms",
         stagingNodeId_, delayTime);
