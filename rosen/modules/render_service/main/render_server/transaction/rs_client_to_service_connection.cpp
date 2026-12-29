@@ -734,8 +734,8 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
     NotifyRefreshRateEvent(event);
 }
 
-int32_t RSClientToServiceConnection::EnterLiveDirectMode(
-    ScreenId screenId, const RSLiveDirectConfig& param, sptr<Surface>& producerSurface)
+int32_t RSClientToServiceConnection::EnterLiveDirectMode(ScreenId screenId, const RSLiveDirectConfig& param,
+    sptr<Surface>& producerSurface)
 {
     if (!screenManagerAgent_) {
         RS_LOGE("EnterLiveDirectMode screenManagerAgent_ is nullptr");

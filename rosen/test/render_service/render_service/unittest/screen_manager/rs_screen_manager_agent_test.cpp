@@ -13,17 +13,17 @@
  * limitations under the License.
  */
 
+#include "ipc_callbacks/rs_exposed_event_callback_stub.h"
+
 #include "callback/rs_screen_callback_manager.h"
-#include "feature/livedirect/rs_live_direct_types.h"
+#include "common/rs_event_def.h"
 #include "gtest/gtest.h"
 #include "public/rs_screen_manager_agent.h"
-#include "rs_screen.h"
 #include "rs_screen_manager.h"
-
-#include "common/rs_event_def.h"
-#include "ipc_callbacks/rs_exposed_event_callback_stub.h"
+#include "rs_screen.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/screen_types.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 
 using namespace testing;
 using namespace testing::ext;

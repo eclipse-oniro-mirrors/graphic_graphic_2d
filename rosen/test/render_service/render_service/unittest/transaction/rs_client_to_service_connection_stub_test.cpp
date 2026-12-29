@@ -71,7 +71,6 @@
 #include "vulkan_context/rs_vulkan_context.h"
 #endif
 #include "file_ex.h"
-
 #include "common/rs_live_direct_def.h"
 
 using namespace testing;
@@ -8386,6 +8385,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_SwiperBoostOffE
     EXPECT_EQ(ret, ERR_OK);
 }
 
+
 /**
  * @tc.name: EnterLiveDirectModeReadParcelFail
  * @tc.desc: ENTER_LIVE_DIRECT_MODE handler returns ERR_INVALID_DATA when parcel has no params after token.
@@ -8424,9 +8424,9 @@ HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidPixelFor
     constexpr uint32_t validQueueSize = 4;
     constexpr uint64_t validUsage = 0;
     constexpr uint32_t validFrameRate = 60;
-    data.WriteUint64(INVALID_SCREEN_ID);                             // id
-    data.WriteUint32(480);                                           // width
-    data.WriteUint32(320);                                           // height
+    data.WriteUint64(INVALID_SCREEN_ID); // id
+    data.WriteUint32(480); // width
+    data.WriteUint32(320); // height
     data.WriteUint32(static_cast<uint32_t>(GRAPHIC_PIXEL_FMT_BUTT)); // pixelFormat out of range
     data.WriteUint32(validColorSpace);
     data.WriteUint32(validRotation);
@@ -8457,8 +8457,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidRotation
     constexpr uint64_t validUsage = 0;
     constexpr uint32_t validFrameRate = 60;
     data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480);               // width
-    data.WriteUint32(320);               // height
+    data.WriteUint32(480); // width
+    data.WriteUint32(320); // height
     data.WriteUint32(validPixelFormat);
     data.WriteUint32(validColorSpace);
     data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION)); // rotation invalid
@@ -8491,8 +8491,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeInvalidColorSpa
     constexpr uint64_t validUsage = 0;
     constexpr uint32_t validFrameRate = 60;
     data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480);               // width
-    data.WriteUint32(320);               // height
+    data.WriteUint32(480); // width
+    data.WriteUint32(320); // height
     data.WriteUint32(validPixelFormat);
     data.WriteUint32(invalidColorSpace); // not a GraphicColorGamut enum value
     data.WriteUint32(validRotation);
@@ -8526,8 +8526,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeZeroColorSpace,
     constexpr uint32_t validFrameRate = 60;
     constexpr uint32_t zeroColorSpace = 0;
     data.WriteUint64(INVALID_SCREEN_ID); // id
-    data.WriteUint32(480);               // width
-    data.WriteUint32(320);               // height
+    data.WriteUint32(480); // width
+    data.WriteUint32(320); // height
     data.WriteUint32(validPixelFormat);
     data.WriteUint32(zeroColorSpace); // GRAPHIC_COLOR_GAMUT_NATIVE is a valid enum value
     data.WriteUint32(validRotation);
@@ -8563,8 +8563,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeScreenNotFound,
     constexpr uint64_t validUsage = 0;
     constexpr uint32_t validFrameRate = 60;
     data.WriteUint64(INVALID_SCREEN_ID); // id guaranteed not registered as a live-direct screen
-    data.WriteUint32(480);               // width
-    data.WriteUint32(320);               // height
+    data.WriteUint32(480); // width
+    data.WriteUint32(320); // height
     data.WriteUint32(validPixelFormat);
     data.WriteUint32(validColorSpace);
     data.WriteUint32(validRotation);
@@ -8730,11 +8730,11 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFram
 {
     ASSERT_NE(connectionStub_, nullptr);
     ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
-
+ 
     auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
     auto serviceToRenderConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
     ASSERT_NE(serviceToRenderConn, nullptr);
-
+ 
     std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
         { "FRAME_RATE", "30" } };
     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params);
@@ -8742,8 +8742,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFram
 }
 
 namespace {
-void WriteEnterLiveDirectModeParcel(MessageParcel& data, ScreenId id, uint32_t pixelFormat, uint32_t colorSpace,
-    uint32_t rotation, uint32_t queueSize, uint32_t refreshRate)
+void WriteEnterLiveDirectModeParcel(MessageParcel& data, ScreenId id, uint32_t pixelFormat,
+    uint32_t colorSpace, uint32_t rotation, uint32_t queueSize, uint32_t refreshRate)
 {
     constexpr uint32_t defaultWidth = 480;
     constexpr uint32_t defaultHeight = 320;
@@ -8900,14 +8900,14 @@ HWTEST_F(RSClientToServiceConnectionStubTest, EnterLiveDirectModeReplyWriteFail,
     MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(INVALID_SCREEN_ID); // id: service rejects, status write still fails on bad reply
-    data.WriteUint32(480);               // width
-    data.WriteUint32(320);               // height
-    data.WriteUint32(0);                 // pixelFormat
+    data.WriteUint32(480); // width
+    data.WriteUint32(320); // height
+    data.WriteUint32(0); // pixelFormat
     data.WriteUint32(static_cast<uint32_t>(GRAPHIC_COLOR_GAMUT_SRGB)); // colorSpace
-    data.WriteUint32(0);                                               // rotation
-    data.WriteUint32(4);                                               // queueSize
-    data.WriteUint64(0);                                               // usage
-    data.WriteUint32(60);                                              // refreshRate
+    data.WriteUint32(0); // rotation
+    data.WriteUint32(4); // queueSize
+    data.WriteUint64(0); // usage
+    data.WriteUint32(60); // refreshRate
     int32_t ret = connectionStub_->OnRemoteRequest(code, data, replyWriteFail, option);
     EXPECT_EQ(ret, ERR_INVALID_REPLY);
 }

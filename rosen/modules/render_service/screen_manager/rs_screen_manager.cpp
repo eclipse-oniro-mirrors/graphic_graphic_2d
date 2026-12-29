@@ -20,20 +20,19 @@
 #include <parameters.h>
 #include <sstream>
 
+#include "common/rs_optional_trace.h"
 #include "display_engine/rs_color_temperature.h"
 #include "display_engine/rs_luminance_control.h"
 #include "feature/livedirect/rs_live_direct_service.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "gfx/first_frame_notifier/rs_first_frame_notifier.h"
 #include "param/sys_param.h"
-#include "rs_screen.h"
-#include "rs_trace.h"
-#include "surface_type.h"
-
-#include "common/rs_optional_trace.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
+#include "rs_screen.h"
+#include "rs_trace.h"
 #include "screen_manager/screen_types.h"
+#include "surface_type.h"
 
 #undef LOG_TAG
 #define LOG_TAG "RSScreenManager"
@@ -1839,17 +1838,18 @@ bool RSScreenManager::IsValidLiveDirectConfig(const RSScreen& screen, const RSLi
         return false;
     }
     if (std::find(supportedColorGamuts.begin(), supportedColorGamuts.end(),
-            static_cast<ScreenColorGamut>(colorGamut)) == supportedColorGamuts.end()) {
+        static_cast<ScreenColorGamut>(colorGamut)) == supportedColorGamuts.end()) {
         return false;
     }
     const auto& modes = screen.GetSupportedModes();
     return std::any_of(modes.begin(), modes.end(), [&config](const auto& mode) {
-        return static_cast<uint32_t>(mode.width) == config.width && static_cast<uint32_t>(mode.height) == config.height;
+        return static_cast<uint32_t>(mode.width) == config.width &&
+               static_cast<uint32_t>(mode.height) == config.height;
     });
 }
 
-int32_t RSScreenManager::EnterLiveDirectMode(
-    ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+int32_t RSScreenManager::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
 {
     auto screen = GetScreen(id);
     if (screen == nullptr) {
@@ -1871,10 +1871,10 @@ int32_t RSScreenManager::EnterLiveDirectMode(
         return ret;
     }
     RS_LOGI("%{public}s: screen(id %{public}" PRIu64 ") enters live direct mode, "
-            "width[%{public}u] height[%{public}u] queueSize[%{public}u] usage[%{public}" PRIu64 "] "
-            "pixelFormat[%{public}d] colorSpace[%{public}d] rotation[%{public}d] refreshRate[%{public}u]",
-        __func__, id, config.width, config.height, config.queueSize, config.usage, config.pixelFormat,
-        config.colorSpace, config.rotation, config.refreshRate);
+        "width[%{public}u] height[%{public}u] queueSize[%{public}u] usage[%{public}" PRIu64 "] "
+        "pixelFormat[%{public}d] colorSpace[%{public}d] rotation[%{public}d] refreshRate[%{public}u]",
+        __func__, id, config.width, config.height, config.queueSize, config.usage,
+        config.pixelFormat, config.colorSpace, config.rotation, config.refreshRate);
     return LIVE_DIRECT_ERR_OK;
 }
 
@@ -1903,19 +1903,19 @@ int32_t RSScreenManager::SetLiveDirectRotation(ScreenId id, ScreenRotation rotat
         return LIVE_DIRECT_ERR_INVALID_ARG;
     }
     if (rotation >= ScreenRotation::INVALID_SCREEN_ROTATION) {
-        RS_LOGW("%{public}s: Invalid live direct rotation %{public}u for screen %{public}" PRIu64, __func__,
-            static_cast<uint32_t>(rotation), id);
+        RS_LOGW("%{public}s: Invalid live direct rotation %{public}u for screen %{public}" PRIu64,
+            __func__, static_cast<uint32_t>(rotation), id);
         return LIVE_DIRECT_ERR_INVALID_ARG;
     }
     int32_t ret = LIVE_DIRECT_ERR_OK;
     // RSLiveDirectService::Instance().SetRotation(id, static_cast<int32_t>(rotation));
     if (ret != LIVE_DIRECT_ERR_OK) {
-        RS_LOGE(
-            "%{public}s: set live direct rotation failed %{public}d for screen %{public}" PRIu64, __func__, ret, id);
+        RS_LOGE("%{public}s: set live direct rotation failed %{public}d for screen %{public}" PRIu64,
+            __func__, ret, id);
         return ret;
     }
-    RS_LOGI("%{public}s: screen(id %{public}" PRIu64 ") sets live direct rotation %{public}u", __func__, id,
-        static_cast<uint32_t>(rotation));
+    RS_LOGI("%{public}s: screen(id %{public}" PRIu64 ") sets live direct rotation %{public}u",
+        __func__, id, static_cast<uint32_t>(rotation));
     return LIVE_DIRECT_ERR_OK;
 }
 } // namespace Rosen

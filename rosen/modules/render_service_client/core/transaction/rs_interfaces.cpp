@@ -1174,7 +1174,8 @@ void RSInterfaces::DropFrameByPid(const std::vector<int32_t>& pidList, int32_t d
 {
 }
 
-int32_t RSInterfaces::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+int32_t RSInterfaces::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
 {
     if (renderServiceClient_ == nullptr) {
         RS_LOGE("RSInterfaces::EnterLiveDirectMode renderServiceClient_ is nullptr");
@@ -1389,7 +1390,7 @@ bool RSInterfaces::AvcodecVideoGet(uint64_t uniqueId)
 {
     return renderServiceClient_->AvcodecVideoGet(uniqueId);
 }
-
+ 
 bool RSInterfaces::AvcodecVideoGetRecent()
 {
     return renderServiceClient_->AvcodecVideoGetRecent();

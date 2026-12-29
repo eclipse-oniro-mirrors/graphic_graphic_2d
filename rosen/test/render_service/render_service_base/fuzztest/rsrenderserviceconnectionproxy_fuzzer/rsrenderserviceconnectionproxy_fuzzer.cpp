@@ -28,13 +28,13 @@
 #include <system_ability_definition.h>
 #include <unistd.h>
 
-#include "command/rs_animation_command.h"
-#include "command/rs_node_showing_command.h"
 #include "common/rs_event_def.h"
 #include "common/rs_live_direct_def.h"
-#include "ipc_callbacks/rs_frame_rate_linker_expected_fps_update_callback_proxy.h"
-#include "platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.h"
+#include "command/rs_animation_command.h"
+#include "command/rs_node_showing_command.h"
 #include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
+#include "platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.h"
+#include "ipc_callbacks/rs_frame_rate_linker_expected_fps_update_callback_proxy.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 
 namespace OHOS {
@@ -336,7 +336,8 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     sptr<Surface> liveDirectProducerSurface;
     rsClientToServiceConnectionProxy.EnterLiveDirectMode(id1, liveDirectConfig, liveDirectProducerSurface);
     rsClientToServiceConnectionProxy.ExitLiveDirectMode(id1);
-    rsClientToServiceConnectionProxy.SetLiveDirectRotation(id1, static_cast<ScreenRotation>(GetData<uint32_t>()));
+    rsClientToServiceConnectionProxy.SetLiveDirectRotation(
+        id1, static_cast<ScreenRotation>(GetData<uint32_t>()));
     return true;
 }
 
@@ -385,13 +386,13 @@ bool DoSendVideoRateInfoFuzzTest(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+ 
     // get data
     std::unordered_map<std::string, std::string> videoRateInfo;
     std::string key = GetData<std::string>();
     std::string value = GetData<std::string>();
     videoRateInfo[key] = value;
-
+ 
     // test
     auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
     auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);

@@ -32,8 +32,8 @@
 #ifdef RS_ENABLE_VK
 #include "vulkan_context/rs_vulkan_context.h"
 #endif
-#include "feature/livedirect/rs_live_direct_types.h"
 #include "rs_render_composer_manager.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -5044,7 +5044,7 @@ HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_UnsupportedResolution, Tes
 {
     ASSERT_NE(screenManager_, nullptr);
     auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
-    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedModes_ = {{ .width = 480, .height = 320, .freshRate = 60, .id = 0 }};
     rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
     RSLiveDirectConfig config;
     config.width = 1920;
@@ -5063,7 +5063,7 @@ HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_UnsupportedColorSpace, Tes
 {
     ASSERT_NE(screenManager_, nullptr);
     auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
-    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedModes_ = {{ .width = 480, .height = 320, .freshRate = 60, .id = 0 }};
     rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
     RSLiveDirectConfig config;
     config.width = 480;
@@ -5082,7 +5082,7 @@ HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_InvalidColorSpaceEnum, Tes
 {
     ASSERT_NE(screenManager_, nullptr);
     auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
-    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedModes_ = {{ .width = 480, .height = 320, .freshRate = 60, .id = 0 }};
     rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
     RSLiveDirectConfig config;
     config.width = 480;
@@ -5101,7 +5101,7 @@ HWTEST_F(RSScreenManagerTest, IsValidLiveDirectConfig_Valid, TestSize.Level1)
 {
     ASSERT_NE(screenManager_, nullptr);
     auto rsScreen = std::make_shared<RSScreen>(mockScreenId_);
-    rsScreen->supportedModes_ = { { .width = 480, .height = 320, .freshRate = 60, .id = 0 } };
+    rsScreen->supportedModes_ = {{ .width = 480, .height = 320, .freshRate = 60, .id = 0 }};
     rsScreen->supportedPhysicalColorGamuts_ = { COLOR_GAMUT_SRGB };
     RSLiveDirectConfig config;
     config.width = 480;

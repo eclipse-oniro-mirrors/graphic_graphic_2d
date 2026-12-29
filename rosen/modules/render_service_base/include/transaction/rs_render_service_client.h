@@ -47,10 +47,9 @@
 #include "memory/rs_memory_graphic.h"
 #include "platform/drawing/rs_surface.h"
 #endif
+#include "common/rs_live_direct_def.h"
 #include "rs_hrp_service.h"
 #include "rs_render_service_client_info.h"
-
-#include "common/rs_live_direct_def.h"
 #ifndef ENABLE_RS_PROXY
 #include "rs_irender_client.h"
 #include "variable_frame_rate/rs_variable_frame_rate.h"
@@ -177,8 +176,9 @@ public:
     void DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0);
 
     void RemoveVirtualScreen(ScreenId id);
-
-    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface);
+    
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface);
 
     int32_t ExitLiveDirectMode(ScreenId id);
 

@@ -155,13 +155,13 @@ public:
     int32_t AddVirtualScreenSurface(ScreenId id, const std::vector<SurfaceRegionConfig>& surfaceConfigs);
     int32_t RemoveVirtualScreenSurface(ScreenId id, const std::vector<sptr<Surface>>& surfaces);
 
-    // Live direct mode
+        // Live direct mode
     int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface);
 
     int32_t ExitLiveDirectMode(ScreenId id);
 
     int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation);
-
+    
 private:
     sptr<RSScreenManager> screenManager_;
     sptr<RSScreenManagerAgentListener> agentListener_;

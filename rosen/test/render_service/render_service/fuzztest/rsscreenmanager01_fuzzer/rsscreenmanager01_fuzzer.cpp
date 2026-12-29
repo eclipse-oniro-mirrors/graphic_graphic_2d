@@ -18,10 +18,10 @@
 #include <fuzzer/FuzzedDataProvider.h>
 #include <memory>
 
-#include "common/rs_live_direct_def.h"
 #include "screen_manager/rs_screen.h"
 #include "screen_manager/rs_screen_manager.h"
 #include "screen_manager/screen_types.h"
+#include "common/rs_live_direct_def.h"
 
 namespace OHOS {
 namespace Rosen {

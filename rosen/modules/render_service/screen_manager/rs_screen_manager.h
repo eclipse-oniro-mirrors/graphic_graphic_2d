@@ -21,34 +21,34 @@
 #include <cstdint>
 #include <event_handler.h>
 #include <future>
-#include <ipc_callbacks/active_screen_id_changed_callback.h>
-#include <ipc_callbacks/screen_change_callback.h>
-#include <ipc_callbacks/screen_supported_hdr_formats_callback.h>
-#include <ipc_callbacks/screen_switching_notify_callback.h>
 #include <memory>
 #include <mutex>
 #include <queue>
-#include <refbase.h>
-#include <screen_manager/rs_screen_capability.h>
-#include <screen_manager/rs_screen_data.h>
-#include <screen_manager/rs_screen_hdr_capability.h>
-#include <screen_manager/rs_screen_mode_info.h>
-#include <screen_manager/rs_screen_property.h>
-#include <screen_manager/rs_screen_props.h>
-#include <screen_manager/rs_surface_region_config.h>
-#include <screen_manager/rs_virtual_screen_option.h>
-#include <screen_manager/rs_virtual_screen_resolution.h>
-#include <screen_manager/screen_types.h>
 #include <shared_mutex>
-#include <surface.h>
-#include <surface_type.h>
 #include <unordered_map>
 #include <unordered_set>
 
-#include "product_feature/fold/rs_fold_screen_manager.h"
-#include "rs_screen_preprocessor.h"
+#include <ipc_callbacks/active_screen_id_changed_callback.h>
+#include <ipc_callbacks/screen_change_callback.h>
+#include <ipc_callbacks/screen_switching_notify_callback.h>
+#include <ipc_callbacks/screen_supported_hdr_formats_callback.h>
+#include <refbase.h>
+#include <surface.h>
+#include <surface_type.h>
 
+#include <screen_manager/rs_screen_props.h>
+#include <screen_manager/rs_screen_mode_info.h>
+#include <screen_manager/rs_screen_capability.h>
+#include <screen_manager/rs_screen_data.h>
+#include <screen_manager/rs_screen_hdr_capability.h>
+#include <screen_manager/screen_types.h>
+#include <screen_manager/rs_virtual_screen_resolution.h>
+#include <screen_manager/rs_screen_property.h>
+#include <screen_manager/rs_surface_region_config.h>
+#include <screen_manager/rs_virtual_screen_option.h>
 #include "common/rs_live_direct_def.h"
+#include "rs_screen_preprocessor.h"
+#include "product_feature/fold/rs_fold_screen_manager.h"
 
 namespace OHOS {
 namespace Rosen {

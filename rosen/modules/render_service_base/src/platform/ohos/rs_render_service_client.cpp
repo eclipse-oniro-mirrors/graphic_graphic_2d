@@ -497,8 +497,8 @@ void RSRenderServiceClient::RemoveVirtualScreen(ScreenId id)
     clientToService->RemoveVirtualScreen(id);
 }
 
-int32_t RSRenderServiceClient::EnterLiveDirectMode(
-    ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+int32_t RSRenderServiceClient::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {

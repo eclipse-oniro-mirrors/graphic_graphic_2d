@@ -850,8 +850,8 @@ bool RSRenderServiceClient::AvcodecVideoGetRecent()
     return false;
 }
 
-int32_t RSRenderServiceClient::EnterLiveDirectMode(
-    ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface)
+int32_t RSRenderServiceClient::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
 {
     return {};
 }

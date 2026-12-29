@@ -22,7 +22,6 @@
 #include "transaction/rs_render_service_client_info.h"
 #ifndef ENABLE_RS_PROXY
 #include <surface.h>
-
 #include "feature/capture/rs_ui_capture.h"
 #include "info_collection/rs_gpu_dirty_region_collection.h"
 #include "info_collection/rs_hardware_compose_disabled_reason_collection.h"
@@ -30,28 +29,22 @@
 #include "ivsync_connection.h"
 #include "variable_frame_rate/rs_variable_frame_rate.h"
 #include "vsync_iconnection_token.h"
+#include "common/rs_self_draw_rect_change_callback_constraint.h"
 
 #include "common/rs_event_def.h"
-#include "common/rs_live_direct_def.h"
-#include "common/rs_self_draw_rect_change_callback_constraint.h"
 #include "ipc_callbacks/active_screen_id_changed_callback.h"
 #include "ipc_callbacks/brightness_info_change_callback.h"
 #include "ipc_callbacks/buffer_available_callback.h"
 #include "ipc_callbacks/buffer_clear_callback.h"
 #include "ipc_callbacks/iapplication_agent.h"
-#include "ipc_callbacks/rs_iexposed_event_callback.h"
-#include "ipc_callbacks/rs_ifirst_frame_commit_callback.h"
-#include "ipc_callbacks/rs_iframe_rate_linker_expected_fps_update_callback.h"
-#include "ipc_callbacks/rs_ihgm_config_change_callback.h"
-#include "ipc_callbacks/rs_iocclusion_change_callback.h"
 #include "ipc_callbacks/rs_iself_drawing_node_rect_change_callback.h"
 #include "ipc_callbacks/rs_isurface_occlusion_change_callback.h"
-#include "ipc_callbacks/rs_iuiextension_callback.h"
 #include "ipc_callbacks/rs_surface_buffer_callback.h"
-#include "ipc_callbacks/rs_transaction_data_callback.h"
+#include "ipc_callbacks/rs_iframe_rate_linker_expected_fps_update_callback.h"
 #include "ipc_callbacks/screen_change_callback.h"
-#include "ipc_callbacks/screen_supported_hdr_formats_callback.h"
 #include "ipc_callbacks/screen_switching_notify_callback.h"
+#include "ipc_callbacks/rs_transaction_data_callback.h"
+#include "ipc_callbacks/screen_supported_hdr_formats_callback.h"
 #include "memory/rs_memory_graphic.h"
 #include "screen_manager/rs_screen_capability.h"
 #include "screen_manager/rs_screen_data.h"
@@ -60,8 +53,16 @@
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/rs_virtual_screen_resolution.h"
+#include "common/rs_live_direct_def.h"
 #include "transaction/rs_hrp_service.h"
 #include "transaction/rs_transaction_data.h"
+#include "ivsync_connection.h"
+#include "ipc_callbacks/rs_iexposed_event_callback.h"
+#include "ipc_callbacks/rs_ihgm_config_change_callback.h"
+#include "ipc_callbacks/rs_ifirst_frame_commit_callback.h"
+#include "ipc_callbacks/rs_iocclusion_change_callback.h"
+#include "ipc_callbacks/rs_iuiextension_callback.h"
+#include "vsync_iconnection_token.h"
 #endif
 namespace OHOS {
 namespace Rosen {
@@ -143,8 +144,8 @@ public:
     virtual void RemoveVirtualScreen(ScreenId id) = 0;
 
     // Live direct mode
-    virtual int32_t EnterLiveDirectMode(
-        ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface) = 0;
+    virtual int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface) = 0;
 
     virtual int32_t ExitLiveDirectMode(ScreenId id) = 0;
 

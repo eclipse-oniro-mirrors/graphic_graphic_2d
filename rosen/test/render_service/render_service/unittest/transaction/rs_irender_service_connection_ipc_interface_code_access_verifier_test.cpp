@@ -719,16 +719,18 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, IsInterfaceCodeAccessibleLiveDirectModeTest001,
-    testing::ext::TestSize.Level1)
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
+    IsInterfaceCodeAccessibleLiveDirectModeTest001, testing::ext::TestSize.Level1)
 {
     auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
-    CodeUnderlyingType code =
-        static_cast<CodeUnderlyingType>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
     ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
-    code = static_cast<CodeUnderlyingType>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
     ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
-    code = static_cast<CodeUnderlyingType>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
     ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
 }
 } // namespace OHOS::Rosen

@@ -1052,15 +1052,15 @@ void DoEnterLiveDirectMode()
     MessageParcel replyParcel;
     option.SetFlags(MessageOption::TF_SYNC);
     dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint64(GetData<uint64_t>()); // screenId
-    dataParcel.WriteUint32(GetData<uint32_t>()); // width
-    dataParcel.WriteUint32(GetData<uint32_t>()); // height
-    dataParcel.WriteUint32(GetData<uint32_t>()); // pixelFormat
-    dataParcel.WriteUint32(GetData<uint32_t>()); // colorSpace
-    dataParcel.WriteUint32(GetData<uint32_t>()); // rotation
-    dataParcel.WriteUint32(GetData<uint32_t>()); // queueSize
-    dataParcel.WriteUint64(GetData<uint64_t>()); // usage
-    dataParcel.WriteUint32(GetData<uint32_t>()); // refreshRate
+    dataParcel.WriteUint64(GetData<uint64_t>());       // screenId
+    dataParcel.WriteUint32(GetData<uint32_t>());       // width
+    dataParcel.WriteUint32(GetData<uint32_t>());       // height
+    dataParcel.WriteUint32(GetData<uint32_t>());       // pixelFormat
+    dataParcel.WriteUint32(GetData<uint32_t>());       // colorSpace
+    dataParcel.WriteUint32(GetData<uint32_t>());       // rotation
+    dataParcel.WriteUint32(GetData<uint32_t>());       // queueSize
+    dataParcel.WriteUint64(GetData<uint64_t>());       // usage
+    dataParcel.WriteUint32(GetData<uint32_t>());       // refreshRate
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }
 
@@ -1072,7 +1072,7 @@ void DoExitLiveDirectMode()
     MessageParcel replyParcel;
     option.SetFlags(MessageOption::TF_SYNC);
     dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint64(GetData<uint64_t>()); // screenId
+    dataParcel.WriteUint64(GetData<uint64_t>());       // screenId
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }
 
@@ -1084,8 +1084,8 @@ void DoSetLiveDirectRotation()
     MessageParcel replyParcel;
     option.SetFlags(MessageOption::TF_SYNC);
     dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint64(GetData<uint64_t>()); // screenId
-    dataParcel.WriteUint32(GetData<uint32_t>()); // rotation
+    dataParcel.WriteUint64(GetData<uint64_t>());       // screenId
+    dataParcel.WriteUint32(GetData<uint32_t>());       // rotation
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }
 } // namespace Rosen

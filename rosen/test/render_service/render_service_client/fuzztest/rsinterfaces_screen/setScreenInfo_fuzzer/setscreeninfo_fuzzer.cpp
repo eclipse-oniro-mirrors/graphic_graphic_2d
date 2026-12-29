@@ -306,7 +306,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         case OHOS::Rosen::DO_SET_POST_PROCESSING_SHADER:
             OHOS::Rosen::DoSetPostProcessingShader(fdp);
             break;
-        case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
+                case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
             OHOS::Rosen::DoEnterLiveDirectMode(fdp);
             break;
         case OHOS::Rosen::DO_EXIT_LIVE_DIRECT_MODE:

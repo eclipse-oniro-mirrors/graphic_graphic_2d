@@ -13,9 +13,10 @@
  * limitations under the License.
  */
 
-#include <fcntl.h>
-#include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <gmock/gmock.h>
+
+#include <fcntl.h>
 #include <if_system_ability_manager.h>
 #include <iremote_stub.h>
 #include <iservice_registry.h>
@@ -24,24 +25,23 @@
 #include <thread>
 #include <unistd.h>
 
-#include "feature/capture/rs_capture_pixelmap_manager.h"
 #include "feature/capture/rs_ui_capture.h"
 #include "file_ex.h"
-#include "iconsumer_surface.h"
-#include "pixel_map.h"
-
-#include "command/rs_animation_command.h"
-#include "command/rs_node_showing_command.h"
 #include "common/rs_common_def.h"
 #include "common/rs_event_def.h"
 #include "common/rs_live_direct_def.h"
-#include "ipc_callbacks/rs_exposed_event_callback_stub.h"
-#include "ipc_callbacks/rs_iexposed_event_callback.h"
-#include "platform/ohos/rs_render_service_connect_hub.h"
-#include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
-#include "screen_manager/rs_virtual_screen_option.h"
-#include "screen_manager/screen_types.h"
 #include "text/typeface.h"
+#include "ipc_callbacks/rs_iexposed_event_callback.h"
+#include "ipc_callbacks/rs_exposed_event_callback_stub.h"
+#include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
+#include "platform/ohos/rs_render_service_connect_hub.h"
+#include "screen_manager/rs_virtual_screen_option.h"
+#include "command/rs_animation_command.h"
+#include "command/rs_node_showing_command.h"
+#include "iconsumer_surface.h"
+#include "pixel_map.h"
+#include "screen_manager/screen_types.h"
+#include "feature/capture/rs_capture_pixelmap_manager.h"
 using namespace testing;
 using namespace testing::ext;
 
@@ -3044,8 +3044,9 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeSendRequestErr
     auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
     constexpr int32_t sendRequestError = 1; // non-NO_ERROR to trigger error branch
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
-        .WillRepeatedly(
-            [sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return sendRequestError; });
+        .WillRepeatedly([sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            return sendRequestError;
+        });
     RSLiveDirectConfig config;
     config.width = 480;
     config.height = 320;
@@ -3070,7 +3071,7 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeNoProducerSurf
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
         .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
             reply.WriteInt32(LIVE_DIRECT_ERR_OK); // status OK
-            reply.WriteBool(false);               // hasProducerSurface = false
+            reply.WriteBool(false); // hasProducerSurface = false
             return NO_ERROR;
         });
     RSLiveDirectConfig config;
@@ -3096,7 +3097,7 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, EnterLiveDirectModeNullRemoteObje
     auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
         .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
-            reply.WriteInt32(0);   // status
+            reply.WriteInt32(0); // status
             reply.WriteBool(true); // hasProducerSurface = true
             // No remote object written, ReadRemoteObject returns nullptr
             return NO_ERROR;
@@ -3123,8 +3124,9 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, ExitLiveDirectModeSendRequestErro
     auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
     constexpr int32_t sendRequestError = 1; // non-NO_ERROR to trigger error branch
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
-        .WillRepeatedly(
-            [sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return sendRequestError; });
+        .WillRepeatedly([sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            return sendRequestError;
+        });
     int32_t ret = mockProxy->ExitLiveDirectMode(1);
     EXPECT_EQ(ret, RS_CONNECTION_ERROR);
 }
@@ -3283,8 +3285,9 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, SetLiveDirectRotationSendRequestE
     auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
     constexpr int32_t sendRequestError = 1;
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
-        .WillRepeatedly(
-            [sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return sendRequestError; });
+        .WillRepeatedly([sendRequestError](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            return sendRequestError;
+        });
     int32_t ret = mockProxy->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
     EXPECT_EQ(ret, RS_CONNECTION_ERROR);
 }
@@ -3319,7 +3322,9 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, SetLiveDirectRotationReadStatusFa
     sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
     auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
-        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) { return NO_ERROR; });
+        .WillRepeatedly([](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            return NO_ERROR;
+        });
     int32_t ret = mockProxy->SetLiveDirectRotation(1, ScreenRotation::ROTATION_90);
     EXPECT_EQ(ret, READ_PARCEL_ERR);
 }
