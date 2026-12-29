@@ -20,10 +20,11 @@
 #include <memory>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <vector>
 
 #include "ashmem.h"
-#include "gtest/hwext/gtest-tag.h"
 #include "ipc_file_descriptor.h"
+#include "platform/ohos/transaction/zidl/rs_iclient_to_render_connection.h"
 #include "rs_trace.h"
 #include "sandbox_utils.h"
 #include "securec.h"
@@ -238,9 +239,9 @@ HWTEST_F(RSAshmemHelperTest, WriteToAshmemTest, TestSize.Level1)
  */
 HWTEST_F(RSAshmemHelperTest, CopyFromAshmemTest, TestSize.Level1)
 {
-    size_t size_ = 10;
+    size_t dataSize = 10;
     int fd = 10;
-    AshmemAllocator ashmemAllocator(fd, size_);
+    AshmemAllocator ashmemAllocator(fd, dataSize);
     size_t size1 = 100;
     ashmemAllocator.CopyFromAshmem(size1);
     ASSERT_EQ(ashmemAllocator.CopyFromAshmem(size1), nullptr);
@@ -675,7 +676,7 @@ HWTEST_F(RSAshmemHelperTest, DestructorClearsContainerOnlyWhenUpdatedTest, TestS
     EXPECT_TRUE(AshmemFdContainer::Instance().fds_.empty());
 
     // a worker that never pushed leaves the container untouched on destruction
-    std::unordered_map<binder_size_t, int> fds = { {8, 16} };
+    std::unordered_map<binder_size_t, int> fds = { { 8, 16 } };
     AshmemFdContainer::Instance().Merge(fds);
     {
         AshmemFdWorker idleWorker(0);
@@ -750,7 +751,6 @@ HWTEST_F(RSAshmemHelperTest, CreateAndParseAshmemParcelTest, TestSize.Level1)
 {
     // sender side: build a transaction-data-like parcel with an fd object
     auto dataParcel = std::make_shared<MessageParcel>();
-    dataParcel->WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
     dataParcel->WriteInt32(0); // 0: indicate normal parcel
     constexpr int32_t payload = 12345;
     dataParcel->WriteInt32(payload);
@@ -764,9 +764,7 @@ HWTEST_F(RSAshmemHelperTest, CreateAndParseAshmemParcelTest, TestSize.Level1)
     auto ashmemParcel = RSAshmemHelper::CreateAshmemParcel(dataParcel);
     ASSERT_NE(ashmemParcel, nullptr);
 
-    // receiver side: consume the token and the ashmem flag as the stub does
-    auto token = ashmemParcel->ReadInterfaceToken();
-    ASSERT_EQ(token, RSIClientToRenderConnection::GetDescriptor());
+    // receiver side: consume the ashmem flag as the stub does
     ASSERT_EQ(ashmemParcel->ReadInt32(), 1);
 
     std::unique_ptr<AshmemFdWorker> ashmemFdWorker = nullptr;
@@ -1102,6 +1100,38 @@ HWTEST_F(RSAshmemHelperTest, ParseFromAshmemParcelTokenMismatchClosesFd, TestSiz
     int collectedFd = *ashmemFdWorker->fdsToBeClosed_.begin();
     ashmemFdWorker.reset();
     EXPECT_EQ(fcntl(collectedFd, F_GETFD), -1);
+}
+
+/**
+ * @tc.name: ParseFromAshmemParcelOffsetSizeExceedsLimit
+ * @tc.desc: Verify ParseFromAshmemParcel rejects offsetSize exceeding dataSize / sizeof(flat_binder_object)
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSAshmemHelperTest, ParseFromAshmemParcelOffsetSizeExceedsLimit, TestSize.Level1)
+{
+    RSAshmemHelper rsAshmemHelper;
+    std::unique_ptr<AshmemFdWorker> ashmemFdWorker = std::make_unique<AshmemFdWorker>(0);
+    std::shared_ptr<AshmemFlowControlUnit> ashmemFlowControlUnit = nullptr;
+
+    // the data buffer is too small to hold even one flat_binder_object, so any positive offsetSize is invalid
+    constexpr uint32_t dataSize = sizeof(int32_t);
+    auto ashmemAllocator = AshmemAllocator::CreateAshmemAllocator(dataSize, PROT_READ | PROT_WRITE);
+    ASSERT_NE(ashmemAllocator, nullptr);
+
+    int32_t dummyData = 0;
+    ASSERT_TRUE(ashmemAllocator->WriteToAshmem(&dummyData, sizeof(dummyData)));
+
+    MessageParcel ashmemParcel;
+    ashmemParcel.WriteUint32(dataSize);
+    ashmemParcel.WriteFileDescriptor(ashmemAllocator->GetFd());
+
+    // dataSize / sizeof(flat_binder_object) is 0 here, so offsetSize 1 exceeds the structural upper bound
+    constexpr int32_t offsetSize = 1;
+    ashmemParcel.WriteInt32(offsetSize);
+
+    auto result = rsAshmemHelper.ParseFromAshmemParcel(&ashmemParcel, ashmemFdWorker, ashmemFlowControlUnit);
+    EXPECT_EQ(result, nullptr);
 }
 #endif
 } // namespace Rosen

@@ -70,23 +70,26 @@ HWTEST_F(RSOcclusionChangeCallbackStubTest, OnRemoteRequest001, TestSize.Level1)
  */
 HWTEST_F(RSOcclusionChangeCallbackStubTest, OnRemoteRequest002, TestSize.Level1)
 {
-#ifdef RS_ENABLE_UNI_RENDER
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     auto rsOcclusionChangeCallbackStub = std::make_shared<RSOcclusionChangeCallbackStubMock>();
     auto code = static_cast<uint32_t>(RSIOcclusionChangeCallbackInterfaceCode::ON_OCCLUSION_VISIBLE_CHANGED);
     data.WriteInterfaceToken(RSIOcclusionChangeCallback::GetDescriptor());
+    
+    VisibleData vec = {{1, WINDOW_LAYER_INFO_TYPE::ALL_VISIBLE}};
+    RSOcclusionData occlusionData(vec);
+    occlusionData.Marshalling(data);
 
     int res = rsOcclusionChangeCallbackStub->OnRemoteRequest(code, data, reply, option);
     EXPECT_TRUE(res == ERR_NONE);
-#endif
 }
 
 /**
  * @tc.name: OnRemoteRequest003
  * @tc.desc: Verify function OnRemoteRequest
  * @tc.type:FUNC
+ * @tc.require: issueIAKP5Y
  */
 HWTEST_F(RSOcclusionChangeCallbackStubTest, OnRemoteRequest003, TestSize.Level1)
 {

@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "include/command/rs_base_node_command.h"
 #include "include/command/rs_surface_node_command.h"
+#include "include/command/rs_canvas_node_command.h"
 #include "include/command/rs_ui_director_command.h"
 #include "include/pipeline/rs_surface_render_node.h"
 #include "params/rs_surface_render_params.h"
@@ -80,14 +81,14 @@ HWTEST_F(RSSurfaceNodeCommandTest, TestCreateWithSceneBoardToken, TestSize.Level
     RSContext context;
 
     // Unmarked token: not marked, token still registered.
-    SurfaceNodeCommandHelper::Create(context, missNodeId, RSSurfaceNodeType::DEFAULT, false, unknownToken);
+    SurfaceNodeCommandHelper::Create(context, missNodeId, false, unknownToken);
     auto missNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(missNodeId);
     ASSERT_NE(missNode, nullptr);
     EXPECT_FALSE(missNode->IsSceneBoard());
     EXPECT_EQ(missNode->GetUIContextToken(), unknownToken);
 
     // Zero token: neither marked nor registered.
-    SurfaceNodeCommandHelper::Create(context, zeroTokenNodeId, RSSurfaceNodeType::DEFAULT, false, 0);
+    SurfaceNodeCommandHelper::Create(context, zeroTokenNodeId, false, 0);
     auto zeroNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(zeroTokenNodeId);
     ASSERT_NE(zeroNode, nullptr);
     EXPECT_FALSE(zeroNode->IsSceneBoard());
@@ -112,7 +113,7 @@ HWTEST_F(RSSurfaceNodeCommandTest, TestCreateSceneBoardFactoryPath, TestSize.Lev
     RSUIDirectorCommandHelper::MarkSceneBoard(context, directorNodeId, token);
 
     // Marked token: marked and token-registered.
-    SurfaceNodeCommandHelper::Create(context, nodeId, RSSurfaceNodeType::DEFAULT, false, token);
+    SurfaceNodeCommandHelper::Create(context, nodeId, false, token);
     auto node = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
     ASSERT_NE(node, nullptr);
     EXPECT_TRUE(node->IsSceneBoard());
@@ -483,10 +484,10 @@ HWTEST_F(RSSurfaceNodeCommandTest, FingerprintTest001, TestSize.Level1)
     SurfaceNodeCommandHelper::SetFingerprint(context, id, true);
     SurfaceNodeCommandHelper::SetFingerprint(context, id, false);
 
-    NodeId id2 = 1;
+    NodeId id2 = static_cast<NodeId>(1);
     SurfaceNodeCommandHelper::Create(context, id2);
     SurfaceNodeCommandHelper::SetFingerprint(context, id2, true);
-    ASSERT_EQ(id2, static_cast<NodeId>(1));
+    EXPECT_TRUE(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(1) != nullptr);
 }
 
 /**
@@ -570,30 +571,30 @@ HWTEST_F(RSSurfaceNodeCommandTest, AttachToDisplay001, TestSize.Level1)
     context.nodeMap.renderNodeMap_[0][0] = std::make_shared<RSSurfaceRenderNode>(0);
     std::shared_ptr<RSScreenRenderNode> screenNode = nullptr;
     context.nodeMap.screenNodeMap_.emplace(0, screenNode);
-    context.nodeMap.logicalDisplayNodeMap_.clear();
-    EXPECT_TRUE(context.nodeMap.logicalDisplayNodeMap_.empty());
+    context.nodeMap.logicaldisplayNodeMap_.clear();
+    EXPECT_TRUE(context.nodeMap.logicaldisplayNodeMap_.empty());
 
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode.reset();
-    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
     logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode->SetScreenId(2);
-    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->SetScreenId(1);
-    context.nodeMap.logicalDisplayNodeMap_[0]->isBootAnimation_ = true;
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetScreenId(1);
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(true);
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->isBootAnimation_ = false;
-    context.nodeMap.logicalDisplayNodeMap_[0]->isOnTheTree_ = false;
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(false);
+    context.nodeMap.logicaldisplayNodeMap_[0]->isOnTheTree_ = false;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->isOnTheTree_ = true;
+    context.nodeMap.logicaldisplayNodeMap_[0]->isOnTheTree_ = true;
     SurfaceNodeCommandHelper::AttachToDisplay(context, 0, 1);
-    EXPECT_EQ(context.nodeMap.logicalDisplayNodeMap_[0]->children_.size(), 0);
+    EXPECT_EQ(context.nodeMap.logicaldisplayNodeMap_[0]->children_.size(), 0);
 }
 
 /**
@@ -609,26 +610,26 @@ HWTEST_F(RSSurfaceNodeCommandTest, DetachToDisplay001, TestSize.Level1)
     context.nodeMap.renderNodeMap_[0][0] = std::make_shared<RSSurfaceRenderNode>(0);
     std::shared_ptr<RSScreenRenderNode> screenNode = nullptr;
     context.nodeMap.screenNodeMap_.emplace(0, screenNode);
-    context.nodeMap.logicalDisplayNodeMap_.clear();
-    EXPECT_TRUE(context.nodeMap.logicalDisplayNodeMap_.empty());
+    context.nodeMap.logicaldisplayNodeMap_.clear();
+    EXPECT_TRUE(context.nodeMap.logicaldisplayNodeMap_.empty());
 
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode.reset();
-    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
 
     logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode->SetScreenId(2);
-    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->SetScreenId(1);
-    context.nodeMap.logicalDisplayNodeMap_[0]->isBootAnimation_ = true;
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetScreenId(1);
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(true);
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->isBootAnimation_ = false;
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(false);
     SurfaceNodeCommandHelper::DetachToDisplay(context, 0, 1);
-    EXPECT_EQ(context.nodeMap.logicalDisplayNodeMap_[0]->children_.size(), 0);
+    EXPECT_EQ(context.nodeMap.logicaldisplayNodeMap_[0]->children_.size(), 0);
 }
 
 /**
@@ -722,6 +723,21 @@ HWTEST_F(RSSurfaceNodeCommandTest, SetSurfaceId001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetSkipDraw
+ * @tc.desc: Verify function SetSkipDraw
+ * @tc.type: FUNC
+ * @tc.require: issueI9U6LX
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSkipDrawTest, TestSize.Level1)
+{
+    RSContext context;
+    SurfaceNodeCommandHelper::SetSkipDraw(context, 0, true);
+    SurfaceNodeCommandHelper::Create(context, 1);
+    SurfaceNodeCommandHelper::SetSkipDraw(context, 1, true);
+    EXPECT_NE(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(1), nullptr);
+}
+
+/**
  * @tc.name: CreateWithConfigTest
  * @tc.desc: Verify function CreateWithConfig
  * @tc.type:FUNC
@@ -799,21 +815,6 @@ HWTEST_F(RSSurfaceNodeCommandTest, SetAncoSrcCropTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetSkipDraw
- * @tc.desc: Verify function SetSkipDraw
- * @tc.type: FUNC
- * @tc.require: issueI9U6LX
- */
-HWTEST_F(RSSurfaceNodeCommandTest, SetSkipDrawTest, TestSize.Level1)
-{
-    RSContext context;
-    SurfaceNodeCommandHelper::SetSkipDraw(context, 0, true);
-    SurfaceNodeCommandHelper::Create(context, 1);
-    SurfaceNodeCommandHelper::SetSkipDraw(context, 1, true);
-    EXPECT_NE(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(1), nullptr);
-}
-
-/**
  * @tc.name: SetAbilityState
  * @tc.desc: Verify function SetAbilityState
  * @tc.type: FUNC
@@ -876,6 +877,22 @@ HWTEST_F(RSSurfaceNodeCommandTest, AttachToWindowContainer, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetRegionToBeMagnified
+ * @tc.desc: Verify function SetRegionToBeMagnified
+ * @tc.type:FUNC
+ * @tc.require: issueIBIK1X
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetRegionToBeMagnified, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    Vector4<int> regionToBeMagnified = {0, 0, 200, 200};
+    SurfaceNodeCommandHelper::Create(context, nodeId);
+    SurfaceNodeCommandHelper::SetRegionToBeMagnified(context, nodeId, regionToBeMagnified);
+    EXPECT_TRUE(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId) != nullptr);
+}
+
+/**
  * @tc.name: DetachFromWindowContainer001
  * @tc.desc: Verify function DetachFromWindowContainer001
  * @tc.type:FUNC
@@ -891,7 +908,6 @@ HWTEST_F(RSSurfaceNodeCommandTest, DetachFromWindowContainer001, TestSize.Level1
     EXPECT_TRUE(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId) != nullptr);
 }
 
-#ifdef RS_ENABLE_UNI_RENDER
 /**
  * @tc.name: DetachFromWindowContainer002
  * @tc.desc: Verify function DetachFromWindowContainer002
@@ -905,54 +921,37 @@ HWTEST_F(RSSurfaceNodeCommandTest, DetachFromWindowContainer002, TestSize.Level1
     context.nodeMap.renderNodeMap_[0][0] = std::make_shared<RSSurfaceRenderNode>(0);
     std::shared_ptr<RSScreenRenderNode> screenNode = nullptr;
     context.nodeMap.screenNodeMap_.emplace(0, screenNode);
-    context.nodeMap.logicalDisplayNodeMap_.clear();
-    EXPECT_TRUE(context.nodeMap.logicalDisplayNodeMap_.empty());
+    context.nodeMap.logicaldisplayNodeMap_.clear();
+    EXPECT_TRUE(context.nodeMap.logicaldisplayNodeMap_.empty());
 
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode.reset();
-    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
     logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(0, RSDisplayNodeConfig());
     logicalDisplayNode->SetScreenId(2);
-    context.nodeMap.logicalDisplayNodeMap_[0] = logicalDisplayNode;
+    context.nodeMap.logicaldisplayNodeMap_[0] = logicalDisplayNode;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->SetScreenId(1);
-    context.nodeMap.logicalDisplayNodeMap_[0]->isBootAnimation_ = true;
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetScreenId(1);
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(true);
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->isBootAnimation_ = false;
+    context.nodeMap.logicaldisplayNodeMap_[0]->SetBootAnimation(false);
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
     std::shared_ptr<RSSurfaceRenderNode> surfaceNodeInWindow = nullptr;
-    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_ = surfaceNodeInWindow;
+    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_ = surfaceNodeInWindow;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    surfaceNodeInWindow = std::make_shared<RSSurfaceRenderNode>(1);
-    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = false;
+    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_ = std::make_shared<RSSurfaceRenderNode>(1);
+    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = false;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
 
-    context.nodeMap.logicalDisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = true;
+    context.nodeMap.logicaldisplayNodeMap_[0]->windowContainer_->isOnTheTree_ = true;
     SurfaceNodeCommandHelper::DetachFromWindowContainer(context, 0, 1);
-    EXPECT_EQ(context.nodeMap.logicalDisplayNodeMap_[0]->children_.size(), 0);
-}
-#endif
-
-/**
- * @tc.name: SetRegionToBeMagnified
- * @tc.desc: Verify function SetRegionToBeMagnified
- * @tc.type:FUNC
- * @tc.require: issueIBIK1X
- */
-HWTEST_F(RSSurfaceNodeCommandTest, SetRegionToBeMagnified, TestSize.Level1)
-{
-    RSContext context;
-    NodeId nodeId = 1;
-    Vector4<int> regionToBeMagnified = {0, 0, 200, 200};
-    SurfaceNodeCommandHelper::Create(context, nodeId);
-    SurfaceNodeCommandHelper::SetRegionToBeMagnified(context, nodeId, regionToBeMagnified);
-    EXPECT_TRUE(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId) != nullptr);
+    EXPECT_EQ(context.nodeMap.logicaldisplayNodeMap_[0]->children_.size(), 0);
 }
 
 /**
@@ -1054,13 +1053,13 @@ HWTEST_F(RSSurfaceNodeCommandTest, RSSurfaceBufferInterfaceTest001, TestSize.Lev
     auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
     ASSERT_NE(surfaceNode, nullptr);
 
-    RSSurfaceBufferInterface* bufferInterface = surfaceNode.get();
+    RSSurfaceBufferInterface *bufferInterface = surfaceNode.get();
     ASSERT_NE(bufferInterface, nullptr);
 
     EXPECT_EQ(bufferInterface->GetId(), nodeId);
     EXPECT_EQ(bufferInterface->GetName(), surfaceNode->GetName());
 
-    RSSurfaceRenderNode* castedNode = bufferInterface->AsRSSurfaceRenderNode();
+    RSSurfaceRenderNode *castedNode = bufferInterface->AsRSSurfaceRenderNode();
     ASSERT_NE(castedNode, nullptr);
     EXPECT_EQ(castedNode->GetId(), nodeId);
     surfaceNode->SetAncoFlags(static_cast<uint32_t>(AncoFlags::FORCE_REFRESH));
@@ -1074,6 +1073,7 @@ HWTEST_F(RSSurfaceNodeCommandTest, RSSurfaceBufferInterfaceTest001, TestSize.Lev
     bufferInterface->OnTunnelHandleChange();
 }
 
+#ifndef ROSEN_CROSS_PLATFORM
 /**
  * @tc.name: SaveSurfaceHandlerInfoTest001
  * @tc.desc: Test SaveSurfaceHandlerInfo and GetSurfaceHandlerInfo
@@ -1086,7 +1086,7 @@ HWTEST_F(RSSurfaceNodeCommandTest, SaveSurfaceHandlerInfoTest001, TestSize.Level
 
     auto surfaceHandler = std::make_shared<RSSurfaceHandler>(nodeId);
     sptr<IBufferConsumerListener> listener = nullptr;
-    std::pair<std::shared_ptr<RSSurfaceHandler>, sptr<IBufferConsumerListener>> info = { surfaceHandler, listener };
+    std::pair<std::shared_ptr<RSSurfaceHandler>, sptr<IBufferConsumerListener>> info = {surfaceHandler, listener};
 
     context.GetMutableNodeMap().SaveSurfaceHandlerInfo(nodeId, info);
 
@@ -1099,6 +1099,7 @@ HWTEST_F(RSSurfaceNodeCommandTest, SaveSurfaceHandlerInfoTest001, TestSize.Level
     EXPECT_EQ(retrievedInfo.first, nullptr);
     EXPECT_EQ(retrievedInfo.second, nullptr);
 }
+#endif
 
 /**
  * @tc.name: RecreateNodeCallbackTest001
@@ -1323,8 +1324,7 @@ HWTEST_F(RSSurfaceNodeCommandTest, RecreateNodeAndSurfaceBundleNameTest003, Test
 
 /**
  * @tc.name: RecreateNodeAndSurfaceBundleNameTest004
- * @tc.desc: Test RecreateNodeAndSurface overwrites bundleName for SELF_DRAWING_NODE
- *           when QueryBundleName returns non-empty
+ * @tc.desc: Test RecreateNodeAndSurface overwrites bundleName for SELF_DRAWING_NODE when QueryBundleName returns non-empty
  * @tc.type: FUNC
  */
 HWTEST_F(RSSurfaceNodeCommandTest, RecreateNodeAndSurfaceBundleNameTest004, TestSize.Level1)
@@ -1375,4 +1375,62 @@ HWTEST_F(RSSurfaceNodeCommandTest, SetBundleNameTest001, TestSize.Level1)
 }
 #endif
 #endif
+
+/**
+ * @tc.name: SetSolidLayerEnabled_True
+ * @tc.desc: 通过 command 设 true，节点 GetSolidLayerEnabled 返回 true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSolidLayerEnabled_True, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 200;
+    SurfaceNodeCommandHelper::Create(context, nodeId);
+    auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
+    ASSERT_NE(surfaceNode, nullptr);
+    EXPECT_FALSE(surfaceNode->GetSolidLayerEnabled());
+
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, true);
+    EXPECT_TRUE(surfaceNode->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_False
+ * @tc.desc: 通过 command 设 false，节点 GetSolidLayerEnabled 返回 false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSolidLayerEnabled_False, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 201;
+    SurfaceNodeCommandHelper::Create(context, nodeId);
+    auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    // 先设 true 再设 false，验证 false 生效
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, true);
+    ASSERT_TRUE(surfaceNode->GetSolidLayerEnabled());
+
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, false);
+    EXPECT_FALSE(surfaceNode->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_InvalidNodeId
+ * @tc.desc: 无效 nodeId 不崩溃，验证空节点保护分支
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceNodeCommandTest, SetSolidLayerEnabled_InvalidNodeId, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = static_cast<NodeId>(-1);
+    // 节点不存在时调用不应崩溃，参考 SetWatermarkEnabledTest 处理风格
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, true);
+    ASSERT_EQ(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId), nullptr);
+    SurfaceNodeCommandHelper::SetSolidLayerEnabled(context, nodeId, false);
+    ASSERT_EQ(context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId), nullptr);
+}
 } // namespace OHOS::Rosen

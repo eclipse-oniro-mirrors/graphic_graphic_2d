@@ -51,13 +51,10 @@ ohos_unittest("RSRenderServiceClientPropertyTest") {
   subsystem_name = "graphic"
   external_deps = [
     "c_utils:utils",
-    "egl:libEGL",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "image_framework:image_native",
-    "opengles:libGLES",
+    "image_framework:image",
   ]
 }
 

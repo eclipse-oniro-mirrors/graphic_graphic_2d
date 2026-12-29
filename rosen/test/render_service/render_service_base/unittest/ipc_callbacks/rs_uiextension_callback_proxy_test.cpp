@@ -24,10 +24,8 @@ using namespace testing::ext;
 namespace OHOS {
 namespace Rosen {
 
-#ifdef RS_ENABLE_UNI_RENDER
 constexpr auto code = static_cast<uint32_t>(RSIUIExtensionCallbackInterfaceCode::ON_UIEXTENSION);
 constexpr uint64_t userId = 0;
-#endif
 class RSUIExtensionCallbackProxyTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -41,11 +39,11 @@ void RSUIExtensionCallbackProxyTest::TearDownTestCase() {}
 void RSUIExtensionCallbackProxyTest::SetUp() {}
 void RSUIExtensionCallbackProxyTest::TearDown() {}
 
-#ifdef RS_ENABLE_UNI_RENDER
 /**
  * @tc.name: OnUIExtension001
  * @tc.desc: Verify the OnUIExtension
  * @tc.type:FUNC
+ * @tc.require: issueIAKP5Y
  */
 HWTEST_F(RSUIExtensionCallbackProxyTest, OnUIExtension001, TestSize.Level1)
 {
@@ -61,6 +59,7 @@ HWTEST_F(RSUIExtensionCallbackProxyTest, OnUIExtension001, TestSize.Level1)
  * @tc.name: OnUIExtension002
  * @tc.desc: Verify the OnUIExtension when SendRequest returns error
  * @tc.type:FUNC
+ * @tc.require: issueIAKP5Y
  */
 HWTEST_F(RSUIExtensionCallbackProxyTest, OnUIExtension002, TestSize.Level1)
 {
@@ -77,6 +76,7 @@ HWTEST_F(RSUIExtensionCallbackProxyTest, OnUIExtension002, TestSize.Level1)
  * @tc.name: OnUIExtension003
  * @tc.desc: Verify the OnUIExtension when remote object is nullptr
  * @tc.type:FUNC
+ * @tc.require: issueIAKP5Y
  */
 HWTEST_F(RSUIExtensionCallbackProxyTest, OnUIExtension003, TestSize.Level1)
 {
@@ -84,6 +84,5 @@ HWTEST_F(RSUIExtensionCallbackProxyTest, OnUIExtension003, TestSize.Level1)
     ASSERT_NE(onUIExtensionCallbackProxy, nullptr);
     onUIExtensionCallbackProxy->OnUIExtension(std::make_shared<RSUIExtensionData>(), userId);
 }
-#endif
 } // namespace Rosen
 } // namespace OHOS

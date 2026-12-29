@@ -25,13 +25,13 @@ ohos_unittest("RSRenderServiceBaseBackendTest") {
   sources = [
     "rs_surface_frame_ohos_gl_test.cpp",
     "rs_surface_frame_ohos_raster_test.cpp",
+    "rs_surface_frame_ohos_vulkan_test.cpp",
     "rs_surface_ohos_gl_test.cpp",
     "rs_surface_ohos_raster_test.cpp",
   ]
 
   if (graphic_2d_feature_enable_vulkan) {
     sources += [
-      "rs_surface_frame_ohos_vulkan_test.cpp",
       "rs_surface_ohos_vulkan_test.cpp",
       "surface_buffer_utils_test.cpp",
     ]
@@ -54,6 +54,8 @@ ohos_unittest("RSRenderServiceBaseBackendTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src",
     "$graphic_2d_root/rosen/include",
     "$graphic_2d_root/rosen/test/include",
+    "$graphic_2d_root/rosen/modules/render_service/core",
+    "$graphic_2d_root/rosen/modules/composer/hdi_backend/include",
     "$graphic_2d_root/rosen/modules/render_service",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
@@ -63,33 +65,32 @@ ohos_unittest("RSRenderServiceBaseBackendTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
   ]
 
   deps = [
-    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_base:render_service_base_src",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer:libcomposer",
   ]
 
   external_deps = [
     "c_utils:utils",
     "hilog:libhilog",
-    "hitrace:hitrace_meter",
     "init:libbegetutil",
-    "skia:skia_canvaskit",
     "vulkan-headers:vulkan_headers",
+    "skia:skia_canvaskit",
     "ffrt:libffrt",
     "egl:libEGL",
     "opengles:libGLES",
   ]
+  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
+    external_deps += [ "sensor:sensor_interface_native" ]
+  }
 
   if (graphic_2d_feature_enable_vulkan) {
     external_deps += [ "vulkan-loader:vulkan_loader" ]
   }
-
   subsystem_name = "graphic"
 }
 

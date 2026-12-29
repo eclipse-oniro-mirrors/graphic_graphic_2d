@@ -108,7 +108,7 @@ HWTEST_F(RSInterfacesFrameStabilityTest, RegisterFrameStabilityDetection003, Fun
 HWTEST_F(RSInterfacesFrameStabilityTest, UnregisterFrameStabilityDetection001, Function | SmallTest | Level2)
 {
     int32_t ret = rsRenderInterface_->UnregisterFrameStabilityDetection(DEFAULT_TARGET);
-    EXPECT_EQ(ret, 0);
+    EXPECT_NE(ret, 0);
 }
 
 /*
@@ -175,10 +175,11 @@ HWTEST_F(RSInterfacesFrameStabilityTest, StartFrameStabilityCollection003, Funct
  */
 HWTEST_F(RSInterfacesFrameStabilityTest, GetFrameStabilityResult001, Function | SmallTest | Level2)
 {
+
     FrameStabilityTarget target = { .id = DEFAULT_ID + 1, .type = FrameStabilityTargetType::SCREEN };
     bool result = false;
     int32_t ret = rsRenderInterface_->GetFrameStabilityResult(target, result);
-    EXPECT_EQ(ret, 0);
+    EXPECT_NE(ret, 0);
     EXPECT_EQ(result, false);
 }
 

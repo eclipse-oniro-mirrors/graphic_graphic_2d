@@ -13,14 +13,15 @@
  * limitations under the License.
  */
 
-#include "core/transaction/rs_interfaces.h"
 #include "gtest/gtest.h"
 
 #include "animation/rs_animation.h"
-#include "draw/paint.h"
+#include "core/transaction/rs_interfaces.h"
 #include "modifier_ng/custom/rs_content_style_modifier.h"
 #include "ui/rs_canvas_node.h"
+#include "ui/rs_ui_context_manager.h"
 #include "ui/rs_ui_director.h"
+#include "draw/paint.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -73,6 +74,15 @@ public:
         auto borderOutlineGap = rsNode->GetStagingProperties().GetOutlineDashGap();
         EXPECT_TRUE(borderOutlineWidth.IsNearEqual(params));
         EXPECT_TRUE(borderOutlineGap.IsNearEqual(params));
+    }
+
+    std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
     }
 };
 
@@ -2956,14 +2966,12 @@ HWTEST_F(RSCanvasNodeTest, SetandGetForegroundColor003, TestSize.Level1)
  */
 HWTEST_F(RSCanvasNodeTest, SetandGetBackgroundColor001, TestSize.Level1)
 {
-#ifdef USE_VIDEO_PROCESSING_ENGINE
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create();
     constexpr uint32_t colorValue = 0x034123;
     RSColor color = Color::FromArgbInt(colorValue);
     color.ConvertToP3ColorSpace();
     canvasNode->SetBackgroundColor(colorValue);
-    EXPECT_TRUE(colorValue == color.AsArgbInt());
-#endif
+    EXPECT_TRUE(canvasNode->GetStagingProperties().GetBackgroundColor() == color);
 }
 
 /**
@@ -2978,7 +2986,7 @@ HWTEST_F(RSCanvasNodeTest, SetandGetBackgroundColor002, TestSize.Level1)
     RSColor color = Color::FromArgbInt(colorValue);
     color.ConvertToP3ColorSpace();
     canvasNode->SetBackgroundColor(colorValue);
-    EXPECT_TRUE(colorValue == color.AsArgbInt());
+    EXPECT_TRUE(canvasNode->GetStagingProperties().GetBackgroundColor() == color);
 }
 
 /**
@@ -2993,7 +3001,7 @@ HWTEST_F(RSCanvasNodeTest, SetandGetBackgroundColor003, TestSize.Level1)
     RSColor color = Color::FromArgbInt(colorValue);
     color.ConvertToP3ColorSpace();
     canvasNode->SetBackgroundColor(colorValue);
-    EXPECT_TRUE(colorValue == color.AsArgbInt());
+    EXPECT_TRUE(canvasNode->GetStagingProperties().GetBackgroundColor() == color);
 }
 
 /**
@@ -3336,7 +3344,7 @@ HWTEST_F(RSCanvasNodeTest, SetBoundsChangedCallbackTest, TestSize.Level1)
 {
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create(false);
     ASSERT_TRUE(canvasNode != nullptr);
-    canvasNode->DrawOnNode(ModifierNG::RSModifierType::BOUNDS, [](std::shared_ptr<Drawing::Canvas>) {});
+    canvasNode->DrawOnNode(RSModifierType::BOUNDS, [](std::shared_ptr<Drawing::Canvas>) {});
     ASSERT_FALSE(canvasNode->recordingUpdated_);
     canvasNode->SetHDRPresent(true);
     canvasNode->SetBoundsChangedCallback([](const Rosen::Vector4f& vector4f) {});
@@ -3367,7 +3375,7 @@ HWTEST_F(RSCanvasNodeTest, CreateRenderNodeForTextureExportSwitch, TestSize.Leve
 HWTEST_F(RSCanvasNodeTest, DrawOnNode, TestSize.Level1)
 {
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create();
-    ModifierNG::RSModifierType type = ModifierNG::RSModifierType::INVALID;
+    RSModifierType type = RSModifierType::INVALID;
     DrawFunc func = [&](std::shared_ptr<Drawing::Canvas>) {};
     delete RSTransactionProxy::instance_;
     RSTransactionProxy::instance_ = nullptr;
@@ -3533,13 +3541,13 @@ HWTEST_F(RSCanvasNodeTest, DrawOnNode001, TestSize.Level1)
 {
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create();
     DrawFunc func = [&](std::shared_ptr<Drawing::Canvas>) {};
-    canvasNode->DrawOnNode(ModifierNG::RSModifierType::INVALID, func);
+    canvasNode->DrawOnNode(RSModifierType::INVALID, func);
     EXPECT_TRUE(RSTransactionProxy::instance_ != nullptr);
 
     canvasNode->BeginRecording(200, 300);
     delete RSTransactionProxy::instance_;
     RSTransactionProxy::instance_ = nullptr;
-    canvasNode->DrawOnNode(ModifierNG::RSModifierType::INVALID, func);
+    canvasNode->DrawOnNode(RSModifierType::INVALID, func);
     EXPECT_TRUE(RSTransactionProxy::instance_ == nullptr);
     RSTransactionProxy::instance_ = new RSTransactionProxy();
     EXPECT_TRUE(RSTransactionProxy::instance_ != nullptr);
@@ -3563,7 +3571,7 @@ HWTEST_F(RSCanvasNodeTest, DrawOnNode002, TestSize.Level1)
         canvas->DrawRect(rect);
         canvas->DetachBrush();
     };
-    canvasNode->DrawOnNode(ModifierNG::RSModifierType::BOUNDS, func);
+    canvasNode->DrawOnNode(RSModifierType::BOUNDS, func);
     EXPECT_TRUE(RSTransactionProxy::instance_ != nullptr);
 }
 
@@ -3671,8 +3679,8 @@ HWTEST_F(RSCanvasNodeTest, SetRSUIContextTest001, TestSize.Level1)
 {
     auto enable = RSSystemProperties::GetRSClientMultiInstanceEnabled();
     if (enable) {
-        auto uiDirector1 = RSUIDirector::Create(nullptr, nullptr);
-        auto uiDirector2 = RSUIDirector::Create(nullptr, nullptr);
+        auto uiDirector1 = CreateRSUIDirector();
+        auto uiDirector2 = CreateRSUIDirector();
         auto node = RSCanvasNode::Create();
         ASSERT_EQ(node->GetRSUIContext(), nullptr);
         ASSERT_NE(uiDirector1->GetRSUIContext(), nullptr);
@@ -3696,8 +3704,8 @@ HWTEST_F(RSCanvasNodeTest, SetRSUIContextTest002, TestSize.Level1)
 {
     auto enable = RSSystemProperties::GetRSClientMultiInstanceEnabled();
     if (enable) {
-        auto uiDirector1 = RSUIDirector::Create(nullptr, nullptr);
-        auto uiDirector2 = RSUIDirector::Create(nullptr, nullptr);
+        auto uiDirector1 = CreateRSUIDirector();
+        auto uiDirector2 = CreateRSUIDirector();
         auto node = RSCanvasNode::Create();
         ASSERT_EQ(node->GetRSUIContext(), nullptr);
         ASSERT_NE(uiDirector1->GetRSUIContext(), nullptr);
@@ -3720,8 +3728,8 @@ HWTEST_F(RSCanvasNodeTest, SetRSUIContextTest003, TestSize.Level1)
 {
     auto enable = RSSystemProperties::GetRSClientMultiInstanceEnabled();
     if (enable) {
-        auto uiDirector1 = RSUIDirector::Create(nullptr, nullptr);
-        auto uiDirector2 = RSUIDirector::Create(nullptr, nullptr);
+        auto uiDirector1 = CreateRSUIDirector();
+        auto uiDirector2 = CreateRSUIDirector();
         auto node = RSCanvasNode::Create();
         ASSERT_EQ(node->GetRSUIContext(), nullptr);
         ASSERT_NE(uiDirector1->GetRSUIContext(), nullptr);
@@ -3744,8 +3752,8 @@ HWTEST_F(RSCanvasNodeTest, SetRSUIContextTest004, TestSize.Level1)
 {
     auto enable = RSSystemProperties::GetRSClientMultiInstanceEnabled();
     if (enable) {
-        auto uiDirector1 = RSUIDirector::Create(nullptr, nullptr);
-        auto uiDirector2 = RSUIDirector::Create(nullptr, nullptr);
+        auto uiDirector1 = CreateRSUIDirector();
+        auto uiDirector2 = CreateRSUIDirector();
         auto node = RSCanvasNode::Create();
         ASSERT_EQ(node->GetRSUIContext(), nullptr);
         ASSERT_NE(uiDirector1->GetRSUIContext(), nullptr);
