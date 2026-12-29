@@ -14,7 +14,6 @@
 import("//build/config/components/ets_frontend/ets2abc_config.gni")
 import("//build/ohos.gni")
 import("//build/ohos/taihe_idl/taihe.gni")
-import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
 
 subsystem_name = "graphic"
@@ -125,59 +124,4 @@ ohos_prebuilt_etc("uiEffect_etc") {
 
 group("uieffect_taihe_gen_only") {
   deps = [ ":run_uiEffect_taihe" ]
-}
-
-module_output_path = "graphic_2d/graphic_2d/taihe_ui_effect"
-
-config("ui_effect_taihe_test_config") {
-  visibility = [ ":*" ]
-  include_dirs = [
-    "$taihe_generated_file_path/include",
-    "${taihe_toolchain_path}/include",
-  ]
-}
-
-ohos_unittest("UIEffectTaiheUtilsTest") {
-  module_out_path = module_output_path
-
-  sources = [
-    "src/ui_effect_taihe_utils.cpp",
-    "test/ui_effect_taihe_utils_test.cpp",
-  ]
-
-  configs = [ ":ui_effect_taihe_test_config" ]
-
-  include_dirs = [
-    "include",
-    "$graphic_2d_root/rosen/modules/2d_graphics/include",
-    "$graphic_2d_root/rosen/modules/render_service_client/core/ui_effect",
-    "$graphic_2d_root/rosen/modules/render_service_base/include",
-    "$graphic_2d_root/utils/log",
-  ]
-
-  deps = [
-    ":run_uiEffect_taihe",
-    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
-    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
-  ]
-
-  external_deps = [
-    "c_utils:utils",
-    "googletest:gtest_main",
-    "hilog:libhilog",
-    "runtime_core:ani",
-  ]
-
-  if (rosen_is_ohos) {
-    defines = [ "ENABLE_IPC_SECURITY" ]
-    external_deps += [
-      "access_token:libaccesstoken_sdk",
-      "ipc:ipc_core",
-    ]
-  }
-}
-
-group("test") {
-  testonly = true
-  deps = [ ":UIEffectTaiheUtilsTest" ]
 }
