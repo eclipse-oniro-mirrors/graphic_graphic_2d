@@ -17,6 +17,7 @@
 #define RS_SCREEN_MANAGER_AGENT_H
 
 #include "common/rs_event_def.h"
+#include "common/rs_live_direct_def.h"
 #include "ipc_callbacks/screen_change_callback.h"
 #include "ipc_callbacks/rs_iexposed_event_callback.h"
 #include "ipc_callbacks/active_screen_id_changed_callback.h"

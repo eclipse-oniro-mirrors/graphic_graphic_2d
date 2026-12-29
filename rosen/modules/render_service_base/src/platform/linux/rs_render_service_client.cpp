@@ -853,17 +853,17 @@ bool RSRenderServiceClient::AvcodecVideoGetRecent()
 int32_t RSRenderServiceClient::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
     sptr<Surface>& producerSurface)
 {
-    return {};
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
 }
 
 int32_t RSRenderServiceClient::ExitLiveDirectMode(ScreenId id)
 {
-    return {};
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
 }
 
 int32_t RSRenderServiceClient::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
 {
-    return {};
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
 }
 
 void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
