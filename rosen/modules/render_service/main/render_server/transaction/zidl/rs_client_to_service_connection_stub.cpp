@@ -853,7 +853,7 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-           if (config.queueSize == 0 || config.queueSize > SURFACE_MAX_QUEUE_SIZE) {
+            if (config.queueSize == 0 || config.queueSize > SURFACE_MAX_QUEUE_SIZE) {
                 RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE queueSize is invalid!");
                 ret = ERR_INVALID_DATA;
                 break;
