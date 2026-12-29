@@ -2960,7 +2960,7 @@ bool RSMarshallingHelper::SafeUnmarshallingDrawCmdList(Parcel& parcel, std::shar
                 return false;
             }
             if (hasAcquireFence) {
-                acquireFence = SyncFence::ReadFromMessageParcel(*parcelSurfaceBuffer, readSafeFdFunc);
+                acquireFence = RS_PROFILER_READ_SYNC_FENCE(*parcelSurfaceBuffer, readSafeFdFunc);
             }
             std::shared_ptr<Drawing::SurfaceBufferEntry> surfaceBufferEntry =
                 std::make_shared<Drawing::SurfaceBufferEntry>(surfaceBuffer, acquireFence);
