@@ -2821,7 +2821,6 @@ ErrCode RSClientToServiceConnection::GetBehindWindowFilterEnabled(bool& enabled)
         // Multiple users are performing the same operation temporarily
         ErrCode ret = conn->GetBehindWindowFilterEnabled(enabled);
         if (ret != ERR_OK) {
-            enabled = false;
             return ret;
         }
         break;
