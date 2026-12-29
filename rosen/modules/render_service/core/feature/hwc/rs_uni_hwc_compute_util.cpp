@@ -197,7 +197,7 @@ void RSUniHwcComputeUtil::DealWithNodeGravityOldVersion(RSSurfaceRenderNode& nod
         frameGravity == Gravity::TOP_LEFT) {
         return;
     }
- 
+
     // get current node's translate matrix and calculate gravity matrix.
     auto translateMatrix = Drawing::Matrix();
     translateMatrix.Translate(node.GetTotalMatrix().Get(Drawing::Matrix::Index::TRANS_X),
@@ -206,7 +206,7 @@ void RSUniHwcComputeUtil::DealWithNodeGravityOldVersion(RSSurfaceRenderNode& nod
     (void)RSPropertiesPainter::GetGravityMatrix(frameGravity,
         RectF {0.0f, 0.0f, boundsWidth, boundsHeight}, frameWidth, frameHeight, gravityMatrix);
     // create a canvas to calculate new dstRect and new srcRect
-    auto canvas = std::make_unique<Drawing::Canvas>(screenProperty.GetWidth(), screenProperty.GetHeight());
+    auto canvas = std::make_unique<Drawing::Canvas>(screenProperty.GetPhyWidth(), screenProperty.GetPhyHeight());
     canvas->ConcatMatrix(translateMatrix);
     canvas->ConcatMatrix(gravityMatrix);
     Drawing::Rect clipRect;
@@ -223,7 +223,6 @@ void RSUniHwcComputeUtil::DealWithNodeGravityOldVersion(RSSurfaceRenderNode& nod
     int32_t top = std::clamp<int32_t>(localRect.GetTop(), 0, frameHeight);
     int32_t width = std::clamp<int32_t>(localRect.GetWidth(), 0, frameWidth - left);
     int32_t height = std::clamp<int32_t>(localRect.GetHeight(), 0, frameHeight - top);
- 
     node.SetDstRect({newDstRect.GetLeft(), newDstRect.GetTop(), newDstRect.GetWidth(), newDstRect.GetHeight()});
     node.SetSrcRect({left, top, width, height});
 }
@@ -622,7 +621,7 @@ void RSUniHwcComputeUtil::UpdateHwcNodeVcldInfo(const std::shared_ptr<RSSurfaceR
     auto& parentProperty = parent->GetRenderProperties();
     auto cornerRadius = parentProperty.GetCornerRadius();
     auto maxCornerRadius = *std::max_element(std::begin(cornerRadius.data_), std::end(cornerRadius.data_));
-    if (maxCornerRadius == 0) {
+    if (std::fabs(maxCornerRadius) < std::numeric_limits<float>::epsilon()) {
         return;
     }
     auto parentGeo = parentProperty.GetBoundsGeometry();
@@ -633,7 +632,7 @@ void RSUniHwcComputeUtil::UpdateHwcNodeVcldInfo(const std::shared_ptr<RSSurfaceR
     if (parentAbsRect == hwcAbsRect && dstRect == parentAbsRect) {
         auto ratio = GetMaxAbsoluteRatioFromMatrix(hwcNode->GetTotalMatrix());
         auto maxRadius = maxCornerRadius * ratio;
-        if (maxRadius < hwcNode->GetVcldInfo().radius) {
+        if (maxRadius <= hwcNode->GetVcldInfo().radius) {
             return;
         }
         vcldInfo.enable = true;
@@ -650,7 +649,7 @@ void RSUniHwcComputeUtil::UpdateHwcNodeVcldInfo(const std::shared_ptr<RSSurfaceR
         surfaceParams->SetRRectForVCLD(vcldRoundRect);
     }
     RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " corner radius[%f]",
-        hwcNode->GetName().c_str(), hwcNode->GetId(), hwcNode->GetVcldInfo().radius);
+            hwcNode->GetName().c_str(), hwcNode->GetId(), hwcNode->GetVcldInfo().radius);
 }
 
 void RSUniHwcComputeUtil::UpdateHwcNodeProperty(const std::shared_ptr<RSSurfaceRenderNode>& hwcNode)
@@ -796,7 +795,7 @@ GraphicTransformType RSUniHwcComputeUtil::GetLayerTransform(RSSurfaceRenderNode&
                                "surfaceNodeRotation:[%d] consumerTransform:[%d] rotateEnum:[%d]",
                                node.GetId(), std::to_string(node.GetFixRotationByUser()).c_str(),
                                surfaceNodeRotation, consumerTransform, rotateEnum);
-            
+
     return rotateEnum;
 }
 
@@ -864,8 +863,8 @@ bool RSUniHwcComputeUtil::IsBlendNeedChildNode(RSRenderNode& node)
         property.GetMask() != nullptr ||
         property.GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE ||
         property.GetCompositingFilter() != nullptr ||
-        property.IsLightUpEffectValid() ||
         property.GetCoverageFilter() != nullptr ||
+        property.IsLightUpEffectValid() ||
         property.GetLinearGradientBlurPara() != nullptr ||
         property.IsNGBlenderValid() ||
         property.IsDynamicDimValid() ||
@@ -931,9 +930,9 @@ void RSUniHwcComputeUtil::UpdateLeftAndTopForDelegateMode(RSSurfaceRenderNode& n
 {
     if (node.GetDelegateMode()) {
         auto delegateSrcRect = node.GetDelegateSrcRect();
-        Drawing::Matrix delegatematTranslateMatrix;
-        delegatematTranslateMatrix.PostTranslate(delegateSrcRect.GetLeft(), delegateSrcRect.GetTop());
-        delegatematTranslateMatrix.MapRect(srcRect, srcRect);
+        Drawing::Matrix delegateModeTranslateMatrix;
+        delegateModeTranslateMatrix.PostTranslate(delegateSrcRect.GetLeft(), delegateSrcRect.GetTop());
+        delegateModeTranslateMatrix.MapRect(srcRect, srcRect);
     }
 }
 #undef CHECK_NULL_VOID
