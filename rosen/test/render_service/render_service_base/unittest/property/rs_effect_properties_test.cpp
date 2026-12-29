@@ -1608,6 +1608,12 @@ HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectOverflowGuards, TestSize.L
     constexpr float hugeBand = 3e38f;
     const RectI dirtyRect(10, 20, 100, 50);
 
+    // Verify valid scaled bounds continue through the normal path.
+    RSEffectProperties properties;
+    properties.SetCoverageNGFilter(MakePixelStretchFilter(5.f, 6.f, 7.f, 8.f));
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f),
+        RectI(5, 14, 113, 65));
+
     // Each SAFE_INT boundary condition triggers on its own with all preceding conditions false.
     const std::vector<Vector4f> safeIntStretchCases = {
         Vector4f(hugeBand, 0.f, 0.f, 0.f),   // left < SAFE_INT_MIN
