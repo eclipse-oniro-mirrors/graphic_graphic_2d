@@ -137,6 +137,7 @@ void RSCanvasModifiersDrawable::CreateProducerSurface(
     auto producerSurface = std::make_shared<RSSurfaceOhosVulkan>(surface);
     producerSurface->SetRenderContext(canvasModifiersContext->renderContext_);
     producerSurface->SetTimeOut(2); // Timeout 2ms
+    producerSurface->SetBufferFlushedByServer(true);
     producerSurface_ = producerSurface;
     drawCmdListCache_ = std::make_unique<std::vector<Drawing::DrawCmdListPtr>>();
 
@@ -252,7 +253,7 @@ bool RSCanvasModifiersDrawable::RequestBufferAndDrawHistory(int width, int heigh
     auto ohosSurface = std::static_pointer_cast<RSSurfaceOhos>(producerSurface_);
     auto renderFrame = ohosSurface->RequestFrame(width, height);
     if (renderFrame == nullptr) {
-        RS_LOGE("RSCanvasModifiersDrawable::RequestBufferAndDrawHistory: Null renderFrame, nodeId=%{public}" PRIu64
+        RS_LOGD("RSCanvasModifiersDrawable::RequestBufferAndDrawHistory: Null renderFrame, nodeId=%{public}" PRIu64
             ", width=%{public}d, height=%{public}d", nodeId_, width, height);
         return false;
     }
@@ -806,11 +807,20 @@ std::shared_ptr<RSCanvasModifiersDrawable> RSCanvasModifiersDraw::DetachDrawable
         if (drawable->bufferDirty_ && canvasModifiersContext_->gpuContext_ != nullptr) {
             canvasModifiersContext_->gpuContext_->Submit();
         }
-        auto bitmapFormat = Drawing::BitmapFormat { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
-        drawable->snapshotImage_ = drawable->GetImage(bitmapFormat, canvasModifiersContext_);
+        // The buffer is cancelled below and the image is drawn on another thread with another GPU context,
+        // so keep a copy of the content instead of an image that borrows the buffer's texture.
+        Drawing::Bitmap bitmap;
+        if (drawable->GetBitmap(bitmap, canvasModifiersContext_)) {
+            auto snapshotImage = std::make_shared<Drawing::Image>();
+            if (snapshotImage->BuildFromBitmap(bitmap)) {
+                drawable->snapshotImage_ = std::move(snapshotImage);
+            }
+        }
     }
-    if (drawable->bufferDirty_) {
-        std::static_pointer_cast<RSSurfaceOhosVulkan>(drawable->producerSurface_)->CancelBufferForCurrentFrame();
+    // Cached drawing surfaces belong to this thread's GPU context; drop them so the target instance
+    // recreates them with its own context.
+    if (drawable->producerSurface_ != nullptr) {
+        std::static_pointer_cast<RSSurfaceOhosVulkan>(drawable->producerSurface_)->ClearCachedBuffers();
     }
     drawable->drawingSurface_ = nullptr;
     drawable->bufferRequested_ = false;

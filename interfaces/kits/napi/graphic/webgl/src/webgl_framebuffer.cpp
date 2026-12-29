@@ -26,6 +26,16 @@
 namespace OHOS {
 namespace Rosen {
 using namespace std;
+namespace {
+void DeleteAttachment(WebGLAttachment* attachment)
+{
+    if (attachment != nullptr && attachment->IsTexture()) {
+        delete static_cast<AttachmentTexture*>(attachment);
+    } else {
+        delete attachment;
+    }
+}
+} // namespace
 napi_value WebGLFramebuffer::Constructor(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
@@ -76,7 +86,7 @@ WebGLFramebuffer::~WebGLFramebuffer()
 {
     auto it = attachments_.begin();
     while (it != attachments_.end()) {
-        delete it->second;
+        DeleteAttachment(it->second);
         it = attachments_.erase(it);
     }
 }
@@ -91,7 +101,7 @@ bool WebGLFramebuffer::AddAttachment(GLenum target, GLenum attachment, GLuint id
     LOGD("AddAttachment target %{public}u attachment [%{public}u %{public}u]", target, attachment, id);
     if (attachments_[attachment]) {
         DoDetachment(target, attachments_[attachment]);
-        delete attachments_[attachment];
+        DeleteAttachment(attachments_[attachment]);
     }
     attachments_[attachment] = attachmentObject;
     return true;
@@ -107,7 +117,7 @@ bool WebGLFramebuffer::AddAttachment(GLenum target, GLenum attachment, GLuint id
         attachment, id, textureTarget, level);
     if (attachments_[attachment]) {
         DoDetachment(target, attachments_[attachment]);
-        delete attachments_[attachment];
+        DeleteAttachment(attachments_[attachment]);
     }
     attachments_[attachment] = attachmentObject;
     attachmentObject->target = textureTarget;
@@ -149,7 +159,7 @@ void WebGLFramebuffer::RemoveAttachment(GLenum target, GLuint id, AttachmentType
         auto object = iter->second;
         if (object != nullptr && object->id == id && type == object->type) {
             DoDetachment(target, iter->second);
-            delete iter->second;
+            DeleteAttachment(iter->second);
             attachments_.erase(iter);
             break;
         }

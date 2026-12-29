@@ -59,6 +59,11 @@ std::vector<MemoryGraphic> RSRenderServiceClient::GetMemoryGraphicsByRenderPid(i
     return {};
 }
 
+uint64_t RSRenderServiceClient::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    return 0;
+}
+
 bool RSRenderServiceClient::SetWatermark(const std::string& name, std::shared_ptr<Media::PixelMap> watermark,
     uint32_t rowCount, uint32_t colCount)
 {

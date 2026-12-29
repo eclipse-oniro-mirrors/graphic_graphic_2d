@@ -56,8 +56,18 @@ using RequestCompositionType = enum class RequestComposition : int32_t {
     OFFLINE_VCLD_OFF = 6,
 };
 
+enum OperatorBit : uint64_t {
+    OPERATOR_BIT_VCLD = 1ULL << 0,
+    OPERATOR_BIT_ARSR = 1ULL << 1,
+};
+
+struct LayerStrategyWithOpr {
+    RequestCompositionType compositionType = RequestCompositionType::INVALID;
+    uint64_t operatorMask = ~0ULL;
+};
+
 using PreValidateFunc = int32_t (*)(uint32_t,
-    const std::vector<RequestLayerInfo> &, std::map<uint64_t, RequestCompositionType> &);
+    const std::vector<RequestLayerInfo> &, std::map<uint64_t, LayerStrategyWithOpr> &);
 using HandleEventFunc = int32_t (*)(uint32_t, uint32_t, const std::vector<int32_t>& eventData);
 using GetVcldEnabledInfoFunc = int32_t (*)(bool &);
 
@@ -67,7 +77,7 @@ public:
     static std::vector<RequestLayerInfo> CollectLayerInfo(
         const RSScreenRenderNode::SharedPtr screenRenderNode, uint32_t zOrder);
     bool PreValidate(ScreenId id, std::vector<RequestLayerInfo> infos,
-        std::map<uint64_t, RequestCompositionType> &strategy);
+        std::map<uint64_t, LayerStrategyWithOpr> &strategy);
     void HandleHwcEvent(uint32_t deviceId, uint32_t eventId, const std::vector<int32_t>& eventData);
     bool IsPrevalidateEnable();
 private:

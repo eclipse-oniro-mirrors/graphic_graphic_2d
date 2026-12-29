@@ -53,6 +53,11 @@ std::vector<MemoryGraphic> RSRenderServiceClient::GetMemoryGraphicsByRenderPid(i
     return {};
 }
 
+uint64_t RSRenderServiceClient::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    return 0;
+}
+
 bool RSRenderServiceClient::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {
     return {};

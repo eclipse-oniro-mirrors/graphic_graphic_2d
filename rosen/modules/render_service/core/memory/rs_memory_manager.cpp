@@ -1590,4 +1590,55 @@ void RSReclaimMemoryManager::InterruptReclaimTask(const std::string& sceneId)
     }
 }
 
+uint64_t MemoryManager::GetRenderServiceGLMemory(const Drawing::GPUContext* gpuContext)
+{
+    if (gpuContext == nullptr) {
+        RS_LOGW("GetRenderServiceGLMemory gpuContext is nullptr");
+        return 0;
+    }
+    std::unordered_map<pid_t, MemorySnapshotInfo> snapshotMap;
+    MemorySnapshot::Instance().GetMemorySnapshot(snapshotMap);
+    std::vector<pid_t> pids;
+    pid_t selfPid = getpid();
+    for (const auto& [pid, info] : snapshotMap) {
+        if (pid != 0 && pid != selfPid) {
+            pids.emplace_back(pid);
+        }
+    }
+
+    int64_t totalGLKB = MemoryTrackerGetGLByPid(getpid());
+    std::vector<MemoryGraphic> mems;
+    CountMemory(pids, gpuContext, mems);
+    float appGLKB = 0.0f;
+    for (const auto& mem : mems) {
+        appGLKB += mem.GetGpuMemorySize() / MEMUNIT_RATE;
+    }
+    int64_t rsGLKB = totalGLKB - static_cast<int64_t>(round(appGLKB));
+    RS_LOGI("GetRenderServiceGLMemory totalGLKB=%{public}" PRId64 "KB appGLKB=%{public}.2fKB rsGLKB=%{public}" PRId64
+            "KB", totalGLKB, appGLKB, rsGLKB);
+    if (rsGLKB < 0) {
+#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
+        for (pid_t pid : pids) {
+            Drawing::TraceMemoryDump gpuTracer("category", true);
+            Drawing::GPUResourceTag tag(pid, 0, 0, 0, "ReleaseUnlockGpuResource");
+            gpuContext->DumpMemoryStatisticsByTag(&gpuTracer, tag);
+            if (gpuTracer.GetGLMemorySizeExcludeDMA() <= 0.0f) {
+                continue;
+            }
+            DfxString log;
+            gpuTracer.LogOutput(log);
+            gpuTracer.LogTotals(log);
+            std::string detail = "pid=" + std::to_string(pid) + " " + log.GetString();
+            for (size_t pos = 0; pos < detail.size();) {
+                size_t end = std::min(detail.find('\n', pos), detail.size());
+                RS_LOGE("GetRenderServiceGLMemory %{public}s", detail.substr(pos, end - pos).c_str());
+                pos = end + 1;
+            }
+        }
+#endif
+        return 0;
+    }
+    return static_cast<uint64_t>(rsGLKB);
+}
+
 } // namespace OHOS::Rosen

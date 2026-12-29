@@ -144,7 +144,7 @@ public:
     bool GetEnableDynamicMode() const { return enableDynamicMode_; }
     void SetEnableDynamicMode(bool enableDynamicMode) { enableDynamicMode_ = enableDynamicMode; }
 
-    bool IsDelayMode() const { return isDelayMode_; }
+    bool IsDelayMode() const { return isDelayMode_.load(); }
 
     int64_t GetRsPhaseOffset() const { return rsPhaseOffset_.load(); }
     int64_t GetAppPhaseOffset() const { return appPhaseOffset_.load(); }
@@ -189,6 +189,7 @@ private:
     bool hgmAbilityEnabled_ = true;
     std::unique_ptr<XMLParser> mParser_ = nullptr;
     std::shared_ptr<PolicyConfigData> mPolicyConfigData_ = nullptr;
+    std::atomic<bool> policyEnabled_ { false };
     std::shared_ptr<PolicyConfigVisitor> mPolicyConfigVisitor_ = nullptr;
 
     mutable std::mutex listMutex_;
@@ -211,7 +212,7 @@ private:
     std::atomic<uint64_t> vsyncId_{ 0 };
     std::atomic<bool> isForceRefresh_{ false };
     std::atomic<uint64_t> fastComposeTimeStampDiff_{ 0 };
-    bool isDelayMode_ = true;
+    std::atomic<bool> isDelayMode_{ true };
     bool ltpoEnabled_ = false;
     std::atomic<bool> isLtpoMode_{ false };
     uint32_t maxTE_ = 0;

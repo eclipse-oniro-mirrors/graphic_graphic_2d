@@ -132,6 +132,7 @@ void RSCanvasModifiersDrawAgent::MoveDrawableTo(NodeId nodeId, std::shared_ptr<R
     if (targetCanvasModifiersDraw == canvasModifiersDraw_) {
         return;
     }
+    RS_LOGI("RSCanvasModifiersDrawAgent::MoveDrawableTo, nodeId=%{public}" PRIu64, nodeId);
     std::shared_ptr<RSCanvasModifiersDrawable> drawable;
     canvasModifiersDraw_->PostSyncTask([canvasModifiersDraw = canvasModifiersDraw_, nodeId, &drawable] {
         drawable = canvasModifiersDraw->DetachDrawable(nodeId);

@@ -50,8 +50,10 @@ public:
         atlasInfo_.mode = std::clamp(atlasInfo_.mode, ATLAS_FRAME_MASK_MODE_MIN, ATLAS_FRAME_MASK_MODE_MAX);
         atlasInfo_.rows = std::max(atlasInfo_.rows, ATLAS_FRAME_MASK_ROWS_MIN);
         atlasInfo_.cols = std::max(atlasInfo_.cols, ATLAS_FRAME_MASK_COLS_MIN);
-        atlasInfo_.totalFrame = std::clamp(atlasInfo_.totalFrame,
-            ATLAS_FRAME_MASK_TOTAL_FRAME_MIN, atlasInfo_.rows * atlasInfo_.cols);
+        // int64_t capacity: int32 rows*cols may overflow and break std::clamp precondition
+        const int64_t capacity = static_cast<int64_t>(atlasInfo_.rows) * atlasInfo_.cols;
+        atlasInfo_.totalFrame = static_cast<int32_t>(
+            std::clamp<int64_t>(atlasInfo_.totalFrame, ATLAS_FRAME_MASK_TOTAL_FRAME_MIN, capacity));
         atlasInfo_.rows = std::min(atlasInfo_.rows, atlasInfo_.totalFrame);
         atlasInfo_.cols = std::min(atlasInfo_.cols, atlasInfo_.totalFrame);
         atlasInfo_.frameWidth = UIEffect::GetLimitedPara(atlasInfo_.frameWidth, ATLAS_FRAME_MASK_FRAME_WIDTH_LIMITS);

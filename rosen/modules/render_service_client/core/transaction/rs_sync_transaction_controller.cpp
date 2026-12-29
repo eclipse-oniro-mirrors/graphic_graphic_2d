@@ -48,6 +48,7 @@ RSSyncTransactionController::RSSyncTransactionController() : rsTransaction_(std:
 
 std::shared_ptr<RSTransaction> RSSyncTransactionController::GetRSTransaction()
 {
+    std::unique_lock<std::mutex> lock(mutex_);
     if (!needCloseSync_) {
         return nullptr;
     }
@@ -76,6 +77,7 @@ void RSSyncTransactionController::OpenSyncTransaction(
 
 void RSSyncTransactionController::CloseSyncTransaction(std::shared_ptr<AppExecFwk::EventHandler> handler)
 {
+    std::unique_lock<std::mutex> lock(mutex_);
     if (!needCloseSync_) {
         return;
     }
@@ -84,10 +86,7 @@ void RSSyncTransactionController::CloseSyncTransaction(std::shared_ptr<AppExecFw
     if (rsTransaction_) {
         rsTransaction_->CloseSyncTransaction(handler);
     }
-    {
-        std::unique_lock<std::mutex> lock(mutex_);
-        needCloseSync_ = false;
-    }
+    needCloseSync_ = false;
 }
 } // namespace Rosen
 } // namespace OHOS

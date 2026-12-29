@@ -134,10 +134,10 @@ static const std::array<RSDrawable::Generator, GEN_LUT_SIZE> g_drawableGenerator
     // FG properties in Bounds clip
     nullptr,                                                         // FG_SAVE_BOUNDS,
     nullptr,                                                         // FG_CLIP_TO_BOUNDS,
-    nullptr,                                                         // BINARIZATION,
+    RSBinarizationDrawable::OnGenerate,                              // BINARIZATION,
     RSColorFilterDrawable::OnGenerate,                               // COLOR_FILTER,
-    nullptr,                                                         // LIGHT_UP_EFFECT,
-    nullptr,                                                         // DYNAMIC_DIM,
+    RSLightUpEffectDrawable::OnGenerate,                             // LIGHT_UP_EFFECT,
+    RSDynamicDimDrawable::OnGenerate,                                // DYNAMIC_DIM,
     RSCompositingFilterDrawable::OnGenerate,                         // COMPOSITING_FILTER,
     RSForegroundColorDrawable::OnGenerate,                           // FOREGROUND_COLOR,
     RSForegroundShaderDrawable::OnGenerate,                          // FOREGROUND_SHADER,
@@ -184,7 +184,7 @@ static uint8_t CalculateDrawableVecStatus(RSRenderNode& node, const RSDrawable::
     }
 
     if (HasPropertyDrawableInRange(drawableVec, RSDrawableSlot::CONTENT_BEGIN, RSDrawableSlot::CONTENT_END) ||
-        node.IsBufferDirty()) {
+        node.HasClientRenderBuffer()) {
         nodeNotEmpty = true;
         result |= DrawableVecStatus::FRAME_NOT_EMPTY;
     }
@@ -442,6 +442,9 @@ std::unordered_set<RSDrawableSlot> RSDrawable::CalculateDirtySlotsNG(
     }
 
     if (dirtyTypes.test(static_cast<size_t>(ModifierNG::RSModifierType::COMPOSITING_FILTER))) {
+        dirtySlots.emplace(RSDrawableSlot::LIGHT_UP_EFFECT);
+        dirtySlots.emplace(RSDrawableSlot::BINARIZATION);
+        dirtySlots.emplace(RSDrawableSlot::DYNAMIC_DIM);
         dirtySlots.emplace(RSDrawableSlot::COLOR_FILTER);
     }
 
@@ -530,11 +533,12 @@ bool RSDrawable::UpdateDirtySlots(
 
 void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, const Vec &drawableVec)
 {
-    auto &sptrStretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
-    if (sptrStretchDrawable) {
-        auto pixelStretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(sptrStretchDrawable);
+    auto &coverageDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
+    if (coverageDrawable) {
+        auto coverageFilterDrawable =
+            std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(coverageDrawable);
         // Skip OnUpdate: the drawable is not drawn, so stagingFilter_ is not needed.
-        pixelStretchDrawable->SetFusedSkip(true);
+        coverageFilterDrawable->SetFusedSkip(true);
     }
 }
 
@@ -567,33 +571,33 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
 
     auto &filterDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER));
     auto bgFilterDrawable = std::static_pointer_cast<RSBackgroundFilterDrawable>(filterDrawable);
-    auto &stretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
-    auto pixelStretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(stretchDrawable);
+    auto &coverageDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
+    auto coverageFilterDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(coverageDrawable);
 
     const auto& properties = node.GetRenderProperties();
-    const auto bgFilter = properties.GetBackgroundFilter();
-    const auto bgDrawingFilter = (bgFilter && bgFilter->IsDrawingFilter())
-        ? std::static_pointer_cast<RSDrawingFilter>(bgFilter) : nullptr;
+    const auto& bgFilter = properties.GetBackgroundFilter();
+    auto* bgDrawingFilter = (bgFilter && bgFilter->IsDrawingFilter())
+        ? static_cast<RSDrawingFilter*>(bgFilter.get()) : nullptr;
     const auto coverageNGFilter = properties.GetCoverageNGFilter();
     const bool isTargetFilter = bgDrawingFilter != nullptr &&
-        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA) != nullptr &&
-        bgDrawingFilter->GetNGRenderFilter() == nullptr &&
         coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-        RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType());
+        RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType()) &&
+        bgDrawingFilter->GetNGRenderFilter() == nullptr &&
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA) != nullptr;
 
     if (isTargetFilter && CanFusePixelStretch(drawableVec) && bgFilterDrawable->FuzePixelStretch(node)) {
-        pixelStretchDrawable->SetFusedSkip(true);
+        coverageFilterDrawable->SetFusedSkip(true);
 #ifdef USE_PRIMITIVE
-        pixelStretchDrawable->SetDirty();
+        coverageFilterDrawable->SetDirty();
 #endif
         return true;
     }
 
     bgFilterDrawable->RemovePixelStretch();
-    if (pixelStretchDrawable->IsFusedSkip()) {
-        pixelStretchDrawable->OnUpdate(node);
+    if (coverageFilterDrawable->IsFusedSkip()) {
+        coverageFilterDrawable->OnUpdate(node);
 #ifdef USE_PRIMITIVE
-        pixelStretchDrawable->SetDirty();
+        coverageFilterDrawable->SetDirty();
 #endif
     }
     return false;

@@ -16,6 +16,7 @@
 #ifndef ROSEN_ENGINE_CORE_ANIMATION_RS_SPRING_MODEL_H
 #define ROSEN_ENGINE_CORE_ANIMATION_RS_SPRING_MODEL_H
 
+#include <cmath>
 #include <vector>
 
 #include "common/rs_atlas_info.h"
@@ -189,7 +190,8 @@ public:
                 (coeffScaleAlt <= minimumAmplitude) ? 0 : (log(coeffScaleAlt / minimumAmplitude) / -coeffDecayAlt_);
             estimatedDuration = fmax(durationMain, durationAlt);
         }
-        return std::clamp(estimatedDuration, SPRING_MIN_DURATION, SPRING_MAX_DURATION);
+        return std::isfinite(estimatedDuration) ?
+            std::clamp(estimatedDuration, SPRING_MIN_DURATION, SPRING_MAX_DURATION) : 0.0f;
     }
 
     // Determine whether the direction of velocity will change.

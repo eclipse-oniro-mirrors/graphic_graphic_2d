@@ -284,9 +284,10 @@ const std::unordered_map<RSNGEffectType, BlenderMaker> blenderMakerLUT = {
 };
 } // namespace
 
-std::shared_ptr<Drawing::RuntimeEffect> RSBlenderDrawableUtils::dynamicBrightnessBlenderEffect_ = nullptr;
-std::shared_ptr<Drawing::RuntimeEffect> RSBlenderDrawableUtils::dynamicBrightnessLinearBlenderEffect_ = nullptr;
-std::shared_ptr<Drawing::RuntimeEffect> RSBlenderDrawableUtils::hdrDarkenBlenderEffect_ = nullptr;
+thread_local std::shared_ptr<Drawing::RuntimeEffect> RSBlenderDrawableUtils::dynamicBrightnessBlenderEffect_ = nullptr;
+thread_local std::shared_ptr<Drawing::RuntimeEffect> RSBlenderDrawableUtils::dynamicBrightnessLinearBlenderEffect_ =
+    nullptr;
+thread_local std::shared_ptr<Drawing::RuntimeEffect> RSBlenderDrawableUtils::hdrDarkenBlenderEffect_ = nullptr;
 
 std::shared_ptr<Drawing::Blender> RSBlenderDrawableUtils::MakeBlenderFromNG(
     const std::shared_ptr<RSNGRenderBlenderBase>& blender)

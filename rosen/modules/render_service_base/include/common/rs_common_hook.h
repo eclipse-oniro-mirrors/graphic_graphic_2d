@@ -45,6 +45,9 @@ public:
     void SetForceSRGBOutput(bool isForceSRGBOutput);
     bool IsForceSRGBOutputEnabled() const;
 
+    void SetCheckHDRBrightnessPermissionEnabled(bool enabled);
+    bool IsCheckHDRBrightnessPermissionEnabled() const;
+
     void SetTvPlayerBundleName(const std::string& bundleName);
     const std::string& GetTvPlayerBundleName() const;
 
@@ -90,6 +93,8 @@ private:
 
     // force sRGB output, disable color management
     std::atomic<bool> isForceSRGBOutput_{false};
+
+    bool isCheckHDRBrightnessPermissionEnabled_{false};
 
     std::string tvPlayerBundleName_;
 

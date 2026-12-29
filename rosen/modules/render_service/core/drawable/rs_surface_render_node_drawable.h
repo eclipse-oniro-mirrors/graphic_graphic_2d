@@ -152,6 +152,14 @@ public:
         return relatedSourceNodeCache_ != nullptr;
     }
 
+    bool IsIntersectWithDrawRegion(const RectI& rect) const
+    {
+        Drawing::RectI dstRectI(rect.GetLeft(), rect.GetTop(), rect.GetRight(), rect.GetBottom());
+        Drawing::Region dstRegion;
+        dstRegion.SetRect(dstRectI);
+        return curSurfaceDrawRegion_.IsIntersects(dstRegion);
+    }
+
 private:
     explicit RSSurfaceRenderNodeDrawable(std::shared_ptr<const RSRenderNode>&& node);
     void OnGeneralProcess(RSPaintFilterCanvas& canvas, RSSurfaceRenderParams& surfaceParams,
@@ -218,6 +226,9 @@ private:
 
     int GetMaxRenderSizeForRotationOffscreen(int& offscreenWidth, int& offscreenHeight);
     void ApplyCanvasScalingIfDownscaleEnabled();
+#ifdef OHOS_PLATFORM
+    void MarkSkipJankAnimatorFrame();
+#endif
     void SetCulledNodesToCanvas(RSPaintFilterCanvas* canvas, const RSSurfaceRenderParams* surfaceParams);
     NodeId GetWhiteListPersistentId(const RSSurfaceRenderParams& surfaceParam, const RSPaintFilterCanvas& canvas);
 

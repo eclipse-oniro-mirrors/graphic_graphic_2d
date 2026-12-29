@@ -16,6 +16,8 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_TIMING_PROTOCOL_H
 #define RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_TIMING_PROTOCOL_H
 
+#include <cmath>
+
 #include "common/rs_common_def.h"
 #include "rs_frame_rate_range.h"
 
@@ -54,7 +56,7 @@ public:
 
     void SetSpeed(float speed)
     {
-        speed_ = speed;
+        speed_ = std::isfinite(speed) ? speed : 1.0f;
     }
 
     void SetRepeatCount(int repeatCount)

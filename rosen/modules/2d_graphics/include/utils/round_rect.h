@@ -55,6 +55,7 @@ public:
      */
     inline void Offset(scalar dx, scalar dy);
     inline bool IsSimpleRoundRect() const;
+    bool IsSimpleFieldByteValid() const;
     inline scalar GetSimpleX() const;
     inline scalar GetSimpleY() const;
 

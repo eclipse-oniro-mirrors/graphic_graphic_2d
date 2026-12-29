@@ -634,6 +634,7 @@ void RSSurfaceRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target
         dirtyType_.reset(RSRenderParamsDirtyType::LAYER_INFO_DIRTY);
     }
     targetSurfaceParams->windowInfo_ = windowInfo_;
+    targetSurfaceParams->screenId_ = screenId_;
 #ifndef ROSEN_CROSS_PLATFORM
     if (dirtyType_.test(RSRenderParamsDirtyType::BUFFER_INFO_DIRTY)) {
         targetSurfaceParams->buffer_ = buffer_;
@@ -695,6 +696,7 @@ void RSSurfaceRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target
     targetSurfaceParams->uifirstParams_.cacheType = uifirstParams_.cacheType;
     targetSurfaceParams->uifirstParams_.parentEnabled = uifirstParams_.parentEnabled;
     targetSurfaceParams->uifirstParams_.startingWindowId = uifirstParams_.startingWindowId;
+    targetSurfaceParams->uifirstParams_.uifirstContentReady = uifirstParams_.uifirstContentReady;
     targetSurfaceParams->uifirstParams_.childrenDirtyRect = uifirstParams_.childrenDirtyRect;
     targetSurfaceParams->isOccludedByFilterCache_ = isOccludedByFilterCache_;
     targetSurfaceParams->leashPersistentId_ = leashPersistentId_;
@@ -913,6 +915,20 @@ void RSSurfaceRenderParams::SetSurfaceBufferOpaque(bool isOpaque)
 bool RSSurfaceRenderParams::GetSurfaceBufferOpaque() const
 {
     return isSurfaceBufferOpaque_;
+}
+
+void RSSurfaceRenderParams::SetScreenId(ScreenId screenId)
+{
+    if (screenId_ == screenId) {
+        return;
+    }
+    screenId_ = screenId;
+    needSync_ = true;
+}
+
+ScreenId RSSurfaceRenderParams::GetScreenId() const
+{
+    return screenId_;
 }
 
 void RSSurfaceRenderParams::SetAppRotationCorrection(ScreenRotation appRotationCorrection)

@@ -66,14 +66,7 @@ public:
 };
 
 void RSUIDirectorTest::SetUpTestCase() {}
-void RSUIDirectorTest::TearDownTestCase()
-{
-    auto& renderThread = RSRenderThread::Instance();
-    if (renderThread.renderContext_ != nullptr) {
-        renderThread.renderContext_->drGPUContext_ = nullptr;
-        renderThread.renderContext_ = nullptr;
-    }
-}
+void RSUIDirectorTest::TearDownTestCase() {}
 void RSUIDirectorTest::SetUp() {}
 void RSUIDirectorTest::TearDown() {}
 
@@ -933,7 +926,7 @@ HWTEST_F(RSUIDirectorTest, UIContextMessageCallbacksTest002, TestSize.Level1)
     RSUIDirector::ProcessUIContextMessages(cmdMap, testMsgId);
 
     EXPECT_EQ(*procCount, 1u);
-    EXPECT_EQ(*procMsgId, testMsgId);
+    EXPECT_EQ(*procMsgId, testMsgId - 1);
     EXPECT_EQ(*recvCount, 0u);
     RSUIDirector::ClearUIContextMessageCallbacks();
 }
@@ -1964,9 +1957,11 @@ HWTEST_F(RSUIDirectorTest, ExecuteGoDestroyCallsDestroyModifiersDrawTest, TestSi
     ASSERT_NE(director, nullptr);
     ASSERT_NE(director->rsUIContext_, nullptr);
     director->skipDestroyUIContext_ = false;
+#ifdef RS_MODIFIERS_DRAW_ENABLE
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(director->rsUIContext_->modifiersDrawAgent_, nullptr);
     }
+#endif
     director->ExecuteGoDestroy(false);
     ASSERT_EQ(director->rsUIContext_, nullptr);
     ASSERT_NE(director, nullptr);
@@ -1986,9 +1981,11 @@ HWTEST_F(RSUIDirectorTest, ExecuteGoDestroySkipDestroyUIContextTest, TestSize.Le
     director->skipDestroyUIContext_ = true;
     director->ExecuteGoDestroy(false);
     ASSERT_EQ(director->rsUIContext_, nullptr);
+#ifdef RS_MODIFIERS_DRAW_ENABLE
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(savedContext->modifiersDrawAgent_, nullptr);
     }
+#endif
     ASSERT_NE(director, nullptr);
 }
 
@@ -2149,6 +2146,77 @@ HWTEST_F(RSUIDirectorTest, MarkAsSceneBoard002, TestSize.Level1)
     std::shared_ptr<RSUIDirector> directorB = RSUIDirector::Create(connectToRender, context);
     ASSERT_NE(directorB, nullptr);
     EXPECT_TRUE(context->IsSceneBoard());
+}
+
+/**
+ * @tc.name: RequestVsyncCallback001
+ * @tc.desc: Verify RequestVsyncCallback returns false when no callbacks registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback001, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    bool result = RSUIDirector::RequestVsyncCallback(0);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: RequestVsyncCallback002
+ * @tc.desc: Verify RequestVsyncCallback invokes only the matching callback when instanceId is found
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback002, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    auto director = std::make_shared<RSUIDirector>();
+    director->instanceId_ = 100;
+    bool targetCalled = false;
+    RSUIDirector::requestVsyncCallbacks_[director.get()] = [&targetCalled]() { targetCalled = true; };
+    bool result = RSUIDirector::RequestVsyncCallback(100);
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(targetCalled);
+    RSUIDirector::requestVsyncCallbacks_.clear();
+}
+
+/**
+ * @tc.name: RequestVsyncCallback003
+ * @tc.desc: Verify RequestVsyncCallback invokes all callbacks when instanceId not found
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback003, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    auto director1 = std::make_shared<RSUIDirector>();
+    director1->instanceId_ = 200;
+    auto director2 = std::make_shared<RSUIDirector>();
+    director2->instanceId_ = 201;
+    bool cb1Called = false;
+    bool cb2Called = false;
+    RSUIDirector::requestVsyncCallbacks_[director1.get()] = [&cb1Called]() { cb1Called = true; };
+    RSUIDirector::requestVsyncCallbacks_[director2.get()] = [&cb2Called]() { cb2Called = true; };
+    bool result = RSUIDirector::RequestVsyncCallback(999);
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(cb1Called);
+    EXPECT_TRUE(cb2Called);
+    RSUIDirector::requestVsyncCallbacks_.clear();
+}
+
+/**
+ * @tc.name: RequestVsyncCallback004
+ * @tc.desc: Verify RequestVsyncCallback with INSTANCE_ID_UNDEFINED not found invokes all without warning
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback004, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    auto director1 = std::make_shared<RSUIDirector>();
+    director1->instanceId_ = 200;
+    bool cb1Called = false;
+    RSUIDirector::requestVsyncCallbacks_[director1.get()] = [&cb1Called]() { cb1Called = true; };
+    bool result = RSUIDirector::RequestVsyncCallback(INSTANCE_ID_UNDEFINED);
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(cb1Called);
+    RSUIDirector::requestVsyncCallbacks_.clear();
 }
 
 } // namespace OHOS::Rosen

@@ -134,70 +134,70 @@ public:
 
     /**
      * @brief Gets the rotationY of modifier.
-     * 
+     *
      * @return A float representing the rotation of y-axis.
      */
     float GetRotationY() const;
 
     /**
      * @brief Gets the distance of the camera.
-     * 
+     *
      * @return The distance of the camera.
      */
     float GetCameraDistance() const;
 
     /**
      * @brief Gets the translate of modifier on the x and y axes.
-     * 
+     *
      * @return A Vector2f object representing the translation distance.
      */
     Vector2f GetTranslate() const;
 
     /**
      * @brief Gets the translate of modifier on the z-axis.
-     * 
+     *
      * @return A float representing the translation distance on the z-axis.
      */
     float GetTranslateZ() const;
 
     /**
      * @brief Gets the scale of modifier.
-     * 
+     *
      * @return A Vector2f object representing the scale  on the x and y axes.
      */
     Vector2f GetScale() const;
 
     /**
      * @brief Gets the scale of modifier on the z-axis.
-     * 
+     *
      * @return A float representing the scale on the z-axis.
      */
     float GetScaleZ() const;
 
     /**
      * @brief Gets the skew of modifier.
-     * 
+     *
      * @return A Vector3f object representing the skew.
      */
     Vector3f GetSkew() const;
 
     /**
      * @brief Gets the perspective of modifier.
-     * 
+     *
      * @return A Vector4f object representing the perspective.
      */
     Vector4f GetPersp() const;
 
     /**
      * @brief Gets the alpha of modifier.
-     * 
+     *
      * @return The alpha of the modifier.
      */
     float GetAlpha() const;
 
     /**
      * @brief Gets the offscreen alpha of modifier.
-     * 
+     *
      * @return true if offscreen alpha is enabled; false otherwise.
      */
     bool GetAlphaOffscreen() const;
@@ -504,6 +504,13 @@ public:
      * @return The light up effect degree.
      */
     float GetLightUpEffectDegree() const;
+
+    /**
+     * @brief Gets the degree of dynamic dimension.
+     *
+     * @return The dynamic dimension degree.
+     */
+    float GetDynamicDimDegree() const;
 
     /**
      * @brief Gets the transformation progress of the meteor animation effect.

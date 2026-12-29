@@ -44,6 +44,7 @@
 #include "drawable/rs_render_node_drawable_adapter.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
 #include <fstream>
+#include "feature/distortion_correction/rs_distortion_correction.h"
 #include "rs_multi_display_feature_param.h"
 #endif
 
@@ -992,6 +993,42 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
         EXPECT_TRUE(params->IsEqualVsyncPeriod());
     }
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+/**
+ * @tc.name: OnDrawDistortionScreenIdFromParams
+ * @tc.desc: PrepareForDraw records the screen id used for the per-frame distortion query from the render params,
+ *           so the plugin is always asked about the screen the drawable belongs to
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawDistortionScreenIdFromParams, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    Drawing::Canvas canvas;
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->mirrorSourceDrawable_.reset();
+    params->compositeType_ = CompositeType::UNI_RENDER_COMPOSITE;
+
+    auto& manager = RSDistortionCorrectionManager::Instance();
+    const auto savedApi = manager.plugin_;
+    const size_t savedAttempts = manager.loadAttempts_;
+    manager.loadAttempts_ = 1;
+    // Unavailable plugin keeps the frame on the non-distortion path regardless of the query result.
+    manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+
+    screenDrawable_->curDisplayScreenId_ = INVALID_SCREEN_ID;
+    screenDrawable_->OnDraw(canvas);
+
+    // The screen id is derived from params before the frame request, so it is updated even if the
+    // frame request fails in the UT environment.
+    EXPECT_EQ(screenDrawable_->curDisplayScreenId_, params->GetScreenId());
+
+    manager.plugin_ = savedApi;
+    manager.loadAttempts_ = savedAttempts;
+}
+#endif
 
 /**
  * @tc.name: OnDraw008
@@ -2746,6 +2783,90 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameWithInterpolationEnabled, T
     ASSERT_EQ(result, nullptr);
 
     ASSERT_TRUE(WriteAndLoadInterpUtConfig(false));
+    CleanUpUniRenderEngine();
+}
+
+namespace {
+const std::string CROSS_DOMAIN_UT_XML_PATH = "rs_screen_render_node_cross_domain_ut_config.xml";
+
+bool WriteAndLoadCrossDomainUtConfig(const bool crossDomainSwitch, const ScreenId screenId)
+{
+    std::string switchStr = crossDomainSwitch ? "true" : "false";
+    std::string content = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Configs>"
+        "<multi_display_features>"
+        "<cross_domain_feature name=\"switch\" value=\"" + switchStr + "\">"
+        "<params displayId=\"" + std::to_string(screenId) + "\"/>"
+        "</cross_domain_feature>"
+        "</multi_display_features></Configs>";
+    std::ofstream file(CROSS_DOMAIN_UT_XML_PATH);
+    if (!file.is_open()) {
+        return false;
+    }
+    file << content;
+    file.close();
+    return RSMultiDisplayFeatureParam::Load(CROSS_DOMAIN_UT_XML_PATH);
+}
+} // namespace
+
+/**
+ * @tc.name: RequestFrameCrossDomainNotUseHebc
+ * @tc.desc: If cross domain feature is enabled and the screen is in cross domain,
+ *           RequestFrame must request the frame with hebc disabled; otherwise hebc is kept
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameCrossDomainNotUseHebc, TestSize.Level1)
+{
+    class MockHebcRSSurfaceOhos : public RSSurfaceOhos {
+    public:
+        MockHebcRSSurfaceOhos() : RSSurfaceOhos(nullptr) {}
+        bool IsValid() const override { return true; }
+        void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+        std::unique_ptr<RSSurfaceFrame> RequestFrame(
+            int32_t width, int32_t height, uint64_t uiTimestamp, bool useAFBC, bool isProtected) override
+        {
+            requestFrameCalled_ = true;
+            lastUseAFBC_ = useAFBC;
+            return nullptr;
+        }
+        bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
+        uint32_t GetQueueSize() const override { return 0; }
+        void ClearBuffer() override {}
+        void ResetBufferAge() override {}
+        void SetSurfaceBufferUsage(uint64_t usage) override {}
+        void SetSurfacePixelFormat(int32_t pixelFormat) override {}
+        sptr<SurfaceBuffer> GetCurrentBuffer() override { return nullptr; }
+
+        bool requestFrameCalled_ = false;
+        bool lastUseAFBC_ = true;
+    };
+
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
+    ASSERT_NE(processor, nullptr);
+    auto mockSurface = std::make_shared<MockHebcRSSurfaceOhos>();
+    screenDrawable_->surface_ = mockSurface;
+    screenDrawable_->surfaceCreated_ = true;
+    params->SetNewPixelFormat(screenDrawable_->GetLastPixelFormat());
+
+    screenDrawable_->isCrossDomainChecked_ = false;
+    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(true, params->GetScreenId()));
+    auto result = screenDrawable_->RequestFrame(*params, processor);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_TRUE(mockSurface->requestFrameCalled_);
+    EXPECT_EQ(mockSurface->lastUseAFBC_, false);
+
+    screenDrawable_->isCrossDomainChecked_ = false;
+    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(false, params->GetScreenId()));
+    result = screenDrawable_->RequestFrame(*params, processor);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_EQ(mockSurface->lastUseAFBC_, true);
     CleanUpUniRenderEngine();
 }
 #endif

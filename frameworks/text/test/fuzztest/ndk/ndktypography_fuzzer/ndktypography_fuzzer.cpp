@@ -26,6 +26,31 @@ constexpr inline float FUZZ_TEXT_FONT_SIZE = 40.0f;
 constexpr inline int FUZZ_PLACEHOLDER_WIDTH = 10;
 constexpr inline int FUZZ_PLACEHOLDER_HEIGHT = 5;
 constexpr inline uint32_t FUZZ_BITMAP_SIZE = 20;
+// Random bytes are not valid UTF-8, so Str8ToStr16() returned an empty string and every layout below
+// ran on a text-less paragraph. The text is now built from a known-good alphabet, which guarantees a
+// non-empty paragraph and exercises the real layout / line / metrics paths.
+// Value domains of the enum setters below; sampling inside them makes the switch arms reachable.
+constexpr inline uint32_t ENUM_BINARY_MAX = 1;
+constexpr inline uint32_t ENUM_THREE_STATE_MAX = 2;
+constexpr inline uint32_t ENUM_WORD_BREAK_TYPE_MAX = 3;
+constexpr inline uint32_t ENUM_ELLIPSIS_MODAL_MAX = 4;
+constexpr inline uint32_t ENUM_TEXT_ALIGN_MAX = 5;
+constexpr inline uint32_t ENUM_FONT_WEIGHT_MAX = 8;
+constexpr inline size_t FUZZ_TEXT_LEN_MAX = 32;
+constexpr inline char16_t FUZZ_TEXT_ALPHABET[] = u"ab AB 0123,.  中文测试";
+constexpr inline size_t FUZZ_TEXT_ALPHABET_SIZE = sizeof(FUZZ_TEXT_ALPHABET) / sizeof(char16_t) - 1;
+
+std::u16string BuildFuzzText(FuzzedDataProvider& fdp)
+{
+    const size_t len = fdp.ConsumeIntegralInRange<size_t>(1, FUZZ_TEXT_LEN_MAX);
+    std::u16string text;
+    text.reserve(len);
+    for (size_t i = 0; i < len; i++) {
+        const auto index = fdp.ConsumeIntegralInRange<size_t>(0, FUZZ_TEXT_ALPHABET_SIZE - 1);
+        text.push_back(FUZZ_TEXT_ALPHABET[index]);
+    }
+    return text;
+}
 
 void SetTypographyStyle(OH_Drawing_TypographyStyle* typoStyle, FuzzedDataProvider& fdp)
 {
@@ -36,28 +61,33 @@ void SetTypographyStyle(OH_Drawing_TypographyStyle* typoStyle, FuzzedDataProvide
     const char* fontFamilies[] = { str.c_str() };
     const char* fontFamilies1[] = { fontFamiliesTest };
 
-    OH_Drawing_SetTypographyTextDirection(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextAlign(typoStyle, fdp.ConsumeIntegral<uint32_t>());
+    OH_Drawing_SetTypographyTextDirection(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_BINARY_MAX));
+    OH_Drawing_SetTypographyTextAlign(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_TEXT_ALIGN_MAX));
     OH_Drawing_SetTypographyTextMaxLines(typoStyle, FUZZ_TEXT_MAX_LINES);
-    OH_Drawing_SetTypographyTextBreakStrategy(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextWordBreakType(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextHalfLeading(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextEllipsisModal(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextFontWeight(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextFontStyle(typoStyle, fdp.ConsumeIntegral<uint32_t>());
+    OH_Drawing_SetTypographyTextBreakStrategy(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_THREE_STATE_MAX));
+    OH_Drawing_SetTypographyTextWordBreakType(
+        typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_WORD_BREAK_TYPE_MAX));
+    OH_Drawing_SetTypographyTextHalfLeading(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_BINARY_MAX));
+    OH_Drawing_SetTypographyTextEllipsisModal(
+        typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_ELLIPSIS_MODAL_MAX));
+    OH_Drawing_SetTypographyTextFontWeight(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_FONT_WEIGHT_MAX));
+    OH_Drawing_SetTypographyTextFontStyle(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_THREE_STATE_MAX));
     OH_Drawing_SetTypographyTextFontFamily(typoStyle, str.c_str());
     OH_Drawing_SetTypographyTextFontFamily(typoStyle, fontFamiliesTest);
     OH_Drawing_SetTypographyTextFontSize(typoStyle, FUZZ_TEXT_FONT_SIZE);
     OH_Drawing_SetTypographyTextFontHeight(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextHalfLeading(typoStyle, fdp.ConsumeIntegral<uint32_t>());
+    OH_Drawing_SetTypographyTextHalfLeading(typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_BINARY_MAX));
     OH_Drawing_SetTypographyTextUseLineStyle(typoStyle, fdp.ConsumeBool());
-    OH_Drawing_SetTypographyTextLineStyleFontWeight(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextLineStyleFontStyle(typoStyle, fdp.ConsumeIntegral<uint32_t>());
+    OH_Drawing_SetTypographyTextLineStyleFontWeight(
+        typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_FONT_WEIGHT_MAX));
+    OH_Drawing_SetTypographyTextLineStyleFontStyle(
+        typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_THREE_STATE_MAX));
     OH_Drawing_SetTypographyTextLineStyleFontFamilies(typoStyle, 1, fontFamilies);
     OH_Drawing_SetTypographyTextLineStyleFontFamilies(typoStyle, 1, fontFamilies1);
     OH_Drawing_SetTypographyTextLineStyleFontSize(typoStyle, FUZZ_TEXT_FONT_SIZE);
     OH_Drawing_SetTypographyTextLineStyleFontHeight(typoStyle, fdp.ConsumeIntegral<uint32_t>());
-    OH_Drawing_SetTypographyTextLineStyleHalfLeading(typoStyle, fdp.ConsumeIntegral<uint32_t>());
+    OH_Drawing_SetTypographyTextLineStyleHalfLeading(
+        typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_BINARY_MAX));
     OH_Drawing_SetTypographyTextLineStyleSpacingScale(typoStyle, fdp.ConsumeIntegral<uint32_t>());
     OH_Drawing_SetTypographyTextLineStyleOnly(typoStyle, fdp.ConsumeBool());
     OH_Drawing_SetTypographyTextLocale(typoStyle, str.c_str());
@@ -69,7 +99,8 @@ void QueryTypographyStyle(OH_Drawing_TypographyStyle* typoStyle, FuzzedDataProvi
     OH_Drawing_TypographyGetEffectiveAlignment(typoStyle);
     OH_Drawing_TypographyIsLineUnlimited(typoStyle);
     OH_Drawing_TypographyIsEllipsized(typoStyle);
-    OH_Drawing_SetTypographyTextEllipsisModal(typoStyle, fdp.ConsumeIntegral<uint32_t>());
+    OH_Drawing_SetTypographyTextEllipsisModal(
+        typoStyle, fdp.ConsumeIntegralInRange<uint32_t>(0, ENUM_ELLIPSIS_MODAL_MAX));
     OH_Drawing_TypographyTextSetHeightBehavior(
         typoStyle, static_cast<OH_Drawing_TextHeightBehavior>(fdp.ConsumeIntegral<uint8_t>()));
     OH_Drawing_TypographyTextGetHeightBehavior(typoStyle);
@@ -234,10 +265,13 @@ OH_Drawing_TypographyCreate* CreateTypographyHandler(OH_Drawing_TypographyCreate
         .baselineOffset = 0 };
     OH_Drawing_TypographyHandlerAddPlaceholder(handler, &placeholder);
     OH_Drawing_TypographyHandlerPushTextStyle(handler, txtStyle);
-    std::string dest = fdp.ConsumeBytesAsString(DATA_MAX_LAYOUT_WIDTH);
-    std::u16string u16 = Str8ToStr16(dest);
-    dest = Str16ToStr8(u16);
-    OH_Drawing_TypographyHandlerAddText(handler, dest.c_str());
+    const std::u16string wideText = BuildFuzzText(fdp);
+    // UTF-16 entry point: covers the encoded-text path and keeps the paragraph free of invalid bytes.
+    OH_Drawing_TypographyHandlerAddEncodedText(
+        handler, wideText.data(), wideText.size() * sizeof(char16_t), TEXT_ENCODING_UTF16);
+    // UTF-8 entry point with a string that is valid UTF-8 by construction.
+    const std::string utf8Text = Str16ToStr8(wideText);
+    OH_Drawing_TypographyHandlerAddText(handler, utf8Text.c_str());
     OH_Drawing_TypographyHandlerPopTextStyle(handler);
     return handler;
 }

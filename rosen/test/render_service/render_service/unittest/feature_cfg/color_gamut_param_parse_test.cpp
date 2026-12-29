@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include "color_gamut_param_parse.h"
+#include "common/rs_common_hook.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -137,5 +138,34 @@ HWTEST_F(ColorGamutParamParseTest, ParseFeatureParamTest004, TestSize.Level1)
     auto res = paramParse.ParseFeatureParam(featureParam, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(ColorGamutParam::IsForceSRGBOutputEnabled(), false);
+}
+
+/**
+ * @tc.name: ParseFeatureParamTest005
+ * @tc.desc: Verify ParseFeatureParam disables CheckHDRBrightnessPermissionEnable when xml value is false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ColorGamutParamParseTest, ParseFeatureParamTest005, TestSize.Level1)
+{
+    ColorGamutParamParse paramParse;
+    FeatureParamMapType featureParam;
+    featureParam["ColorGamutConfig"] = std::make_shared<ColorGamutParam>();
+    xmlNode node;
+    xmlNode childNode;
+    childNode.type = xmlElementType::XML_ATTRIBUTE_NODE;
+    node.xmlChildrenNode = &childNode;
+    xmlNode nextNode;
+    nextNode.type = xmlElementType::XML_ELEMENT_NODE;
+    string name = "FeatureSwitch";
+    nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());
+    node.xmlChildrenNode->next = &nextNode;
+
+    ColorGamutParam::SetCheckHDRBrightnessPermissionEnable(true);
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("CheckHDRBrightnessPermissionEnable"));
+    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
+    auto res = paramParse.ParseFeatureParam(featureParam, node);
+    EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled(), false);
 }
 } // namespace OHOS::Rosen

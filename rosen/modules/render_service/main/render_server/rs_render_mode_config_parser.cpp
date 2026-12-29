@@ -155,7 +155,7 @@ bool RSRenderModeConfigParser::ParseInternal(xmlNode& node)
         if (currNode->type != XML_ELEMENT_NODE) {
             continue;
         }
-        if (!xmlStrcmp(node.name, reinterpret_cast<const xmlChar*>("render_process"))) {
+        if (xmlStrcmp(currNode->name, reinterpret_cast<const xmlChar*>("render_process")) != 0) {
             continue;
         }
 

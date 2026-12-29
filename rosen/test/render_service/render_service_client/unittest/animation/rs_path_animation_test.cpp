@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 #include "animation/rs_path_animation.h"
 #include <unistd.h>
 #ifdef ROSEN_OHOS
@@ -276,5 +277,84 @@ HWTEST_F(RSPathAnimationTest, InitNeedPathVector4fTest, Level1)
     EXPECT_FALSE(rsPathAnimation->isNeedPath_);
     rsPathAnimation->InitNeedPath(property1, property2);
     EXPECT_EQ(rsPathAnimation->isNeedPath_, property1 != property2);
+}
+
+/**
+ * @tc.name: SetEndFractionNaNTest
+ * @tc.desc: Verify SetEndFraction rejects NaN and infinity
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPathAnimationTest, SetEndFractionNaNTest, Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSPathAnimation rsPathAnimation(rsUIContext, nullptr, nullptr);
+    rsPathAnimation.SetEndFraction(std::numeric_limits<float>::quiet_NaN());
+    rsPathAnimation.SetEndFraction(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetEndFraction(), FRACTION_MAX);
+}
+
+/**
+ * @tc.name: SetBeginFractionNaNTest
+ * @tc.desc: Verify SetBeginFraction rejects NaN and infinity
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPathAnimationTest, SetBeginFractionNaNTest, Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSPathAnimation rsPathAnimation(rsUIContext, nullptr, nullptr);
+    rsPathAnimation.SetBeginFraction(std::numeric_limits<float>::quiet_NaN());
+    rsPathAnimation.SetBeginFraction(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetBeginFraction(), FRACTION_MIN);
+}
+
+/**
+ * @tc.name: SetBeginFractionRange001
+ * @tc.desc: Verify SetBeginFraction rejects out-of-range and begin > end, accepts valid value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPathAnimationTest, SetBeginFractionRange001, Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSPathAnimation rsPathAnimation(rsUIContext, nullptr, nullptr);
+    float before = rsPathAnimation.GetBeginFraction();
+
+    rsPathAnimation.SetBeginFraction(-0.1f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetBeginFraction(), before);
+
+    rsPathAnimation.SetBeginFraction(1.1f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetBeginFraction(), before);
+
+    rsPathAnimation.beginFraction_ = 0.0f;
+    rsPathAnimation.endFraction_ = 0.5f;
+    rsPathAnimation.SetBeginFraction(0.8f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetBeginFraction(), 0.0f);
+
+    rsPathAnimation.SetBeginFraction(0.3f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetBeginFraction(), 0.3f);
+}
+
+/**
+ * @tc.name: SetEndFractionRange001
+ * @tc.desc: Verify SetEndFraction rejects out-of-range and end < begin, accepts valid value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPathAnimationTest, SetEndFractionRange001, Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSPathAnimation rsPathAnimation(rsUIContext, nullptr, nullptr);
+    float before = rsPathAnimation.GetEndFraction();
+
+    rsPathAnimation.SetEndFraction(-0.1f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetEndFraction(), before);
+
+    rsPathAnimation.SetEndFraction(1.1f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetEndFraction(), before);
+
+    rsPathAnimation.beginFraction_ = 0.8f;
+    rsPathAnimation.SetEndFraction(0.5f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetEndFraction(), before);
+
+    rsPathAnimation.SetEndFraction(0.9f);
+    EXPECT_FLOAT_EQ(rsPathAnimation.GetEndFraction(), 0.9f);
 }
 }

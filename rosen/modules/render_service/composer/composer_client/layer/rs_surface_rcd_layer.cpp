@@ -36,15 +36,9 @@ std::shared_ptr<RSLayer> RSSurfaceRCDLayer::Create(RSLayerId rsLayerId,
         RS_LOGE("%{public}s context is nullptr", __func__);
         return nullptr;
     }
-    std::shared_ptr<RSLayer> layer = context->GetRSLayer(rsLayerId);
-    if (layer != nullptr && layer->IsScreenRCDLayer()) {
-        RS_LOGD_IF(DEBUG_COMPOSER, "%{public}s get cache layer by layer id: %{public}" PRIu64, __func__, rsLayerId);
-        layer->SetRSLayerId(rsLayerId);
-        return layer;
-    }
-    layer = std::shared_ptr<RSSurfaceRCDLayer>(new RSSurfaceRCDLayer(rsLayerId, context));
-    context->AddRSLayer(layer);
-    return layer;
+    return context->GetOrCreateRSLayer(rsLayerId,
+        [context](RSLayerId layerId) { return std::shared_ptr<RSLayer>(new RSSurfaceRCDLayer(layerId, context)); },
+        [](const std::shared_ptr<RSLayer>& layer) { return layer->IsScreenRCDLayer(); });
 }
 
 template<typename RSRenderLayerCmdName, typename T>

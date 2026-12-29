@@ -34,6 +34,7 @@ protected:
     static void SetAdaptiveColorGamutEnable(bool isEnable);
     static void SetForceSRGBOutput(bool isEnable);
     static void SetSkipOccludedNodeDuringColorGamutCollection(bool isEnable);
+    static void SetCheckHDRBrightnessPermissionEnable(bool isEnable);
 
 private:
     inline static bool disableP3OnWiredExtendedScreen_ = false;

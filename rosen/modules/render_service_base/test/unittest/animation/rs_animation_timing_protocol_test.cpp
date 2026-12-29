@@ -457,6 +457,7 @@ HWTEST_F(RSAnimationTimingProtocolTest, UnmarshallingRejectInfiniteSpeed, TestSi
     GTEST_LOG_(INFO) << "RSAnimationTimingProtocolTest UnmarshallingRejectInfiniteSpeed start";
     RSAnimationTimingProtocol protocolOriginal;
     protocolOriginal.SetSpeed(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(protocolOriginal.GetSpeed(), 1.0f);
 
     Parcel parcel;
     bool marshalResult = RSMarshallingHelper::Marshalling(parcel, protocolOriginal);
@@ -466,7 +467,8 @@ HWTEST_F(RSAnimationTimingProtocolTest, UnmarshallingRejectInfiniteSpeed, TestSi
 
     RSAnimationTimingProtocol protocolUnmarshalled;
     bool result = RSMarshallingHelper::Unmarshalling(parcel, protocolUnmarshalled);
-    EXPECT_FALSE(result);
+    EXPECT_TRUE(result);
+    EXPECT_FLOAT_EQ(protocolUnmarshalled.GetSpeed(), 1.0f);
     GTEST_LOG_(INFO) << "RSAnimationTimingProtocolTest UnmarshallingRejectInfiniteSpeed end";
 }
 
@@ -480,6 +482,7 @@ HWTEST_F(RSAnimationTimingProtocolTest, UnmarshallingRejectNaNSpeed, TestSize.Le
     GTEST_LOG_(INFO) << "RSAnimationTimingProtocolTest UnmarshallingRejectNaNSpeed start";
     RSAnimationTimingProtocol protocolOriginal;
     protocolOriginal.SetSpeed(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(protocolOriginal.GetSpeed(), 1.0f);
 
     Parcel parcel;
     bool marshalResult = RSMarshallingHelper::Marshalling(parcel, protocolOriginal);
@@ -489,8 +492,20 @@ HWTEST_F(RSAnimationTimingProtocolTest, UnmarshallingRejectNaNSpeed, TestSize.Le
 
     RSAnimationTimingProtocol protocolUnmarshalled;
     bool result = RSMarshallingHelper::Unmarshalling(parcel, protocolUnmarshalled);
-    EXPECT_FALSE(result);
+    EXPECT_TRUE(result);
+    EXPECT_FLOAT_EQ(protocolUnmarshalled.GetSpeed(), 1.0f);
     GTEST_LOG_(INFO) << "RSAnimationTimingProtocolTest UnmarshallingRejectNaNSpeed end";
+}
+
+HWTEST_F(RSAnimationTimingProtocolTest, SetSpeedNonFinite001, TestSize.Level1)
+{
+    RSAnimationTimingProtocol protocol;
+    protocol.SetSpeed(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(protocol.GetSpeed(), 1.0f);
+    protocol.SetSpeed(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(protocol.GetSpeed(), 1.0f);
+    protocol.SetSpeed(-std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(protocol.GetSpeed(), 1.0f);
 }
 
 } // namespace Rosen

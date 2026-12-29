@@ -394,6 +394,10 @@ RSMask* RSMask::Unmarshalling(Parcel& parcel)
         ROSEN_LOGE("RSMask::Unmarshalling failed!");
         return nullptr;
     }
+    if (rsMask->type_ < MaskType::NONE || rsMask->type_ > MaskType::PIXEL_MAP) {
+        ROSEN_LOGE("RSMask::Unmarshalling invalid mask type: %{public}d", static_cast<int32_t>(rsMask->type_));
+        return nullptr;
+    }
 
     std::shared_ptr<Drawing::MaskCmdList> maskCmdList = nullptr;
     if (!RSMarshallingHelper::Unmarshalling(parcel, maskCmdList)) {

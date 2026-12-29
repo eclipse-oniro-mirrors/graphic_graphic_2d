@@ -20,6 +20,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <atomic>
 #include <cerrno>
 #include <scoped_bytrace.h>
 
@@ -39,7 +40,7 @@ constexpr int32_t INVALID_FD = -1;
 constexpr int32_t ERRNO_EAGAIN = -1;
 constexpr int32_t ERRNO_OTHER = -2;
 constexpr int32_t LEAK_FD_CNT = 200;
-static int32_t g_fdCnt = 0;
+static std::atomic<int32_t> g_fdCnt = 0;
 }  // namespace
 
 LocalSocketPair::LocalSocketPair()
@@ -51,7 +52,7 @@ LocalSocketPair::~LocalSocketPair()
 {
     LOGD("%{public}s close socketpair, sendFd : %{public}d, receiveFd : %{public}d", __func__, sendFd_, receiveFd_);
     if ((sendFd_ != INVALID_FD) || (receiveFd_ != INVALID_FD)) {
-        g_fdCnt--;
+        g_fdCnt.fetch_sub(1, std::memory_order_relaxed);
     }
     CloseFd(sendFd_);
     CloseFd(receiveFd_);
@@ -133,9 +134,9 @@ int32_t LocalSocketPair::CreateChannel(size_t sendSize, size_t receiveSize)
     }
     LOGD("%{public}s create socketpair success, receiveFd_ : %{public}d, sendFd_ : %{public}d", __func__, receiveFd_,
         sendFd_);
-    g_fdCnt++;
+    g_fdCnt.fetch_add(1, std::memory_order_relaxed);
     if (g_fdCnt > LEAK_FD_CNT) {
-        LOGW("%{public}s fdCnt: %{public}d", __func__, g_fdCnt);
+        LOGW("%{public}s fdCnt: %{public}d", __func__, g_fdCnt.load(std::memory_order_relaxed));
     }
 
     return 0;
@@ -173,7 +174,7 @@ int32_t LocalSocketPair::ReceiveData(void *vaddr, size_t size)
     ssize_t length;
     do {
         length = recv(receiveFd_, vaddr, size, MSG_DONTWAIT);
-    } while (errno == EINTR);
+    } while (length < 0 && errno == EINTR);
     if (length < 0) {
         ScopedBytrace func("SocketPair ReceiveData failed errno = " + std::to_string(errno) +
                             ", sendFd_ = " + std::to_string(sendFd_) + ", receiveFd_ = " + std::to_string(receiveFd_) +

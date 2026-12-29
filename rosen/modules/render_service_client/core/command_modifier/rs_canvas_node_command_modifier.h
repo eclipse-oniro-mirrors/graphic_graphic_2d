@@ -198,7 +198,7 @@ private:
 
 struct FinishRecordCmdParam {
     uint16_t modifierType_;
-    SimpleDrawCmdListPtr simpleDrawCmdList_ = nullptr; // Stored data, used when pushed to foreground
+    SimpleDrawCmdListPtr simpleDrawCmdList_ = nullptr;
 
     bool AffectsRendering() const
     {
@@ -246,7 +246,7 @@ private:
 
 struct DrawOnNodeCmdParam {
     uint16_t modifierType_;
-    SimpleDrawCmdListPtr simpleDrawCmdList_ = nullptr; // Stored data, used when pushed to foreground
+    SimpleDrawCmdListPtr simpleDrawCmdList_ = nullptr;
 };
 
 class DrawOnNodeCmdModifier : public RSCmdModifier {
@@ -267,7 +267,7 @@ public:
     {
         return param_.modifierType_;
     }
-    
+
     bool SetParam(const DrawOnNodeCmdParam& param)
     {
         param_ = param;

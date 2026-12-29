@@ -107,12 +107,12 @@ bool RSShaderDrawable::PrepareFrostedGlassEffect(Drawing::Canvas* canvas, const 
 
 void RSShaderDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
-    DfxOnDraw();
-    auto geRender = std::make_shared<GraphicsEffectEngine::GERender>();
-    if (canvas == nullptr || visualEffectContainer_ == nullptr || rect == nullptr) {
+    if (canvas == nullptr || visualEffectContainer_ == nullptr || rect == nullptr ||
+        visualEffectContainer_->GetFilters().empty()) { // if have no valid shader, skip Ondraw
         return;
     }
-
+    DfxOnDraw();
+    auto geRender = std::make_shared<GraphicsEffectEngine::GERender>();
     visualEffectContainer_->SetGeometry(canvas->GetTotalMatrix(), *rect, *rect, rect->GetWidth(), rect->GetHeight());
     // Fallback to the slot rect when drawRect_ is empty.
     Drawing::Rect drawRect = drawRect_.IsEmpty() ? *rect : RSPropertyDrawableUtils::Rect2DrawingRect(drawRect_);

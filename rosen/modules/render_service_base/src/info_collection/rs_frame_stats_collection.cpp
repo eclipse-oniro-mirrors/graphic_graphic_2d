@@ -58,23 +58,13 @@ RSFrameStatsCollection::RSFrameStatsCollection()
     InitCounterNames();
 }
 
-RSFrameStatsCollection::~RSFrameStatsCollection() noexcept
-{
-    for (auto* counter : counters_) {
-        delete counter;
-    }
-    counters_.clear();
-}
+RSFrameStatsCollection::~RSFrameStatsCollection() noexcept = default;
 
 void RSFrameStatsCollection::InitCounterNames()
 {
     const size_t count = static_cast<size_t>(FrameStatsCounter::Global::COUNT);
     counterNames_.resize(count);
-    counters_.resize(count, nullptr);
-
-    for (size_t i = 0; i < count; ++i) {
-        counters_[i] = new (std::nothrow) std::atomic<uint64_t>(0);
-    }
+    counters_.resize(count);
 
     // RSMainThread counters
     counterNames_[FrameStatsCounter::ToIndex(FrameStatsCounter::RSMainThread::TotalFrames)] =
@@ -127,7 +117,7 @@ void RSFrameStatsCollection::InitCounterNames()
 void RSFrameStatsCollection::Increment(size_t counter)
 {
     if (counter < counters_.size()) {
-        counters_[counter]->fetch_add(1, std::memory_order_relaxed);
+        counters_[counter].fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -166,7 +156,7 @@ std::vector<FrameStatsEntry> RSFrameStatsCollection::GetFrameStats() const
         }
         FrameStatsEntry entry;
         entry.name = counterNames_[i];
-        entry.count = counters_[i]->load(std::memory_order_relaxed);
+        entry.count = counters_[i].load(std::memory_order_relaxed);
         result.push_back(entry);
     }
 
@@ -178,14 +168,14 @@ uint64_t RSFrameStatsCollection::GetCounterValue(size_t counter) const
     if (counter >= counters_.size()) {
         return 0;
     }
-    return counters_[counter]->load(std::memory_order_relaxed);
+    return counters_[counter].load(std::memory_order_relaxed);
 }
 
 void RSFrameStatsCollection::ResetFrameStats()
 {
     std::lock_guard<std::mutex> lock(registrationMtx_);
     for (size_t i = 0; i < counters_.size(); ++i) {
-        counters_[i]->store(0, std::memory_order_relaxed);
+        counters_[i].store(0, std::memory_order_relaxed);
     }
     uniRenderThreadDetailStats_.clear();
     mainThreadDetailStats_.clear();
@@ -353,7 +343,7 @@ std::string RSFrameStatsCollection::DumpFrameStats() const
         names = counterNames_;
         currentValues.resize(counters_.size(), 0);
         for (size_t i = 0; i < counters_.size(); ++i) {
-            currentValues[i] = counters_[i]->load(std::memory_order_relaxed);
+            currentValues[i] = counters_[i].load(std::memory_order_relaxed);
         }
         if (enabledLevel_ >= FrameStatsLevel::Full) {
             uniRenderThreadDetail = uniRenderThreadDetailStats_;
@@ -450,7 +440,7 @@ void RSFrameStatsCollection::SnapshotAndResetCountersLocked(const std::string& a
     std::vector<uint64_t> snapshot;
     snapshot.reserve(counters_.size());
     for (size_t i = 0; i < counters_.size(); ++i) {
-        snapshot.push_back(counters_[i]->exchange(0, std::memory_order_relaxed));
+        snapshot.push_back(counters_[i].exchange(0, std::memory_order_relaxed));
     }
     // Always reset per-surfacenode counters
     std::map<std::string, std::map<std::string, uint64_t>> uniRenderThreadDetailStats;
@@ -496,7 +486,7 @@ void RSFrameStatsCollection::SetForegroundApp(const std::vector<std::string>& pa
         for (size_t i = 0; i < it->second.fixedCounters.size() && i < counters_.size(); ++i) {
             uint64_t historyVal = it->second.fixedCounters[i];
             if (historyVal > 0) {
-                counters_[i]->fetch_add(historyVal, std::memory_order_relaxed);
+                counters_[i].fetch_add(historyVal, std::memory_order_relaxed);
             }
         }
         if (enabledLevel_ >= FrameStatsLevel::Full) {

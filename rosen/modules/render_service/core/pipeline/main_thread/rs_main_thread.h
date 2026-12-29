@@ -124,6 +124,7 @@ public:
     void UpdateFocusNodeId(NodeId focusNodeId);
     bool IsNeedProcessBySingleFrameComposer(std::unique_ptr<RSTransactionData>& rsTransactionData);
     void ProcessDataBySingleFrameComposer(std::unique_ptr<RSTransactionData>& rsTransactionData);
+    void RecvAndProcessRSTransactionDataImmediately(std::unique_ptr<RSTransactionData>& rsTransactionData);
     void RecvRSTransactionData(std::unique_ptr<RSTransactionData>& rsTransactionData);
     void RequestNextVSync(
         const std::string& fromWhom = "unknown", int64_t lastVSyncTS = 0, const int64_t& requestVsyncTime = 0);
@@ -217,6 +218,7 @@ public:
 
     void SetFocusAppInfo(const FocusAppInfo& info);
     const std::unordered_map<NodeId, bool>& GetCacheCmdSkippedNodes() const;
+    std::string GetFocusAppBundleName() const;
 
     sptr<RSVsyncManagerAgent> rsVsyncManagerAgent_ = nullptr;
 
@@ -285,6 +287,10 @@ public:
     {
         forceUpdateUniRenderFlag_ = flag;
     }
+    void SetColorPickerDirty(bool isDirty)
+    {
+        isColorPickerDirty_ = isDirty;
+    }
     std::shared_ptr<Drawing::Image> GetWatermarkImg();
     bool GetWatermarkFlag();
 
@@ -320,7 +326,8 @@ public:
 
     void SurfaceOcclusionChangeCallback(VisibleData& dstCurVisVec);
     void SurfaceOcclusionCallback();
-    bool CheckSurfaceOcclusionNeedProcess(NodeId id);
+    bool CheckSurfaceOcclusionNeedProcess(NodeId id, std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
+        std::shared_ptr<RSSurfaceRenderNode>& appWindowNode);
     void SubscribeAppState();
     void HandleOnTrim(Memory::SystemMemoryLevel level);
     void SetCurtainScreenUsingStatus(bool isCurtainScreenOn);
@@ -383,6 +390,7 @@ public:
 
     bool IsSystemAnimatedScenesListEmpty() const
     {
+        std::lock_guard<std::mutex> lock(systemAnimatedScenesMutex_);
         return systemAnimatedScenesList_.empty();
     }
 
@@ -414,9 +422,9 @@ public:
     }
 
     bool IsMultiDisplay();
-    // dual-screen direct composition is allowed only when dual-screen simultaneous display state is
+    // multi-screen direct composition is allowed only when dual-screen simultaneous display state is
     // reported by screen property and both screens are independent UNI_RENDER_COMPOSITE screens
-    bool IsDualScreenDirectCompositionAllowed() const;
+    bool IsMultiScreenDirectCompositionAllowed() const;
 
     bool GetMultiDisplayChange() const
     {
@@ -538,6 +546,10 @@ private:
     void HandlePowerStatusChanged(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandlePhysicalModeParamsChanged(
         ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    void HandlePostProcessingShaderChanged(
+        ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#endif
     void UpdateScreenProperty(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandleProtectiveSolidNode(ScreenId id);
     void UpdateSubSurfaceCnt();
@@ -606,9 +618,12 @@ private:
     void PrintCurrentStatus();
     void UpdateGpuContextCacheSize();
     void AddDisableReason(const std::string& reason);
-    void ResetDisableReasons();
-    std::string GetDisableReasons() const;
-
+    inline void ResetDisableReasons()
+    {
+        directCompositionDisableReasons_.clear();
+        isDirectCompositionDisableTraceTruncated_ = false;
+    }
+    inline const std::string GetDisableReasons() const { return directCompositionDisableReasons_; }
 #if defined(RS_ENABLE_CHIPSET_VSYNC)
     void ConnectChipsetVsyncSer();
     void SetVsyncInfo(uint64_t timestamp);
@@ -636,6 +651,7 @@ private:
         std::queue<std::tuple<NodeId, std::function<void()>>>& ready);
     void UIExtensionNodesTraverseAndCallback();
     bool CheckUIExtensionCallbackDataChanged() const;
+    bool CheckUnobscuredUIExtensionCallbackDataChanged() const;
     void RequestNextVSyncInner(VSyncReceiver::FrameCallback callback,
         const std::string& fromWhom = "unknown", int64_t lastVSyncTS = 0, const int64_t& requestVsyncTime = 0);
 
@@ -655,6 +671,9 @@ private:
     void CollectInfoForHardwareComposer();
     void ResetHardwareEnabledState(bool isUniRender);
     void CheckIfHardwareForcedDisabled();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool IsDistortionCorrectionForcedGpuComposite() const;
+#endif
     bool DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNode);
     // SolidLayerEnabled node without buffer: create solid color layer directly and return true;
     // otherwise return false to fall through to the buffer-based path.
@@ -662,7 +681,7 @@ private:
         RSSurfaceRenderNode& surfaceNode, RSSurfaceHandler& surfaceHandler, RSProcessor& processor);
     void UpdateDirectCompositionByAnimate(bool animateNeedRequestNextVsync);
     bool NeedConsumeMultiCommand(int32_t& dvsyncPid);
-    bool NeedConsumeDVSyncCommand(uint32_t& endIndex,
+    bool NeedConsumeDVSyncCommand(uint64_t& endIndex,
         std::vector<std::unique_ptr<RSTransactionData>>& transactionVec);
     bool IfStatusBarDirtyOnly();
     void CleanRenderNodes(pid_t remotePid) noexcept;
@@ -680,6 +699,8 @@ private:
     void DoDirectCompositionForDelegateModeIfNeed(std::shared_ptr<RSBaseRenderNode>& rootNode);
     void UpdateWillGoDirectCompositionFlag(bool& willGoDirectComposition, bool& delegateModeSupport);
     void UpdateDirectCompositionFlagForDelegateMode();
+    bool UpdateDoDirectCompositionFlagForAncoMode(std::shared_ptr<TransactionDataMap>& transactionDataEffective);
+    void UpdateDirectCompositionFlagForAncoMode();
 
     bool isUniRender_ = RSUniRenderJudgement::IsUniRender();
     bool needWaitUnmarshalFinished_ = true;
@@ -707,6 +728,9 @@ private:
     bool isCachedSurfaceUpdated_ = false;
     // used for informing hgm the bundle name of SurfaceRenderNodes
     bool forceUpdateUniRenderFlag_ = false;
+    // Set by the color picker callbacks on the main thread and consumed by RSMainThread::UniRender().
+    // Only bypasses direct composition for the pick frame, without forcing every display to refresh.
+    bool isColorPickerDirty_ = false;
     // When true, every DisplayNode is prepared regardless of its dirty state. Set on boundary frames
     // (force refresh, screen power/screen topology change, capture, accessibility change) so that the
     // hetero display skip never drops a frame that must run.
@@ -756,6 +780,8 @@ private:
     std::atomic<int32_t> focusAppPid_ = -1;
     std::atomic<int32_t> focusAppUid_ = -1;
     std::atomic<uint32_t> requestNextVsyncNum_ = 0;
+    std::atomic<uint32_t> requestNextVsyncLogSkipNum_ = 0;
+    std::atomic<uint32_t> requestNextVsyncLogRepeatNum_ = 0;
     std::atomic<uint32_t> drawingRequestNextVsyncNum_ = 0;
     uint64_t curTime_ = 0;
     uint64_t timestamp_ = 0;
@@ -770,6 +796,8 @@ private:
     uint32_t appPid_ = 0;
     uint64_t lastFocusNodeId_ = 0;
     uint64_t appWindowId_ = 0;
+    int64_t preIdealPeriod_ = 0;
+    int64_t preExtraReserve_ = 0;
     ScreenId screenNodeScreenId_ = 0;
     std::atomic<uint64_t> focusNodeId_ = 0;
     std::atomic<uint64_t> frameCount_ = 0;
@@ -884,8 +912,9 @@ private:
         std::vector<float>, uint8_t>> surfaceOcclusionListeners_;
     // map<pid, registered listener count>, kept in sync with surfaceOcclusionListeners_
     std::unordered_map<pid_t, int> surfaceOcclusionListenerCount_;
-    std::unordered_map<NodeId, // map<node ID, <surface node, app window node>>
-        std::pair<std::shared_ptr<RSSurfaceRenderNode>, std::shared_ptr<RSSurfaceRenderNode>>> savedAppWindowNode_;
+    // map<node ID, <surface node, app window node>>, weak so the cache never keeps a node alive
+    std::unordered_map<NodeId, std::pair<std::weak_ptr<RSSurfaceRenderNode>, std::weak_ptr<RSSurfaceRenderNode>>>
+        savedAppWindowNode_;
 
     // used for watermark
     std::mutex watermarkMutex_;
@@ -905,6 +934,7 @@ private:
     std::mutex uiExtensionMutex_;
     UIExtensionCallbackData uiExtensionCallbackData_;
     UIExtensionCallbackData unobscureduiExtensionCallbackData_;
+    bool lastFrameUnobscuredUIExtensionDataEmpty_ = false;
     // <pid, <uid, callback>>
     std::map<pid_t, std::pair<uint64_t, sptr<RSIUIExtensionCallback>>> uiExtensionListenners_ = {};
     std::map<pid_t, std::pair<uint64_t, sptr<RSIUIExtensionCallback>>> uiUnobscuredExtensionListenners_ = {};

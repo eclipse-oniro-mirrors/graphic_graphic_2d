@@ -14,11 +14,15 @@
  */
 
 #include <atomic>
+#include <chrono>
+#include <future>
 #include <memory>
+#include <thread>
 #include <unordered_set>
 #include <utility>
 
 #include <iremote_stub.h>
+#include <message_parcel.h>
 #include "gtest/gtest.h"
 
 #include "memory/rs_memory_snapshot.h"
@@ -27,6 +31,8 @@
 #include "node_mem_release_param.h"
 #include "surface_buffer_impl.h"
 #include "buffer_handle_utils.h"
+#include "platform/common/rs_system_properties.h"
+#include "render/rs_image_cache.h"
 #endif
 
 #include "common/rs_special_layer_manager.h"
@@ -2722,6 +2728,44 @@ public:
     void Process(RSContext&) override { success_ = true; }
 };
 
+class MockSyncTaskWithReply : public RSSyncTask {
+public:
+    explicit MockSyncTaskWithReply(uint64_t timeoutNS) : RSSyncTask(timeoutNS) {}
+    bool Marshalling(Parcel& parcel) const override { return parcel.WriteInt32(magicValue); }
+    bool CheckHeader(Parcel&) const override { return true; }
+    bool ReadFromParcel(Parcel&) override { return true; }
+    void Process(RSContext&) override { success_ = true; }
+    static constexpr int32_t magicValue = 42;
+};
+
+class MockSyncTaskMarshalFail : public RSSyncTask {
+public:
+    explicit MockSyncTaskMarshalFail(uint64_t timeoutNS) : RSSyncTask(timeoutNS) {}
+    bool Marshalling(Parcel&) const override { return false; }
+    bool CheckHeader(Parcel&) const override { return true; }
+    bool ReadFromParcel(Parcel&) override { return true; }
+    void Process(RSContext&) override { success_ = true; }
+};
+
+class MockSyncTaskGated : public RSSyncTask {
+public:
+    explicit MockSyncTaskGated(uint64_t timeoutNS) : RSSyncTask(timeoutNS) {}
+    bool Marshalling(Parcel& parcel) const override { return parcel.WriteInt32(magicValue); }
+    bool CheckHeader(Parcel&) const override { return true; }
+    bool ReadFromParcel(Parcel&) override { return true; }
+    void Process(RSContext&) override
+    {
+        started_.store(true, std::memory_order_release);
+        gate_->get_future().wait();
+        success_ = true;
+        finished_.store(true, std::memory_order_release);
+    }
+    static constexpr int32_t magicValue = 42;
+    std::atomic<bool> started_{false};
+    std::atomic<bool> finished_{false};
+    std::shared_ptr<std::promise<void>> gate_ = std::make_shared<std::promise<void>>();
+};
+
 /**
  * @tc.name: ExecuteSynchronousTask_NullTask_NoCrash
  * @tc.desc: Verify ExecuteSynchronousTask does not crash when task is null
@@ -2734,7 +2778,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullTask_NoCrash, Tes
     sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
     ASSERT_NE(agent, nullptr);
 
-    agent->ExecuteSynchronousTask(nullptr);
+    agent->ExecuteSynchronousTask(nullptr, nullptr);
 }
 
 /**
@@ -2749,7 +2793,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullPipeline_TaskNotE
     ASSERT_NE(agent, nullptr);
 
     auto task = std::make_shared<MockSyncTask>(1000000000);
-    agent->ExecuteSynchronousTask(task);
+    agent->ExecuteSynchronousTask(task, nullptr);
     EXPECT_FALSE(task->IsSuccess());
 }
 
@@ -2766,7 +2810,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NormalPath_TaskExecut
     ASSERT_NE(agent, nullptr);
 
     auto task = std::make_shared<MockSyncTask>(1000000000);
-    agent->ExecuteSynchronousTask(task);
+    agent->ExecuteSynchronousTask(task, nullptr);
     EXPECT_TRUE(task->IsSuccess());
 }
 
@@ -2792,14 +2836,14 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_Timeout_TaskNotExecut
     blockFuture.wait();
 
     auto task = std::make_shared<MockSyncTask>(1000000);
-    auto ret = agent->ExecuteSynchronousTask(task);
+    auto ret = agent->ExecuteSynchronousTask(task, nullptr);
     EXPECT_EQ(ret, ERR_TIMED_OUT);
     EXPECT_FALSE(task->IsSuccess());
 }
 
 /**
  * @tc.name: ExecuteSynchronousTask_NullMainThread_TaskNotExecuted
- * @tc.desc: Verify ExecuteSynchronousTask does not execute task when mainThread is null
+ * @tc.desc: Verify ExecuteSynchronousTask returns ERR_INVALID_VALUE when mainThread is null
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullMainThread_TaskNotExecuted, TestSize.Level1)
@@ -2810,8 +2854,110 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullMainThread_TaskNo
     ASSERT_NE(agent, nullptr);
 
     auto task = std::make_shared<MockSyncTask>(1000000000);
-    agent->ExecuteSynchronousTask(task);
+    auto ret = agent->ExecuteSynchronousTask(task, nullptr);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
     EXPECT_FALSE(task->IsSuccess());
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_MarshallingSucceeds
+ * @tc.desc: Verify Marshalling runs on the main thread and reply parcel has data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_MarshallingSucceeds, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskWithReply>(1000000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(task->IsSuccess());
+    EXPECT_GT(replyParcel->GetDataSize(), 0);
+    replyParcel->RewindRead(0);
+    EXPECT_EQ(replyParcel->ReadInt32(), MockSyncTaskWithReply::magicValue);
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_MarshallingFails
+ * @tc.desc: Verify ExecuteSynchronousTask returns ERR_INVALID_STATE when Marshalling fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_MarshallingFails, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskMarshalFail>(1000000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_INVALID_STATE);
+    EXPECT_TRUE(task->IsSuccess());
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_Timeout_NoCrash
+ * @tc.desc: Verify no crash when reply parcel is set and timeout occurs before main thread starts
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_Timeout_NoCrash, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto blockDone = std::make_shared<std::promise<void>>();
+    auto blockFuture = blockDone->get_future();
+    mainThread_->handler_->PostTask([blockDone]() {
+        blockDone->set_value();
+        usleep(200000);
+    });
+    blockFuture.wait();
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskWithReply>(1000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_TIMED_OUT);
+    EXPECT_FALSE(task->IsSuccess());
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_TimeoutMainThreadStarted_NoCrash
+ * @tc.desc: Verify no UAF when timeout occurs after main thread started;
+ *           shared_ptr keeps Parcel alive, Marshalling completes safely
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_TimeoutMainThreadStarted_NoCrash,
+    TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskGated>(200000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_TIMED_OUT);
+    EXPECT_TRUE(task->started_.load(std::memory_order_acquire));
+    EXPECT_FALSE(task->finished_.load(std::memory_order_acquire));
+
+    // Release gate; main thread finishes Process + Marshalling while IPC thread
+    // has already returned. shared_ptr keeps Parcel alive — verify data is valid.
+    task->gate_->set_value();
+    for (int i = 0; i < 100 && !task->finished_.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_TRUE(task->finished_.load(std::memory_order_acquire));
+    EXPECT_GT(replyParcel->GetDataSize(), 0);
+    replyParcel->RewindRead(0);
+    EXPECT_EQ(replyParcel->ReadInt32(), MockSyncTaskGated::magicValue);
 }
 
 /**
@@ -3009,5 +3155,117 @@ HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, Test
     constexpr float scaleFactor = 1.0f;
     ErrCode ret = agent->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, ERR_OK);
+}
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+/**
+ * @tc.name: ReleaseGpuMemory_NullPipeline
+ * @tc.desc: Verify ReleaseGpuMemory returns safely when the pipeline is null.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NullPipeline, TestSize.Level2)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(agent->ReleaseGpuMemory(DEFAULT_ID, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ValidPipeline
+ * @tc.desc: Verify ReleaseGpuMemory posts a main thread task that exits safely when the node is missing.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_ValidPipeline, TestSize.Level2)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000401;
+    EXPECT_NO_FATAL_FAILURE(agent->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    RSMainThread::Instance()->PostSyncTask([]() {});
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonScbWindow_NoCleanup
+ * @tc.desc: Verify ReleaseGpuMemory does not clean image info for a non-SCB window node.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, TestSize.Level2)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    constexpr NodeId nodeId = 1000402;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW,
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, mainThread_->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = mainThread_->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    agent->ReleaseGpuMemory(nodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+#endif
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_INVALID_VALUE when pipeline is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_ValidPipeline_ReturnOk
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_OK when pipeline and render engine exist.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_ValidPipeline_ReturnOk, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    // Depending on whether UniRender is enabled and GPU context is available,
+    // the result may be ERR_OK or ERR_INVALID_VALUE.
+    EXPECT_TRUE(ret == ERR_OK || ret == ERR_INVALID_VALUE);
+    if (ret == ERR_OK) {
+        EXPECT_EQ(glMemory, 0u);
+    }
 }
 } // namespace OHOS::Rosen

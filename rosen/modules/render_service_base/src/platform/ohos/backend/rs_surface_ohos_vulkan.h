@@ -85,6 +85,7 @@ public:
 
     void CancelBufferForCurrentFrame();
     void CancelActiveFlush();
+    void ClearCachedBuffers();
     int32_t RequestNativeWindowBuffer(NativeWindowBuffer** nativeWindowBuffer, int32_t width, int32_t height,
         int& fenceFd, bool useAFBC, bool isProtected = false);
     bool PreAllocateProtectedBuffer(int32_t width, int32_t height);
@@ -97,12 +98,18 @@ public:
     void CopyContentBuffer(sptr<SurfaceBuffer> surfaceBuffer);
     void CleanReleasedBuffers();
 
+    void SetBufferFlushedByServer(bool byServer)
+    {
+        mBufferFlushedByServer = byServer;
+    }
+
 private:
     struct NativeWindow* mNativeWindow = nullptr;
     int mWidth = -1;
     int mHeight = -1;
     int mReservedFlushFd = -1;
     bool mIsHpaeSurface = false;
+    bool mBufferFlushedByServer = false;
 
     void SetNativeWindowInfo(int32_t width, int32_t height, bool useAFBC, bool isProtected = false);
     int32_t mPresentCount = 0;

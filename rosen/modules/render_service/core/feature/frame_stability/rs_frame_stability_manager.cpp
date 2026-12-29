@@ -64,6 +64,7 @@ int32_t RSFrameStabilityManager::StartFrameStabilityCollection(
 
 int32_t RSFrameStabilityManager::GetFrameStabilityResult(pid_t pid, const FrameStabilityTarget& target, bool& result)
 {
+    result = false;
     return static_cast<int32_t>(FrameStabilityErrorCode::SUCCESS);
 }
 

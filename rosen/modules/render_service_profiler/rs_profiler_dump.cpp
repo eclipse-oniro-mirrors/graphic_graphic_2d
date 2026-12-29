@@ -418,10 +418,9 @@ static void DumpPixelStretch(const RSProperties& properties,
     Vector4f size;
     int32_t tileMode = 0;
     // Every other coverage filter type leaves through here as well; only the pixel stretch one has dumpable numbers.
-    // GetPixelStretchParams dispatches by concrete type and rejects non-finite factors/results; zero results
-    // (including zeroed filters and percent filters without bounds) stay out of the dump.
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter, boundsRect.width_,
-        boundsRect.height_, size, tileMode) || size.IsZero()) {
+    // GetValidPixelStretchParams dispatches by type and rejects non-finite, near-zero, and mixed-sign results.
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(
+        coverageNGFilter, boundsRect.width_, boundsRect.height_, size, tileMode)) {
         return;
     }
     auto& pixelStretch = out["PixelStretch"];
@@ -528,9 +527,8 @@ void RSProfiler::DumpNodePropertiesEffects(const RSProperties& properties, JsonW
     if (grayScale.has_value() && !ROSEN_EQ(*grayScale, 0.f)) {
         out["GrayScale"] = *grayScale;
     }
-    if (properties.GetColorNGFilter() != nullptr) {
-        out["ColorNGFilter"] = RSNGRenderEffectHelper::GetEffectTypeString(
-            properties.GetColorNGFilter()->GetType());
+    if (!ROSEN_EQ(properties.GetLightUpEffect(), 1.f)) {
+        out["LightUpEffect"] = properties.GetLightUpEffect();
     }
     if (!ROSEN_EQ(properties.GetDynamicLightUpRate(), 0.f)) {
         out["DynamicLightUpRate"] = properties.GetDynamicLightUpRate();

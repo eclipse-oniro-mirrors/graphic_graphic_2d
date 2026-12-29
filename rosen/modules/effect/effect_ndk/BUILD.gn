@@ -70,6 +70,7 @@ template("effect_ndk_source_set") {
     include_dirs = [
       "$graphic_2d_root/rosen/modules/render_service_base/include",
       "$graphic_2d_root/modules/2d_graphics/include",
+      "$effect_root/effect_common/include",
     ]
 
     if (is_arkui_x) {
@@ -120,6 +121,8 @@ ohos_shared_library("native_effect_ndk") {
     platform = "windows"
   }
   public_configs = [ ":export_config" ]
+
+  external_deps = [ "hilog:libhilog" ]
 
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",

@@ -45,6 +45,8 @@ void CopyBasicParams(FrostedGlassPara& para, const RSNGFrostedGlassFilter& filte
     para.SetWeightsEmboss(weightsEmboss);
     Vector2f weightsEdl = filter.Getter<FrostedGlassWeightsEdlTag>()->Get();
     para.SetWeightsEdl(weightsEdl);
+    Vector2f weightPow = filter.Getter<FrostedGlassWeightPowTag>()->Get();
+    para.SetWeightPow(weightPow);
     Vector2f bgRates = filter.Getter<FrostedGlassBgRatesTag>()->Get();
     para.SetBgRates(bgRates);
     Vector3f bgKBS = filter.Getter<FrostedGlassBgKBSTag>()->Get();

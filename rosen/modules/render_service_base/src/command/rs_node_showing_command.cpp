@@ -225,7 +225,8 @@ bool RSNodeGetAnimationsValueFraction::Marshalling(Parcel& parcel) const
            RSMarshallingHelper::Marshalling(parcel, timeoutNS_) &&
            RSMarshallingHelper::Marshalling(parcel, success_) &&
            RSMarshallingHelper::Marshalling(parcel, nodeId_) &&
-           RSMarshallingHelper::Marshalling(parcel, animationId_);
+           RSMarshallingHelper::Marshalling(parcel, animationId_) &&
+           RSMarshallingHelper::Marshalling(parcel, fraction_);
     return result;
 }
 
@@ -263,6 +264,9 @@ bool RSNodeGetAnimationsValueFraction::ReadFromParcel(Parcel& parcel)
     }
     RS_PROFILER_PATCH_NODE_ID(parcel, nodeId_);
     if (!RSMarshallingHelper::UnmarshallingPidPlusId(parcel, animationId_)) {
+        return false;
+    }
+    if (!RSMarshallingHelper::Unmarshalling(parcel, fraction_)) {
         return false;
     }
     return true;

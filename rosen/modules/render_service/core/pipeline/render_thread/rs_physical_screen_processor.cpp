@@ -13,13 +13,13 @@
  * limitations under the License.
  */
 
-#include "rs_physical_screen_processor.h"
 #include "platform/common/rs_log.h"
+#include "rs_physical_screen_processor.h"
 #include "rs_trace.h"
 #include "rs_uni_render_thread.h"
 #include "string_utils.h"
-
 namespace OHOS {
+
 namespace Rosen {
 RSPhysicalScreenProcessor::RSPhysicalScreenProcessor(ScreenId screenId)
     : composerAdapter_(std::make_unique<RSComposerAdapter>())
@@ -38,12 +38,10 @@ bool RSPhysicalScreenProcessor::Init(RSScreenRenderNode& node, std::shared_ptr<R
         RS_LOGE("RSPhysicalScreenProcessor::Init client nullptr");
         return false;
     }
-#ifdef RS_ENABLE_GPU
     // planning: adapt isRenderThread
     if (!RSProcessor::Init(node, renderEngine)) {
         return false;
     }
-#endif
 
     return composerAdapter_->Init(screenInfo_, mirrorAdaptiveCoefficient_,
         [this](const auto& surface, const auto& layers) { Redraw(surface, layers); }, composerClient_->GetOutput());

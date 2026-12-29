@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#include <cmath>
+#include <limits>
+
 #include "gtest/gtest.h"
 
 #include "drawable/dfx/rs_dirty_rects_dfx.h"
@@ -81,6 +84,36 @@ RSScreenRenderNodeDrawable* GenerateDisplayDrawableById(NodeId id, ScreenId scre
     }
     return static_cast<RSScreenRenderNodeDrawable*>(displayAdapter);
 }
+
+namespace {
+constexpr float RECT_COMPARE_ERROR = 0.001f;
+
+// A dstRect that SrcRectScaleFit can never produce, because its right edge is left of its left edge.
+Drawing::Rect UntouchedDstRect()
+{
+    return Drawing::Rect(-1.0f, -2.0f, -3.0f, -4.0f);
+}
+
+// SrcRectScaleFit computes dstRect with float arithmetic, so the edges are compared with a tolerance.
+void ExpectRectNear(const Drawing::Rect& actual, float left, float top, float right, float bottom)
+{
+    EXPECT_NEAR(actual.GetLeft(), left, RECT_COMPARE_ERROR);
+    EXPECT_NEAR(actual.GetTop(), top, RECT_COMPARE_ERROR);
+    EXPECT_NEAR(actual.GetRight(), right, RECT_COMPARE_ERROR);
+    EXPECT_NEAR(actual.GetBottom(), bottom, RECT_COMPARE_ERROR);
+}
+
+void ExpectDstRectUntouched(
+    const char* caseName, const sptr<SurfaceBuffer>& buffer, const Drawing::Rect& srcRect, RectF localBounds)
+{
+    SCOPED_TRACE(caseName);
+    BufferDrawParam params;
+    params.srcRect = srcRect;
+    params.dstRect = UntouchedDstRect();
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, -1.0f, -2.0f, -3.0f, -4.0f);
+}
+} // namespace
 
 void RSUniRenderUtilTest::SetUpTestCase()
 {
@@ -238,6 +271,143 @@ HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_003, Function | SmallTest | Level2
     localBounds.SetRight(right);
     localBounds.SetBottom(bottom);
     RSUniRenderUtil::SrcRectScaleFit(params, node->GetRSSurfaceHandler()->GetBuffer(), localBounds);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_004
+ * @tc.desc: Test SrcRectScaleFit when srcRect is wider than localBounds, dstRect keeps the width of srcRect
+ *           Covers branch: srcWidth * boundsHeight > srcHeight * boundsWidth
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_004, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 200 x 100 and localBounds is 50 x 50, the fitted rect is 200 x 50 and centered vertically.
+    params.srcRect = Drawing::Rect(10.0f, 20.0f, 210.0f, 120.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 10.0f, 45.0f, 210.0f, 95.0f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_005
+ * @tc.desc: Test SrcRectScaleFit when srcRect is taller than localBounds, dstRect keeps the height of srcRect
+ *           Covers branch: srcWidth * boundsHeight < srcHeight * boundsWidth
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_005, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 100 x 200 and localBounds is 50 x 50, the fitted rect is 50 x 200 and centered horizontally.
+    params.srcRect = Drawing::Rect(10.0f, 20.0f, 110.0f, 220.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 35.0f, 20.0f, 85.0f, 220.0f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_006
+ * @tc.desc: Test SrcRectScaleFit when srcRect and localBounds have the same aspect ratio, dstRect keeps its value
+ *           Covers branch: srcWidth * boundsHeight == srcHeight * boundsWidth
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_006, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 200 x 100 and localBounds is 100 x 50, both are 2:1.
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 200.0f, 100.0f);
+    params.dstRect = UntouchedDstRect();
+    RectF localBounds = RectF(0.0f, 0.0f, 100.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, -1.0f, -2.0f, -3.0f, -4.0f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_007
+ * @tc.desc: Test SrcRectScaleFit with a null buffer or a size that is not positive, dstRect keeps its value
+ *           Covers branch: buffer == nullptr and the size check before the aspect ratio comparison
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_007, Function | SmallTest | Level2)
+{
+    BufferDrawParam params;
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 200.0f, 100.0f);
+    params.dstRect = UntouchedDstRect();
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    sptr<SurfaceBuffer> nullBuffer;
+    RSUniRenderUtil::SrcRectScaleFit(params, nullBuffer, localBounds);
+    ExpectRectNear(params.dstRect, -1.0f, -2.0f, -3.0f, -4.0f);
+
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    const Drawing::Rect squareSrcRect(0.0f, 0.0f, 100.0f, 100.0f);
+    const RectF squareBounds(0.0f, 0.0f, 50.0f, 50.0f);
+    // A negative size is rejected as well as NaN, both are not greater than 0.
+    ExpectDstRectUntouched("negative srcRect width", buffer, Drawing::Rect(10.0f, 10.0f, 5.0f, 20.0f), squareBounds);
+    ExpectDstRectUntouched("NaN srcRect height", buffer, Drawing::Rect(0.0f, 0.0f, 100.0f, NAN), squareBounds);
+    ExpectDstRectUntouched("zero localBounds width", buffer, squareSrcRect, RectF(0.0f, 0.0f, 0.0f, 50.0f));
+    ExpectDstRectUntouched("negative localBounds height", buffer, squareSrcRect, RectF(0.0f, 0.0f, 50.0f, -50.0f));
+    ExpectDstRectUntouched("NaN localBounds width", buffer, squareSrcRect, RectF(0.0f, 0.0f, NAN, 50.0f));
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_008
+ * @tc.desc: Test SrcRectScaleFit with fractional sizes, the sizes are used without being truncated to integers
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_008, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 200.5 x 100 and localBounds is 50 x 50, the fitted height is 100 * 100 / 200.5 = 49.8753.
+    // If the width was truncated to 200, the fitted height would be 50 and dstRect would be (0, 25, 200.5, 75).
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 200.5f, 100.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 0.0f, 25.0623f, 200.5f, 74.9377f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_009
+ * @tc.desc: Test SrcRectScaleFit with sizes whose products exceed the range of uint32_t
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_009, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 65536 x 65536 and localBounds is 65536 x 32768, so srcHeight * boundsWidth is 2^32.
+    // The fitted rect is 32768 x 65536 and centered horizontally.
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 65536.0f, 65536.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 65536.0f, 32768.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 16384.0f, 0.0f, 49152.0f, 65536.0f);
 }
 
 /*
@@ -563,93 +733,6 @@ HWTEST_F(RSUniRenderUtilTest, ProcessCacheImageForMultiScreenView, TestSize.Leve
     ASSERT_NE(image, nullptr);
     auto rect = RectF(1, 1, 10, 10);
     rsUniRenderUtil.ProcessCacheImageForMultiScreenView(canvas, *image, rect);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo001
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when node is nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAJBBO
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo001, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSRenderNode> node = nullptr;
-    ASSERT_EQ(node, nullptr);
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 0;
-    UIExtensionCallbackData callbackData;
-
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo002
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when node is not nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAJBBO
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo002, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
-    ASSERT_NE(node, nullptr);
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 0;
-    UIExtensionCallbackData callbackData;
-
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo003
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when nodeType_ != nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAKA4Y
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo003, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-    node->SetSurfaceNodeType(RSSurfaceNodeType::STARTING_WINDOW_NODE);
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 1;
-    UIExtensionCallbackData callbackData;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo004, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 1;
-    UIExtensionCallbackData callbackData;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-
-    RSSurfaceRenderNodeConfig config = {.id = 2, .nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE};
-    std::shared_ptr<RSSurfaceRenderNode> childNode = std::make_shared<RSSurfaceRenderNode>(config);
-    ASSERT_NE(node, nullptr);
-    childNode->SetUIExtensionUnobscured(true);
-    node->AddChild(childNode);
-    node->GenerateFullChildrenList();
-    UIExtensionCallbackData callbackData1;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData1, true);
-    ASSERT_EQ(callbackData1.size() == 1, true);
 }
 
 #ifdef RS_ENABLE_VK
@@ -1654,26 +1737,6 @@ HWTEST_F(RSUniRenderUtilTest, GetImageRegionsTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetYawFromQuaternionTest
- * @tc.desc: test GetYawFromQuaternion
- * @tc.type: FUNC
- * @tc.require: #ICGE8J
- */
-HWTEST_F(RSUniRenderUtilTest, GetYawFromQuaternionTest, TestSize.Level1)
-{
-    Quaternion q(0.f, 0.f, 0.f, 0.f);
-    ASSERT_TRUE(ROSEN_EQ(0.f, RSUniRenderUtil::GetYawFromQuaternion(q)));
-    q[2] = 0.7f;
-    q[3] = 0.7f;
-    ASSERT_TRUE(ROSEN_EQ(90.f, RSUniRenderUtil::GetYawFromQuaternion(q), 0.001f));
-    float angle = 45.f;
-    float yaw = angle * M_PI / 180.f;
-    q[2] = std::sin(yaw / 2.f);
-    q[3] = std::cos(yaw / 2.f);
-    ASSERT_TRUE(ROSEN_EQ(angle, RSUniRenderUtil::GetYawFromQuaternion(q), 0.001f));
-}
-
-/**
  * @tc.name: SwitchColorFilter
  * @tc.desc: Test SwitchColorFilter
  * @tc.type: FUNC
@@ -1995,7 +2058,7 @@ HWTEST_F(RSUniRenderUtilTest, GetMatrixByDegree001, TestSize.Level1)
 
     canvas->Rotate(ROTATE_180);
     degree = RSUniRenderUtil::GetRotationDegreeFromMatrix(canvas->GetTotalMatrix());
-    ASSERT_EQ(degree, -ROTATE_180);
+    ASSERT_EQ(degree, ROTATE_180);
     matrix = RSUniRenderUtil::GetMatrixByDegree(ROTATE_180, bounds);
     canvas->ConcatMatrix(matrix);
     degree = RSUniRenderUtil::GetRotationDegreeFromMatrix(canvas->GetTotalMatrix());
@@ -2007,21 +2070,19 @@ HWTEST_F(RSUniRenderUtilTest, GetMatrixByDegree001, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode001
+ * @tc.name: ProcessSingleSelfDrawingNode001
  * @tc.desc: test ProcessSingleSelfDrawingNode with empty vector
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode001, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
     NodeId displayNodeId = 1;
-    auto renderNode = std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, config);
-    renderNode->InitRenderParams();
-
+    auto displayNode = std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, config);
+    displayNode->InitRenderParams();
     auto drawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
-        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
-    ASSERT_NE(drawable, nullptr);
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(drawable->renderParams_.get());
 
     NodeId defaultDisplayId = 2;
@@ -2040,11 +2101,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode001, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode002
+ * @tc.name: ProcessSingleSelfDrawingNode002
  * @tc.desc: test ProcessSingleSelfDrawingNode with invalid surfacetype
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2052,7 +2113,6 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
     renderNode->InitRenderParams();
     auto drawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
-    ASSERT_NE(drawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(drawable->renderParams_.get());
 
     NodeId defaultDisplayId = 2;
@@ -2066,7 +2126,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
     std::shared_ptr<RSSurfaceRenderNode> surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::CANVAS_DRAWING_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::CANVAS_DRAWING_NODE);
 
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -2077,11 +2137,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode003
+ * @tc.name: ProcessSingleSelfDrawingNode003
  * @tc.desc: test ProcessSingleSelfDrawingNode with valid surfacetype
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2089,7 +2149,6 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
     renderNode->InitRenderParams();
     auto drawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
-    ASSERT_NE(drawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(drawable->renderParams_.get());
 
     NodeId defaultDisplayId = 2;
@@ -2103,7 +2162,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
     std::shared_ptr<RSSurfaceRenderNode> surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2145,7 +2204,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode004, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2166,11 +2225,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode004, TestSize.Level1)
 }
 
 /**
-* @tc.name: DrawSingleSelfDrawingNode001
+ * @tc.name: DrawSingleSelfDrawingNode001
  * @tc.desc: test DrawSingleSelfDrawingNode with nullptr surfaceParams
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode001, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2547,7 +2606,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode006, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2555,7 +2614,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode006, TestSize.Level1)
     auto hardwareSurfaceNode = std::make_shared<RSSurfaceRenderNode>(hardwareSurfaceId);
     ASSERT_NE(hardwareSurfaceNode, nullptr);
     auto hardwareDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(hardwareSurfaceNode);
-    hardwareDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    hardwareDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     hardwareDrawableAdapter->renderParams_ = nullptr;
 
     auto& rtThread = RSUniRenderThread::Instance();
@@ -2605,7 +2664,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode007, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->layerInfo_.zOrder = lowZOrder;
@@ -2924,4 +2983,177 @@ HWTEST_F(RSUniRenderUtilTest, ExpandDamageRegionToSingleRect001, TestSize.Level1
     multiRectRegion.OrSelf(Occlusion::Region{Occlusion::Rect(200, 200, 300, 300)});
     EXPECT_TRUE(multiRectRegion.GetSize() > RSUniDirtyComputeUtil::DIRTY_REGION_COUNT_THRESHOLD);
 }
+
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+namespace {
+constexpr float NITS_COMPARE_ERROR = 0.01f;
+constexpr float GAMMA_2_2 = 2.2f;
+constexpr float HALF_BRIGHTNESS = 0.5f;
+
+// Calls CreateBufferDrawParamForRotationFixed with a surface node that has no buffer. The nits fields are filled
+// before it returns on the null buffer, so they only depend on displayNit and brightnessRatio.
+BufferDrawParam CreateDrawParamWithNits(
+    const std::shared_ptr<RSSurfaceRenderNode>& node, float displayNit, float brightnessRatio)
+{
+    RSSurfaceRenderParams renderParams(node->id_);
+    renderParams.SetDisplayNit(displayNit);
+    renderParams.SetBrightnessRatio(brightnessRatio);
+    auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(node);
+    auto surfaceDrawable = static_cast<RSSurfaceRenderNodeDrawable*>(surfaceAdapter);
+    return RSUniRenderUtil::CreateBufferDrawParamForRotationFixed(*surfaceDrawable, renderParams, 0);
+}
+} // namespace
+
+/**
+ * @tc.name: CalcDisplayNits_Normal001
+ * @tc.desc: test display nits are the display nit divided by the brightness ratio powered by gamma 2.2
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_Normal001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, 400.0f, HALF_BRIGHTNESS);
+    EXPECT_EQ(params.buffer, nullptr);
+    EXPECT_EQ(params.tmoNits, 400.0f);
+    // 400 / 0.5^2.2 is about 1837.9
+    EXPECT_NEAR(params.displayNits, 400.0f / std::pow(HALF_BRIGHTNESS, GAMMA_2_2), NITS_COMPARE_ERROR);
+
+    // A brightness ratio of 1.0 keeps the display nits, and 0 is a valid display nit.
+    params = CreateDrawParamWithNits(node, 0.0f, 1.0f);
+    EXPECT_EQ(params.tmoNits, 0.0f);
+    EXPECT_EQ(params.displayNits, 0.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidBrightnessRatio001
+ * @tc.desc: test a NaN brightness ratio is replaced by 1.0, so display nits are still the display nit
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidBrightnessRatio001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, 400.0f, NAN);
+    EXPECT_EQ(params.tmoNits, 400.0f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidBrightnessRatio002
+ * @tc.desc: test a brightness ratio below MIN_BRIGHTNESS_RATIO is replaced by 1.0, so display nits stay finite
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidBrightnessRatio002, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, 400.0f, 0.0f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+
+    params = CreateDrawParamWithNits(node, 400.0f, 0.0000001f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+
+    params = CreateDrawParamWithNits(node, 400.0f, -1.0f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_BrightnessRatioOverflow001
+ * @tc.desc: test the brightness scale is replaced by 1.0 when the power of the brightness ratio exceeds float range
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_BrightnessRatioOverflow001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    // pow(1e30, 2.2) is larger than the max value of float.
+    auto params = CreateDrawParamWithNits(node, 400.0f, 1e30f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_BrightnessScaleOverflow001
+ * @tc.desc: test a finite brightness ratio whose power overflows resets the brightness scale to 1.0
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_BrightnessScaleOverflow001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    // The maximum finite brightness ratio still overflows float after pow(ratio, gamma).
+    auto params = CreateDrawParamWithNits(node, 350.0f, std::numeric_limits<float>::max());
+    EXPECT_EQ(params.tmoNits, 350.0f);
+    EXPECT_EQ(params.displayNits, 350.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidDisplayNit001
+ * @tc.desc: test a NaN display nit is replaced by DEFAULT_SCREEN_LIGHT_NITS
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidDisplayNit001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, NAN, HALF_BRIGHTNESS);
+    EXPECT_EQ(params.tmoNits, DEFAULT_SCREEN_LIGHT_NITS);
+    const float expectedNits = DEFAULT_SCREEN_LIGHT_NITS / std::pow(HALF_BRIGHTNESS, GAMMA_2_2);
+    EXPECT_NEAR(params.displayNits, expectedNits, NITS_COMPARE_ERROR);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidDisplayNit002
+ * @tc.desc: test a negative display nit is replaced by DEFAULT_SCREEN_LIGHT_NITS
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidDisplayNit002, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, -100.0f, 1.0f);
+    EXPECT_EQ(params.tmoNits, DEFAULT_SCREEN_LIGHT_NITS);
+    EXPECT_EQ(params.displayNits, DEFAULT_SCREEN_LIGHT_NITS);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_DealWithBufferDrawParam001
+ * @tc.desc: test DealWithBufferDrawParam replaces an invalid display nit before display nits are calculated
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_DealWithBufferDrawParam001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+    auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(node);
+    ASSERT_NE(surfaceAdapter, nullptr);
+    auto surfaceDrawable = static_cast<RSSurfaceRenderNodeDrawable*>(surfaceAdapter);
+    surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(node->id_);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
+    surfaceParams->SetDisplayNit(NAN);
+    surfaceParams->SetBrightnessRatio(HALF_BRIGHTNESS);
+
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    auto params = RSUniRenderUtil::DealWithBufferDrawParam(canvas, *surfaceParams, *surfaceDrawable);
+    EXPECT_EQ(params.tmoNits, DEFAULT_SCREEN_LIGHT_NITS);
+    const float expectedNits = DEFAULT_SCREEN_LIGHT_NITS / std::pow(HALF_BRIGHTNESS, GAMMA_2_2);
+    EXPECT_NEAR(params.displayNits, expectedNits, NITS_COMPARE_ERROR);
+}
+#endif
 } // namespace OHOS::Rosen

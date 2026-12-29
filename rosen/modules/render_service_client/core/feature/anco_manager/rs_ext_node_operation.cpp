@@ -37,5 +37,33 @@ void RSExtNodeOperation::ProcessRSExtNode(std::string xcomponentId,
     (void)y;
     (void)surfaceNode;
 }
+
+bool RSExtNodeOperation::CheckNeedToProcessForRenderNode(std::string renderNodeId)
+{
+    (void)renderNodeId;
+    return false;
+}
+
+void RSExtNodeOperation::ProcessRSExtNodeForRenderNode(std::string renderNodeId,
+    uint64_t parentNodeId, float x, float y, std::shared_ptr<RSNode> renderNode)
+{
+    (void)renderNodeId;
+    (void)parentNodeId;
+    (void)x;
+    (void)y;
+    (void)renderNode;
+}
+
+void RSExtNodeOperation::UpdateRenderNodeSurfaceSize(uint64_t renderNodeId, float width, float height)
+{
+    (void)renderNodeId;
+    (void)width;
+    (void)height;
+}
+
+void RSExtNodeOperation::RemoveRenderNodeSurface(uint64_t renderNodeId)
+{
+    (void)renderNodeId;
+}
 }
 }

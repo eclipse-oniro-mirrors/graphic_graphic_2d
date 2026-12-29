@@ -147,7 +147,7 @@ void RSSystemProperties::SetProfilerDisabled()
 bool RSSystemProperties::GetVkQueuePriorityEnable()
 {
     static bool vkQueuePriorityEnabled =
-        std::atoi((system::GetParameter("persist.vkqueue.priority.enalbed", "1")).c_str()) != 0;
+        std::atoi((system::GetParameter("persist.vkqueue.priority.enabled", "1")).c_str()) != 0;
     return vkQueuePriorityEnabled;
 }
 
@@ -1368,7 +1368,7 @@ bool RSSystemProperties::GetLayerDebugEnabled()
     static CachedHandle g_Handle = CachedParameterCreate("rosen.graphic.layerDebugEnabled", "0");
     int changed = 0;
     const char *enable = CachedParameterGetChanged(g_Handle, &changed);
-    return ConvertToInt(enable, 1) != 0;
+    return ConvertToInt(enable, 0) != 0;
 }
 
 bool RSSystemProperties::GetFilterCacheMemThresholdEnabled()

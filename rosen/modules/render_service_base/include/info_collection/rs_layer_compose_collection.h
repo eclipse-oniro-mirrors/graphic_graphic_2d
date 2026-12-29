@@ -40,6 +40,7 @@ struct LayerComposeInfo {
         uniformRenderFrameNumber += other.uniformRenderFrameNumber;
         offlineComposeFrameNumber += other.offlineComposeFrameNumber;
         redrawFrameNumber += other.redrawFrameNumber;
+        drawImageNumber += other.drawImageNumber;
         directCompositionFrameNumber += other.directCompositionFrameNumber;
         return *this;
     }

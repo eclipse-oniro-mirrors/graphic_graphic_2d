@@ -35,8 +35,6 @@ struct EventQuota {
     int romRsvSize = 30720;
 };
 
-
-
 class MemoryManager {
 public:
     static void DumpMemoryUsage(DfxString& log, std::string& type, bool isLite = false);
@@ -48,6 +46,7 @@ public:
     static MemoryGraphic CountPidMemory(int pid, const Drawing::GPUContext* gpuContext);
     static void CountMemory(std::vector<pid_t> pids,
         const Drawing::GPUContext* gpuContext, std::vector<MemoryGraphic>& mems);
+    static uint64_t GetRenderServiceGLMemory(const Drawing::GPUContext* gpuContext);
     static void ReleaseUnlockGpuResource(Drawing::GPUContext* gpuContext, NodeId surfaceNodeId);
     static void ReleaseUnlockGpuResource(Drawing::GPUContext* gpuContext, pid_t pid);
     static void ReleaseUnlockGpuResource(Drawing::GPUContext* gpuContext, Drawing::GPUResourceTag& tag);

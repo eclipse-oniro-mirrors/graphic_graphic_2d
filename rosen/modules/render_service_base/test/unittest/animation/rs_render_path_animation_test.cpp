@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#include <algorithm>
+#include <cstring>
+#include <cmath>
+#include <limits>
 #include "gtest/gtest.h"
 
 #include "animation/rs_render_path_animation.h"
@@ -227,6 +231,44 @@ HWTEST_F(RSRenderPathAnimationTest, SetEndFraction001, TestSize.Level1)
     EXPECT_TRUE(renderPathAnimation->GetEndFraction() != 0.0f);
 
     GTEST_LOG_(INFO) << "RSRenderPathAnimationTest SetEndFraction001 end";
+}
+
+/**
+ * @tc.name: SetBeginFractionGreaterThanEnd001
+ * @tc.desc: Verify SetBeginFraction rejects fraction > endFraction_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, SetBeginFractionGreaterThanEnd001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto renderPathAnimation = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+    renderPathAnimation->endFraction_ = 0.5f;
+    float before = renderPathAnimation->GetBeginFraction();
+    renderPathAnimation->SetBeginFraction(0.7f);
+    EXPECT_FLOAT_EQ(renderPathAnimation->GetBeginFraction(), before);
+}
+
+/**
+ * @tc.name: SetEndFractionLessThanBegin001
+ * @tc.desc: Verify SetEndFraction rejects fraction < beginFraction_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, SetEndFractionLessThanBegin001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto renderPathAnimation = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+    renderPathAnimation->beginFraction_ = 0.5f;
+    float before = renderPathAnimation->GetEndFraction();
+    renderPathAnimation->SetEndFraction(0.3f);
+    EXPECT_FLOAT_EQ(renderPathAnimation->GetEndFraction(), before);
 }
 
 /**
@@ -892,6 +934,381 @@ HWTEST_F(RSRenderPathAnimationTest, GetType001, TestSize.Level1)
     auto renderPathAnimation = std::make_shared<RSRenderPathAnimation>(
         ANIMATION_ID, PROPERTY_ID, property, startProperty, endProperty, 1.0f, path);
     EXPECT_EQ(renderPathAnimation->GetType(), RSRenderAnimationType::PATH_ANIMATION);
+}
+
+/**
+ * @tc.name: ParseParamNullCheck001
+ * @tc.desc: Verify ParseParam returns false when startValue_ is null (INVALID property type)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamNullCheck001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSRenderPathAnimationTest ParseParamNullCheck001 start";
+
+    Parcel parcel;
+    EXPECT_TRUE(parcel.WriteUint64(ANIMATION_ID));
+    EXPECT_TRUE(parcel.WriteInt32(300));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteFloat(1.0f));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteBool(false));
+    EXPECT_TRUE(parcel.WriteBool(false));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteBool(false));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteUint64(0));
+    EXPECT_TRUE(parcel.WriteUint64(PROPERTY_ID));
+    bool isAdditive = false;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, isAdditive));
+    RSPropertyType invalidType = RSPropertyType::INVALID;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, invalidType));
+
+    auto animation = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(animation->ParseParam(parcel));
+    EXPECT_EQ(animation->startValue_, nullptr);
+
+    GTEST_LOG_(INFO) << "RSRenderPathAnimationTest ParseParamNullCheck001 end";
+}
+
+/**
+ * @tc.name: ParseParamNullCheck002
+ * @tc.desc: Verify ParseParam returns false when endValue_ is null (INVALID property type)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamNullCheck002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSRenderPathAnimationTest ParseParamNullCheck002 start";
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(
+        PATH_ANIMATION_DEFAULT_VALUE, PROPERTY_ID);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto interpolator = std::make_shared<LinearInterpolator>();
+    auto anim = std::make_shared<RSRenderPathAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property, property, property, 0.0f, path);
+    anim->SetInterpolator(interpolator);
+    anim->animationPath_ = path;
+
+    // Marshal only up to startValue_ (no endValue_) to cause endValue_ unmarshalling failure
+    Parcel parcel;
+    EXPECT_TRUE(anim->RSRenderPropertyAnimation::Marshalling(parcel));
+    EXPECT_TRUE(parcel.WriteFloat(anim->originRotation_));
+    EXPECT_TRUE(parcel.WriteFloat(anim->beginFraction_));
+    EXPECT_TRUE(parcel.WriteFloat(anim->endFraction_));
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, anim->animationPath_));
+    EXPECT_TRUE(parcel.WriteInt32(static_cast<int32_t>(anim->rotationMode_)));
+    EXPECT_TRUE(parcel.WriteBool(anim->isNeedPath_));
+    EXPECT_TRUE(parcel.WriteBool(anim->needAddOrigin_));
+    EXPECT_TRUE(interpolator->Marshalling(parcel));
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, anim->startValue_));
+
+    auto animation = std::make_shared<RSRenderPathAnimation>();
+    // Ensure unmarshalling funcs are registered (may be empty in minimal test environment)
+    if (RSRenderPropertyBase::UnmarshallingFuncs_.empty()) {
+        uint16_t key = static_cast<uint16_t>(true) << 8 | static_cast<uint16_t>(RSPropertyType::VECTOR2F);
+        RSRenderPropertyBase::UnmarshallingFuncs_[key] =
+            &RSRenderAnimatableProperty<Vector2f>::OnUnmarshalling;
+    }
+    EXPECT_FALSE(animation->ParseParam(parcel));
+    EXPECT_EQ(animation->endValue_, nullptr);
+    EXPECT_NE(animation->startValue_, nullptr);
+
+    GTEST_LOG_(INFO) << "RSRenderPathAnimationTest ParseParamNullCheck002 end";
+}
+
+/**
+ * @tc.name: SetBeginFractionNaN001
+ * @tc.desc: Verify SetBeginFraction rejects NaN and infinity without fraction change
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, SetBeginFractionNaN001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto renderPathAnimation = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+    float before = renderPathAnimation->GetBeginFraction();
+    renderPathAnimation->SetBeginFraction(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(renderPathAnimation->GetBeginFraction(), before);
+    renderPathAnimation->SetBeginFraction(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(renderPathAnimation->GetBeginFraction(), before);
+}
+
+/**
+ * @tc.name: SetEndFractionNaN001
+ * @tc.desc: Verify SetEndFraction rejects NaN and infinity without fraction change
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, SetEndFractionNaN001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto renderPathAnimation = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+    float before = renderPathAnimation->GetEndFraction();
+    renderPathAnimation->SetEndFraction(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(renderPathAnimation->GetEndFraction(), before);
+    renderPathAnimation->SetEndFraction(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(renderPathAnimation->GetEndFraction(), before);
+}
+
+/**
+ * @tc.name: ParseParamNaNFraction001
+ * @tc.desc: Verify ParseParam rejects NaN beginFraction in marshalled data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamNaNFraction001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto anim = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+
+    constexpr float uniqueFraction = 0.12345f;
+    anim->beginFraction_ = uniqueFraction;
+
+    Parcel parcel;
+    ASSERT_TRUE(anim->Marshalling(parcel));
+
+    const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+    size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+    uint8_t needle[4];
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueFraction),
+        reinterpret_cast<const uint8_t*>(&uniqueFraction) + sizeof(float), needle);
+
+    bool found = false;
+    for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+        if (memcmp(rawData + i, needle, sizeof(float)) == 0) {
+            float nanVal = std::numeric_limits<float>::quiet_NaN();
+            std::copy(reinterpret_cast<const uint8_t*>(&nanVal),
+                reinterpret_cast<const uint8_t*>(&nanVal) + sizeof(float),
+                const_cast<uint8_t*>(rawData + i));
+            found = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found);
+
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamInvalidFraction001
+ * @tc.desc: Verify ParseParam rejects beginFraction < FRACTION_MIN
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamInvalidFraction001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto anim = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+
+    constexpr float uniqueBegin = 0.23456f;
+    constexpr float uniqueEnd = 0.87654f;
+    anim->beginFraction_ = uniqueBegin;
+    anim->endFraction_ = uniqueEnd;
+
+    Parcel parcel;
+    ASSERT_TRUE(anim->Marshalling(parcel));
+    const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+    size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+    uint8_t needle[4];
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueBegin),
+        reinterpret_cast<const uint8_t*>(&uniqueBegin) + sizeof(float), needle);
+    bool found = false;
+    for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+        if (memcmp(rawData + i, needle, sizeof(float)) == 0) {
+            float invalid = -0.1f;
+            std::copy(reinterpret_cast<const uint8_t*>(&invalid),
+                reinterpret_cast<const uint8_t*>(&invalid) + sizeof(float),
+                const_cast<uint8_t*>(rawData + i));
+            found = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found);
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamInvalidFraction002
+ * @tc.desc: Verify ParseParam rejects endFraction > FRACTION_MAX
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamInvalidFraction002, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto anim = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+
+    constexpr float uniqueEnd = 0.87654f;
+    anim->beginFraction_ = 0.23456f;
+    anim->endFraction_ = uniqueEnd;
+
+    Parcel parcel;
+    ASSERT_TRUE(anim->Marshalling(parcel));
+    const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+    size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+    uint8_t needle[4];
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueEnd),
+        reinterpret_cast<const uint8_t*>(&uniqueEnd) + sizeof(float), needle);
+    bool found = false;
+    for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+        if (memcmp(rawData + i, needle, sizeof(float)) == 0) {
+            float invalid = 1.1f;
+            std::copy(reinterpret_cast<const uint8_t*>(&invalid),
+                reinterpret_cast<const uint8_t*>(&invalid) + sizeof(float),
+                const_cast<uint8_t*>(rawData + i));
+            found = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found);
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamInvalidFraction003
+ * @tc.desc: Verify ParseParam rejects beginFraction > endFraction
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamInvalidFraction003, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto anim = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+
+    constexpr float uniqueBegin = 0.23456f;
+    constexpr float uniqueEnd = 0.87654f;
+    anim->beginFraction_ = uniqueBegin;
+    anim->endFraction_ = uniqueEnd;
+
+    Parcel parcel;
+    ASSERT_TRUE(anim->Marshalling(parcel));
+    const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+    size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+    uint8_t beginNeedle[4], endNeedle[4];
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueBegin),
+        reinterpret_cast<const uint8_t*>(&uniqueBegin) + sizeof(float), beginNeedle);
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueEnd),
+        reinterpret_cast<const uint8_t*>(&uniqueEnd) + sizeof(float), endNeedle);
+    size_t beginPos = SIZE_MAX;
+    size_t endPos = SIZE_MAX;
+    for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+        if (beginPos == SIZE_MAX && memcmp(rawData + i, beginNeedle, sizeof(float)) == 0) {
+            beginPos = i;
+        } else if (endPos == SIZE_MAX && memcmp(rawData + i, endNeedle, sizeof(float)) == 0) {
+            endPos = i;
+        }
+    }
+    ASSERT_NE(beginPos, SIZE_MAX);
+    ASSERT_NE(endPos, SIZE_MAX);
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueEnd),
+        reinterpret_cast<const uint8_t*>(&uniqueEnd) + sizeof(float),
+        const_cast<uint8_t*>(rawData + beginPos));
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueBegin),
+        reinterpret_cast<const uint8_t*>(&uniqueBegin) + sizeof(float),
+        const_cast<uint8_t*>(rawData + endPos));
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamEndFractionNaN001
+ * @tc.desc: Verify ParseParam rejects when endFraction_ is NaN (but beginFraction_ is valid)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamEndFractionNaN001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto anim = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+
+    constexpr float uniqueBegin = 0.34567f;
+    constexpr float uniqueEnd = 0.98765f;
+    anim->beginFraction_ = uniqueBegin;
+    anim->endFraction_ = uniqueEnd;
+
+    Parcel parcel;
+    ASSERT_TRUE(anim->Marshalling(parcel));
+    const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+    size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+    uint8_t needle[4];
+    auto endPtr = reinterpret_cast<const uint8_t*>(&uniqueEnd);
+    std::copy(endPtr, endPtr + sizeof(float), needle);
+    bool found = false;
+    for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+        if (std::equal(rawData + i, rawData + i + sizeof(float), needle)) {
+            float nanVal = std::numeric_limits<float>::quiet_NaN();
+            auto nanPtr = reinterpret_cast<const uint8_t*>(&nanVal);
+            std::copy(nanPtr, nanPtr + sizeof(float), const_cast<uint8_t*>(rawData + i));
+            found = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found);
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamNullCheck003
+ * @tc.desc: Verify ParseParam reaches null check when startValue_/endValue_ are INVALID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPathAnimationTest, ParseParamNullCheck003, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_DEFAULT_VALUE);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_START_VALUE);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<Vector2f>>(PATH_ANIMATION_END_VALUE);
+    auto path = RSPath::CreateRSPath(ANIMATION_PATH);
+    auto anim = std::make_shared<RSRenderPathAnimation>(ANIMATION_ID, PROPERTY_ID,
+        property, property1, property2, 1.0f, path);
+    anim->SetInterpolator(std::make_shared<RSStepsInterpolator>(0));
+
+    if (RSRenderPropertyBase::UnmarshallingFuncs_.empty()) {
+        uint16_t key = static_cast<uint16_t>(true) << 8 | static_cast<uint16_t>(RSPropertyType::VECTOR2F);
+        RSRenderPropertyBase::UnmarshallingFuncs_[key] =
+            &RSRenderAnimatableProperty<Vector2f>::OnUnmarshalling;
+    }
+
+    anim->startValue_ = nullptr;
+    anim->endValue_ = nullptr;
+    Parcel parcel;
+    ASSERT_TRUE(anim->Marshalling(parcel));
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderPathAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+    EXPECT_NE(parsed->originValue_, nullptr);
+    EXPECT_EQ(parsed->startValue_, nullptr);
+    EXPECT_EQ(parsed->endValue_, nullptr);
 }
 
 } // namespace Rosen

@@ -180,8 +180,8 @@ int32_t RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(int32_t target
 
 int RSFilterSkipFrameController::CalApsCacheUpdateInterval(int cacheUpdateIntervalTmp, int32_t nodeTargetRate) const
 {
-    [[maybe_unused]] const int32_t realtimeRate = RSFilterSkipFrameController::GetCurrentVsyncRefreshRate();
-    RS_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
+    [[maybe_unused]] const uint32_t realtimeRate = RSFilterSkipFrameController::GetCurrentVsyncRefreshRate();
+    RS_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%u", realtimeRate);
     return CalCacheUpdateIntervalByRate(nodeTargetRate);
 }
 

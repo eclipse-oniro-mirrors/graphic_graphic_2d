@@ -2060,6 +2060,38 @@ std::vector<MemoryGraphic> RSClientToServiceConnectionProxy::GetMemoryGraphicsBy
     return memoryGraphics;
 }
 
+uint64_t RSClientToServiceConnectionProxy::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint64_t glMemory = 0;
+
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: WriteInterfaceToken GetDescriptor err.");
+        return glMemory;
+    }
+
+    if (!data.WriteInt32(renderPid)) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: writeInt32 renderPid err.");
+        return glMemory;
+    }
+
+    option.SetFlags(MessageOption::TF_SYNC);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: SendRequest err=%{public}d", err);
+        return glMemory;
+    }
+
+    if (!reply.ReadUint64(glMemory)) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: Read glMemory failed");
+        return 0;
+    }
+    return glMemory;
+}
+
 ErrCode RSClientToServiceConnectionProxy::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {
     MessageParcel data;

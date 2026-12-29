@@ -15,6 +15,7 @@
 
 #include "rs_multi_display_screen_interpolation_helper.h"
 #include "hdi_display_type.h"
+#include <algorithm> 
 
 namespace OHOS::Rosen {
 RSMultiDisplayScreenInterpolationHelper::RSMultiDisplayScreenInterpolationHelper(uint32_t width, uint32_t height)

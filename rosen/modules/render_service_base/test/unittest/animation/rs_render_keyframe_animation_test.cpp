@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <limits>
 
 #include "gtest/gtest.h"
 
@@ -770,5 +773,141 @@ HWTEST_F(RSRenderKeyframeAnimationTest, ParseParam005, TestSize.Level1)
     EXPECT_FALSE(result);
     GTEST_LOG_(INFO) << "RSRenderKeyframeAnimationTest ParseParam005 end";
 }
+
+/**
+ * @tc.name: AddKeyframeNaN001
+ * @tc.desc: Verify AddKeyframe rejects NaN and infinity fraction
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderKeyframeAnimationTest, AddKeyframeNaN001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.1f);
+    auto renderKeyframeAnimation = std::make_shared<RSRenderKeyframeAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property);
+    auto interpolator = std::make_shared<RSStepsInterpolator>(0);
+    renderKeyframeAnimation->AddKeyframe(std::numeric_limits<float>::quiet_NaN(), property1, interpolator);
+    renderKeyframeAnimation->Start();
+    EXPECT_TRUE(renderKeyframeAnimation->IsRunning());
+    renderKeyframeAnimation->AddKeyframe(std::numeric_limits<float>::infinity(), property1, interpolator);
+    EXPECT_TRUE(renderKeyframeAnimation->IsRunning());
+}
+
+/**
+ * @tc.name: ParseParamNonDurationFractionNaN001
+ * @tc.desc: Verify ParseParam rejects NaN/out-of-range fraction in non-duration keyframes
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderKeyframeAnimationTest, ParseParamNonDurationFractionNaN001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.1f, PROPERTY_ID);
+    auto renderKeyframeAnimation = std::make_shared<RSRenderKeyframeAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property);
+    auto interpolator = std::make_shared<RSStepsInterpolator>(0);
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(ANIMATION_ID);
+    renderKeyframeAnimation->Attach(renderNode.get());
+
+    constexpr float uniqueFraction = 0.34567f;
+    renderKeyframeAnimation->keyframes_.push_back({ uniqueFraction, property1, interpolator });
+
+    Parcel parcel;
+    renderKeyframeAnimation->isDurationKeyframe_ = false;
+    ASSERT_TRUE(renderKeyframeAnimation->Marshalling(parcel));
+
+    const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+    size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+    uint8_t needle[4];
+    std::copy(reinterpret_cast<const uint8_t*>(&uniqueFraction),
+        reinterpret_cast<const uint8_t*>(&uniqueFraction) + sizeof(float), needle);
+    bool found = false;
+    for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+        if (std::equal(rawData + i, rawData + i + sizeof(float), needle)) {
+            float nanVal = std::numeric_limits<float>::quiet_NaN();
+            std::copy(reinterpret_cast<const uint8_t*>(&nanVal),
+                reinterpret_cast<const uint8_t*>(&nanVal) + sizeof(float),
+                const_cast<uint8_t*>(rawData + i));
+            found = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found);
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderKeyframeAnimation>();
+    EXPECT_FALSE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamDrawCmdList001
+ * @tc.desc: Verify ParseParam converts DrawCmdList property to simple property
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderKeyframeAnimationTest, ParseParamDrawCmdList001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+    auto drawCmdValue = std::make_shared<RSRenderAnimatableProperty<Drawing::DrawCmdListPtr>>(nullptr, PROPERTY_ID);
+    auto renderKeyframeAnimation = std::make_shared<RSRenderKeyframeAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property);
+    auto interpolator = std::make_shared<RSStepsInterpolator>(0);
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(ANIMATION_ID);
+    renderKeyframeAnimation->Attach(renderNode.get());
+
+    renderKeyframeAnimation->keyframes_.push_back({ 0.0f, drawCmdValue, interpolator });
+
+    Parcel parcel;
+    renderKeyframeAnimation->isDurationKeyframe_ = false;
+    ASSERT_TRUE(renderKeyframeAnimation->Marshalling(parcel));
+    parcel.RewindRead(0);
+    auto parsed = std::make_shared<RSRenderKeyframeAnimation>();
+    EXPECT_TRUE(parsed->ParseParam(parcel));
+}
+
+/**
+ * @tc.name: ParseParamNonDurationFractionRange001
+ * @tc.desc: Verify ParseParam rejects fraction < FRACTION_MIN and > FRACTION_MAX in non-duration keyframes
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderKeyframeAnimationTest, ParseParamNonDurationFractionRange001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.1f, PROPERTY_ID);
+    auto renderKeyframeAnimation = std::make_shared<RSRenderKeyframeAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property);
+    auto interpolator = std::make_shared<RSStepsInterpolator>(0);
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(ANIMATION_ID);
+    renderKeyframeAnimation->Attach(renderNode.get());
+
+    constexpr float uniqueFraction = 0.45678f;
+    renderKeyframeAnimation->keyframes_.push_back({ uniqueFraction, property1, interpolator });
+    renderKeyframeAnimation->isDurationKeyframe_ = false;
+
+    auto replaceAndParse = [&renderKeyframeAnimation, uniqueFraction](float invalidVal) {
+        Parcel parcel;
+        ASSERT_TRUE(renderKeyframeAnimation->Marshalling(parcel));
+        const uint8_t* rawData = reinterpret_cast<const uint8_t*>(parcel.GetData());
+        size_t dataSize = static_cast<size_t>(parcel.GetDataSize());
+        uint8_t needle[4];
+        auto fracPtr = reinterpret_cast<const uint8_t*>(&uniqueFraction);
+        std::copy(fracPtr, fracPtr + sizeof(float), needle);
+        bool found = false;
+        for (size_t i = 0; i + sizeof(float) <= dataSize; i++) {
+            if (std::equal(rawData + i, rawData + i + sizeof(float), needle)) {
+                auto invalidPtr = reinterpret_cast<const uint8_t*>(&invalidVal);
+                std::copy(invalidPtr, invalidPtr + sizeof(float),
+                    const_cast<uint8_t*>(rawData + i));
+                found = true;
+                break;
+            }
+        }
+        ASSERT_TRUE(found);
+        parcel.RewindRead(0);
+        auto parsed = std::make_shared<RSRenderKeyframeAnimation>();
+        EXPECT_FALSE(parsed->ParseParam(parcel));
+    };
+
+    replaceAndParse(-0.1f);
+    replaceAndParse(1.1f);
+}
+
 } // namespace Rosen
 } // namespace OHOS

@@ -1154,7 +1154,12 @@ void RSUniRenderThread::PurgeCacheBetweenFrames()
             }
             RS_TRACE_NAME_FMT("PurgeCacheBetweenFrames");
             std::set<int> protectedPidSet = { RSMainThread::Instance()->GetDesktopPidForRotationScene() };
-            MemoryManager::PurgeCacheBetweenFrames(grContext, true, this->exitedPidSet_, protectedPidSet);
+            std::set<pid_t> exitedPidset;
+            {
+                std::lock_guard<std::mutex> lock(clearMemoryMutex_);
+                exitedPidset = this->exitedPidSet_;
+            }
+            MemoryManager::PurgeCacheBetweenFrames(grContext, true, exitedPidset, protectedPidSet);
             RemoveTask(PURGE_CACHE_BETWEEN_FRAMES);
         },
         PURGE_CACHE_BETWEEN_FRAMES, 0, AppExecFwk::EventQueue::Priority::LOW);

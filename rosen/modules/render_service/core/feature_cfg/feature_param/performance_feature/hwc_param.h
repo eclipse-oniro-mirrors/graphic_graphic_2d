@@ -56,7 +56,7 @@ private:
     inline static bool isEnableHwcOnWiredMirror_ = false;
     inline static bool isDisableHwcInScaleScene_ = false;
     inline static bool isSplitScreenSourceTuning_ = false;
-    inline static bool isDualScreenDirectCompositionEnabled_ = false;
+    inline static bool IsDualScreenDirectCompositionEnabled_ = false;
     inline static std::unordered_map<std::string, std::string> sourceTuningMap_;
     inline static std::unordered_map<std::string, std::string> hmsAppSourceTuningMap_;
     inline static std::unordered_map<std::string, std::string> solidColorLayerMap_;

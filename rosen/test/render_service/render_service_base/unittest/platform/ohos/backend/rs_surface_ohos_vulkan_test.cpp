@@ -198,6 +198,53 @@ HWTEST_F(RSSurfaceOhosVulkanTest, SetNativeWindowInfo002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetNativeWindowInfo003
+ * @tc.desc: Test both !mBufferFlushedByServer and mBufferFlushedByServer branches cancel tracked buffers
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceOhosVulkanTest, SetNativeWindowInfo003, TestSize.Level2)
+{
+    sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("SetNativeWindowInfo003");
+    ASSERT_NE(cSurface, nullptr);
+    sptr<IBufferProducer> bp = cSurface->GetProducer();
+    sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
+    RSSurfaceOhosVulkan rsSurface(pSurface);
+
+    int32_t fence = -1;
+    sptr<OHOS::SurfaceBuffer> sBuffer = nullptr;
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    pSurface->RequestBuffer(sBuffer, fence, requestConfig);
+
+    // Default mBufferFlushedByServer is false: every buffer in mSurfaceMap must be cancelled.
+    NativeWindowBuffer* firstBuffer = OH_NativeWindow_CreateNativeWindowBufferFromSurfaceBuffer(&sBuffer);
+    ASSERT_NE(firstBuffer, nullptr);
+    ASSERT_FALSE(rsSurface.mBufferFlushedByServer);
+    rsSurface.mSurfaceMap[firstBuffer] = {};
+    rsSurface.SetNativeWindowInfo(1, 1, false, false);
+    EXPECT_TRUE(rsSurface.mSurfaceMap.empty());
+    EXPECT_TRUE(rsSurface.mSurfaceList.empty());
+
+    // After the server hand-off only mSurfaceList is walked; the loop body must still run.
+    // The first wrapper was released by the preceding clear, so create a fresh one.
+    NativeWindowBuffer* secondBuffer = OH_NativeWindow_CreateNativeWindowBufferFromSurfaceBuffer(&sBuffer);
+    ASSERT_NE(secondBuffer, nullptr);
+    rsSurface.SetBufferFlushedByServer(true);
+    ASSERT_TRUE(rsSurface.mBufferFlushedByServer);
+    rsSurface.mSurfaceMap[secondBuffer] = {};
+    rsSurface.mSurfaceList.emplace_back(secondBuffer);
+    rsSurface.SetNativeWindowInfo(2, 2, false, false);
+    EXPECT_TRUE(rsSurface.mSurfaceMap.empty());
+    EXPECT_TRUE(rsSurface.mSurfaceList.empty());
+}
+
+/**
  * @tc.name: RequestNativeWindowBuffer001
  * @tc.desc: test results of RequestNativeWindowBuffer
  * @tc.type:FUNC

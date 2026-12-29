@@ -71,7 +71,7 @@ bool RSDistortionFilter::IsValid() const
 
 std::shared_ptr<Drawing::RuntimeShaderBuilder> RSDistortionFilter::MakeDistortionShader()
 {
-    static std::shared_ptr<Drawing::RuntimeEffect> distortEffect = nullptr;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> distortEffect = nullptr;
     std::string distortString(
         R"(
         uniform shader imageInput;

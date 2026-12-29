@@ -68,6 +68,8 @@ constexpr uint32_t MAX_LISTENERS_AMOUNT = 2;
 constexpr uint32_t MAX_ADAPTIVE_PERIOD = 2;
 constexpr uint32_t BLOCK_ADAPTIVE_SYNC_COUNT = 2; // threshold of prohibited periods for triggering AdaptiveSync
 constexpr uint32_t LAST_VSYNC_TIME_THRESHOLD = 2; // threshold between the now and lastVsyncTime
+constexpr uint32_t PROMOTE_REFRESHRATE = 120;
+constexpr uint32_t NORMAL_REFRESHRATE = 60;
 
 // minimum ratio of dvsync thread
 constexpr double DVSYNC_PERIOD_MIN_INTERVAL = 0.6;
@@ -574,6 +576,10 @@ VsyncError VSyncGenerator::RemoveDVSyncListener(const sptr<OHOS::Rosen::VSyncGen
     if (cb == nullptr) {
         return VSYNC_ERROR_INVALID_ARGUMENTS;
     }
+    if (dvsyncListener_.callback_ != cb) {
+        VLOGE("RemoveDVSyncListener, callback not matched.");
+        return VSYNC_ERROR_INVALID_OPERATING;
+    }
     dvsyncListener_ = {0, nullptr, 0};
     return VSYNC_ERROR_OK;
 }
@@ -594,6 +600,7 @@ bool VSyncGenerator::CheckTimingCorrect(int64_t now, int64_t referenceTime, int6
 bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, int64_t nextVSyncTime)
 {
     bool modelChanged = false;
+    bool refreshRatePromote = false;
 
     // change referenceTime
     if (expectNextVsyncTime_ > 0) {
@@ -601,9 +608,16 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
         nextVSyncTime = expectNextVsyncTime_;
         expectNextVsyncTime_ = 0;
         referenceTime_ = nextVSyncTime;
+        multiTeRsReferenceTime_ = 0;
         modelChanged = true;
         expectTimeFlag_ = true;
     } else {
+        if ((changingGeneratorRefreshRate_ == PROMOTE_REFRESHRATE) && (currRefreshRate_ == NORMAL_REFRESHRATE)
+            && needChangeGeneratorRefreshRate_) {
+            RS_TRACE_NAME_FMT("UpdateChangeDataLocked, refreshRateChange current:%u, target:%u",
+                currRefreshRate_, changingGeneratorRefreshRate_);
+                refreshRatePromote = true;
+        }
         if (!CheckTimingCorrect(now, referenceTime, nextVSyncTime)) {
             return false;
         }
@@ -613,7 +627,8 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
     if (needChangeGeneratorRefreshRate_) {
         currRefreshRate_ = changingGeneratorRefreshRate_;
         period_ = pulse_ * static_cast<int64_t>(vsyncMaxRefreshRate_ / currRefreshRate_);
-        referenceTime_ = nextVSyncTime;
+        referenceTime_ = refreshRatePromote ? referenceTime_ : nextVSyncTime;
+        multiTeRsReferenceTime_ = 0;
         changingGeneratorRefreshRate_ = 0; // reset
         needChangeGeneratorRefreshRate_ = false;
         refreshRateIsChanged_ = true;
@@ -625,21 +640,15 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
     }
 
     // update phaseOffset
-    if (needChangePhaseOffset_) {
-        bool offsetChangedSucceed = ChangeListenerOffsetInternal();
-        if (offsetChangedSucceed) {
-            needChangePhaseOffset_ = false;
-            modelChanged = true;
-        }
+    if (needChangePhaseOffset_ && ChangeListenerOffsetInternal()) {
+        needChangePhaseOffset_ = false;
+        modelChanged = true;
     }
 
     // update VSyncConnections refreshRates
-    if (needChangeRefreshRates_) {
-        bool refreshRatesChangedSucceed = ChangeListenerRefreshRatesInternal();
-        if (refreshRatesChangedSucceed) {
-            needChangeRefreshRates_ = false;
-            modelChanged = true;
-        }
+    if (needChangeRefreshRates_ && ChangeListenerRefreshRatesInternal()) {
+        needChangeRefreshRates_ = false;
+        modelChanged = true;
     }
 
     return modelChanged;
@@ -662,6 +671,9 @@ void VSyncGenerator::UpdateVSyncModeLocked()
 
 int64_t VSyncGenerator::ComputeListenerNextVSyncTimeStamp(const Listener& listener, int64_t now, int64_t referenceTime)
 {
+    if (listener.isRS_ && multiTeRsReferenceTime_ > 0) {
+        referenceTime = multiTeRsReferenceTime_;
+    }
     int64_t lastVSyncTime = listener.lastTime_ + wakeupDelay_;
     if (now < lastVSyncTime) {
         now = lastVSyncTime;
@@ -700,6 +712,77 @@ int64_t VSyncGenerator::ComputeListenerNextVSyncTimeStamp(const Listener& listen
 
     nextTime -= wakeupDelay_;
     return nextTime;
+}
+
+bool VSyncGenerator::AdvanceRsVsyncOnce(uint32_t advancedRate)
+{
+    if (rsVSyncDistributor_ != nullptr) {
+        rsVSyncDistributor_->TriggerRsFastConsumeRequest();
+    }
+    bool needApply = false;
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        needApply = ApplyMultiTeRsOneShotAdvanceLocked(advancedRate);
+    }
+    if (needApply) {
+        WaitForTimeoutConNotifyLocked();
+    }
+    return needApply;
+}
+
+bool VSyncGenerator::CanApplyMultiTeAdvance()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return vsyncMode_ == VSYNC_MODE_LTPO && pendingVsyncMode_ != VSYNC_MODE_LTPS && pulse_ > 0 &&
+        dvsyncPeriodRecord_ == 0 && modeUpdate_;
+}
+
+void VSyncGenerator::SetModeUpdate(bool modeUpdate)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    modeUpdate_ = modeUpdate;
+}
+
+const VSyncGenerator::Listener *VSyncGenerator::GetRsListenerLocked() const
+{
+    for (const Listener &listener : listeners_) {
+        if (listener.isRS_ && listener.callback_ != nullptr) {
+            return &listener;
+        }
+    }
+    return nullptr;
+}
+
+bool VSyncGenerator::ApplyMultiTeRsOneShotAdvanceLocked(uint32_t targetRate)
+{
+    if (targetRate == 0) {
+        return false;
+    }
+    bool canApply = vsyncMode_ == VSYNC_MODE_LTPO && pendingVsyncMode_ != VSYNC_MODE_LTPS && pulse_ > 0 &&
+        dvsyncPeriodRecord_ == 0 && modeUpdate_;
+    if (!canApply) {
+        RS_TRACE_NAME_FMT("canApplyAdvance false, mode:%d, pendingMode:%d, dvsyncPeriod:%" PRId64 ", "
+            "modeUpdate: %d", vsyncMode_, pendingVsyncMode_, dvsyncPeriodRecord_, modeUpdate_);
+        return false;
+    }
+    bool isTargetRateProper = targetRate > currRefreshRate_ && vsyncMaxRefreshRate_ % targetRate == 0;
+    if (!isTargetRateProper) {
+        return false;
+    }
+    const Listener *rsListener = GetRsListenerLocked();
+    if (rsListener == nullptr) {
+        return false;
+    }
+    int64_t rsNext = ComputeListenerNextVSyncTimeStamp(*rsListener, SystemTime(), referenceTime_);
+    int64_t targetPeriod = pulse_ * static_cast<int64_t>(vsyncMaxRefreshRate_ / targetRate);
+    int64_t advancedNext = rsNext - (periodRecord_ - targetPeriod);
+    int64_t tmpMultiTeRsReferenceTime = advancedNext - phaseRecord_ - rsListener->phase_;
+    if (tmpMultiTeRsReferenceTime <= rsListener->lastTime_) {
+        return false;
+    }
+    multiTeRsReferenceTime_ = tmpMultiTeRsReferenceTime;
+    con_.notify_all();
+    return true;
 }
 
 std::vector<VSyncGenerator::Listener> VSyncGenerator::GetListenerTimeouted(
@@ -764,6 +847,7 @@ VsyncError VSyncGenerator::UpdateReferenceTimeLocked(int64_t referenceTime)
     } else {
         referenceTime_ = referenceTime;
     }
+    multiTeRsReferenceTime_ = 0;
     RS_TRACE_NAME_FMT("UpdateReferenceTimeLocked realReferenceTime:%" PRId64 ", pulse:%" PRId64 ", isAdaptive: %d",
         referenceTime_, pulse_, isAdaptive_);
     return VSYNC_ERROR_OK;
@@ -1132,6 +1216,7 @@ uint32_t VSyncGenerator::GetVsyncRefreshRate()
 
 uint32_t VSyncGenerator::GetVSyncMaxRefreshRate()
 {
+    std::lock_guard<std::mutex> locker(mutex_);
     return vsyncMaxRefreshRate_;
 }
 
@@ -1272,36 +1357,47 @@ VsyncError VSyncGenerator::CheckAndUpdateReferenceTime(int64_t hardwareVsyncInte
     if (((abs(hardwareVsyncInterval - pendingPeriod_) < PERIOD_CHECK_THRESHOLD) &&
         (abs(hardwareVsyncInterval - targetPeriod_) < PERIOD_CHECK_THRESHOLD || targetPeriod_ == 0))) {
         // framerate has changed
-        frameRateChanging_ = false;
-        ScopedBytrace changeEnd("frameRateChanging_ = false");
-        CalculateReferenceTimeOffsetPulseNumLocked(referenceTime);
-        UpdateReferenceTimeLocked(referenceTime);
-        bool needNotify = true;
-        uint32_t periodRefreshRate = CalculateRefreshRate(period_);
-        uint32_t pendingPeriodRefreshRate = CalculateRefreshRate(pendingPeriod_);
-        if (pendingPeriodRefreshRate != 0) {
-            uint32_t periodPulseNum = vsyncMaxRefreshRate_ / pendingPeriodRefreshRate;
-            vsyncOffset_ = (referenceTimeOffsetPulseNum_ % static_cast<int32_t>(periodPulseNum)) * pulse_;
-            RS_TRACE_NAME_FMT("vsyncOffset:%" PRId64, vsyncOffset_);
-        }
-        // 120hz, 90hz, 60hz
-        if (((periodRefreshRate == 120) || (periodRefreshRate == 90)) && (pendingPeriodRefreshRate == 60)) {
-            needNotify = false;
-        }
-        if ((periodRefreshRate != 0) && (periodRefreshRate == pendingPeriodRefreshRate)) {
-            RS_TRACE_NAME_FMT("period not changed, period:%" PRId64, period_);
-            needNotify = false;
-        } else {
-            UpdatePeriodLocked(pendingPeriod_);
-        }
-        if (needNotify) {
-            WaitForTimeoutConNotifyLocked();
-        }
-        pendingPeriod_ = 0;
-        targetPeriod_ = 0;
-        startRefresh_ = false;
+        ApplyPeriodChangeLocked(referenceTime);
     }
     return VSYNC_ERROR_OK;
+}
+
+void VSyncGenerator::ApplyPeriodChangeLocked(int64_t referenceTime)
+{
+    frameRateChanging_ = false;
+    ScopedBytrace changeEnd("frameRateChanging_ = false");
+    CalculateReferenceTimeOffsetPulseNumLocked(referenceTime);
+    UpdateReferenceTimeLocked(referenceTime);
+    bool needNotify = true;
+    uint32_t periodRefreshRate = CalculateRefreshRate(period_);
+    uint32_t pendingPeriodRefreshRate = CalculateRefreshRate(pendingPeriod_);
+    if (pendingPeriodRefreshRate != 0) {
+        uint32_t periodPulseNum = vsyncMaxRefreshRate_ / pendingPeriodRefreshRate;
+        if (periodPulseNum == 0) {
+            VLOGE("periodPulseNum is 0, vsyncMaxRefreshRate_:%{public}u, pendingPeriodRefreshRate:%{public}u",
+                  vsyncMaxRefreshRate_, pendingPeriodRefreshRate);
+            vsyncOffset_ = 0;
+        } else {
+            vsyncOffset_ = (referenceTimeOffsetPulseNum_ % static_cast<int32_t>(periodPulseNum)) * pulse_;
+        }
+        RS_TRACE_NAME_FMT("vsyncOffset:%" PRId64, vsyncOffset_);
+    }
+    // 120hz, 90hz, 60hz
+    if (((periodRefreshRate == 120) || (periodRefreshRate == 90)) && (pendingPeriodRefreshRate == 60)) {
+        needNotify = false;
+    }
+    if ((periodRefreshRate != 0) && (periodRefreshRate == pendingPeriodRefreshRate)) {
+        RS_TRACE_NAME_FMT("period not changed, period:%" PRId64, period_);
+        needNotify = false;
+    } else {
+        UpdatePeriodLocked(pendingPeriod_);
+    }
+    if (needNotify) {
+        WaitForTimeoutConNotifyLocked();
+    }
+    pendingPeriod_ = 0;
+    targetPeriod_ = 0;
+    startRefresh_ = false;
 }
 
 VsyncError VSyncGenerator::RemoveListener(const sptr<OHOS::Rosen::VSyncGenerator::Callback>& cb)

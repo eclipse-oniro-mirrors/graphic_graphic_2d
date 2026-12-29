@@ -83,7 +83,6 @@ lb_ext_common = [
   "init:libbegetutil",
   "ipc:ipc_core",
   "libxml2:libxml2",
-  "samgr:samgr_proxy",
 ]
 
 lb_ext_unittest = lb_ext_common + [

@@ -197,6 +197,27 @@ HWTEST_F(RSVsyncRateReduceManagerTest, ResetFrameValues002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: FrameDurationEnd001
+ * @tc.desc: Test FrameDurationEnd collects the duration only when the frame start time is valid.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSVsyncRateReduceManagerTest, FrameDurationEnd001, TestSize.Level1)
+{
+    RSVsyncRateReduceManager rateReduceManager;
+    rateReduceManager.vRateConditionQualified_ = true;
+    rateReduceManager.oneFramePeriod_ = 100;
+
+    rateReduceManager.curTime_ = 0;
+    rateReduceManager.FrameDurationEnd();
+    EXPECT_EQ(true, rateReduceManager.frameDurations_.empty());
+
+    rateReduceManager.curTime_ = 100;
+    rateReduceManager.FrameDurationEnd();
+    EXPECT_EQ(1, rateReduceManager.frameDurations_.size());
+}
+
+/**
  * @tc.name: CollectSurfaceVsyncInfo001
  * @tc.desc: Test CollectSurfaceVsyncInfo processing.
  * @tc.type: FUNC

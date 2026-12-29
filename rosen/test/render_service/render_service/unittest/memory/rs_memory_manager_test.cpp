@@ -2477,4 +2477,47 @@ HWTEST_F(RSMemoryManagerTest, PurgeMidnightCleanTest002, TestSize.Level1)
     // task is not executed because handler_ is null in test env; no error log should be produced
     EXPECT_TRUE(g_logMsg.find("renderContext is nullptr") == std::string::npos);
 }
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: Verify GetRenderServiceGLMemory does not crash when gpuContext is nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    MemoryManager::GetRenderServiceGLMemory(nullptr);
+    SUCCEED();
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory002
+ * @tc.desc: Verify GetRenderServiceGLMemory does not crash
+ *           when gpuContext is a valid but uninitialized GPUContext.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, GetRenderServiceGLMemory002, TestSize.Level1)
+{
+    Drawing::GPUContext* gpuContext = new Drawing::GPUContext;
+    MemoryManager::GetRenderServiceGLMemory(gpuContext);
+    delete gpuContext;
+    SUCCEED();
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory003
+ * @tc.desc: Verify GetRenderServiceGLMemory does not crash when MemorySnapshot has only self pid
+ *           and pid 0 entries, ensuring they are filtered out.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, GetRenderServiceGLMemory003, TestSize.Level1)
+{
+    Drawing::GPUContext* gpuContext = new Drawing::GPUContext;
+    // MemorySnapshot may contain only selfPid and pid=0 which are filtered.
+    MemoryManager::GetRenderServiceGLMemory(gpuContext);
+    delete gpuContext;
+    SUCCEED();
+}
 } // namespace OHOS::Rosen

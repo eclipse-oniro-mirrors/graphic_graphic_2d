@@ -22,6 +22,9 @@
 
 #include "display_engine/rs_luminance_control.h"
 #include "feature/anco_manager/rs_anco_manager.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/hpae/rs_hpae_manager.h"
 #include "feature/multi_screen/rs_multi_screen_util.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
@@ -29,6 +32,7 @@
 #include "rs_trace.h"
 #include "system/rs_system_parameters.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
+#include "rs_multi_display_feature_param.h"
 #include "rs_multi_display_post_processing_utils.h"
 #endif
 
@@ -103,6 +107,8 @@
 #ifdef USE_PRIMITIVE
 #include "primitive/primitive_adapter.h"
 #endif
+
+#include "rs_profiler.h"
 
 namespace OHOS::Rosen::DrawableV2 {
 namespace {
@@ -287,6 +293,20 @@ std::unique_ptr<RSRenderFrame> RSScreenRenderNodeDrawable::RequestFrame(
         params.GetNewColorSpace(), params.GetNewPixelFormat(), GetLastPixelFormat());
 
     bool isHebc = true;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    if (UNLIKELY(!isCrossDomainChecked_)) {
+        isInCrossDomain_ = RSMultiDisplayFeatureParam::IsCrossDomainFeatureEnable() &&
+            RSMultiDisplayFeatureParam::IsScreenInCrossDomain(params.GetScreenId());
+        isCrossDomainChecked_ = true;
+        if (isInCrossDomain_) {
+            RS_LOGD("RSScreenRenderNodeDrawable::RequestFrame screenId %{public}" PRIu64 " is cross domain, "
+                "request frame not use hebc", params.GetScreenId());
+        }
+    }
+    if (isInCrossDomain_) {
+        isHebc = false;
+    }
+#endif
     if (RSAncoManager::Instance()->GetAncoHebcStatus() == AncoHebcStatus::NOT_USE_HEBC) {
         isHebc = false;
         RS_LOGI("anco request frame not use hebc");
@@ -807,6 +827,11 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
     }
     RSUniRenderThread::Instance().SetEnableVisibleRect(false);
 
+    trace3dApi_ = RS_PROFILER_GET_TRACE3D_API();
+    if (UNLIKELY(trace3dApi_)) {
+        RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    }
+
     return true;
 }
 
@@ -1029,9 +1054,6 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     AutoDirtyTypesRestore autoDirtyTypesRestore(primListAdapter.get(), *this);
 #endif
 
-    auto& layerCacheManager = RSLayerCacheManager::Instance();
-    layerCacheManager.HandleLayerDrawables(*curCanvas_);
-
     curCanvas_->SetDrawnRegion(params->GetDrawnRegion());
     curCanvas_->SetTargetColorGamut(params->GetNewColorSpace());
     curCanvas_->SetScreenId(curDisplayScreenId_);
@@ -1049,6 +1071,10 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 #endif
     RSFilterCacheMemoryController::Instance().SetScreenRectInfo({0, 0, screenInfo.width, screenInfo.height});
     UpdateSurfaceDrawRegion(curCanvas_, params);
+
+    RS_TRACE_NAME("HandleLayerDrawables");
+    auto& layerCacheManager = RSLayerCacheManager::Instance();
+    layerCacheManager.HandleLayerDrawables(*curCanvas_);
 
 #ifdef USE_PRIMITIVE
     primListAdapter->PrimDrawResume();
@@ -1118,6 +1144,13 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
             // add post filter for TV overlay display conversion
             RSOverlayDisplayManager::Instance().PostProcFilter(*curCanvas_);
+#endif
+#ifdef RS_MULTI_DISPLAY_FEATURES
+            // Apply distortion correction only when the screen requires it in this frame
+            if (RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(curDisplayScreenId_)) {
+                RSDistortionCorrectionManager::Instance().ApplyDistortionCorrection(*curCanvas_,
+                    curDisplayScreenId_);
+            }
 #endif
             auto dirtyManager = GetSyncDirtyManager();
             const auto& activeRect = dirtyManager->GetActiveSurfaceRect();
@@ -1191,7 +1224,6 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     renderFrame->Flush();
     bufferGuard.SetAcquireFence(renderFrame->GetAcquireFence());
     RS_TRACE_END();
-
 #ifdef SUBTREE_PARALLEL_ENABLE
     // Wait for all sub threads process completely.
     RSParallelManager::Singleton().WaitUntilSubTreeFinish(curCanvas_);

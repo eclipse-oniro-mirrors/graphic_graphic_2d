@@ -40,6 +40,7 @@ bool WebGLRenderingContext::Export(napi_env env, napi_value exports)
         }, [](napi_env env, void* data, void* hint) {
             auto entity = static_cast<WebGLRenderingContext *>(data);
             LOGD("WebGL WebGLRenderingContext::delete");
+            ObjectManager::GetInstance().DeleteWebGLObject(env, false, entity);
             if (entity->contextRef_) {
                 napi_delete_reference(env, entity->contextRef_);
             }
@@ -99,7 +100,8 @@ string WebGLRenderingContext::GetClassName()
 WebGLRenderingContext::~WebGLRenderingContext()
 {
     LOGD("WebGLRenderingContext::~WebGLRenderingContext");
-    ObjectManager::GetInstance().DeleteWebGLObject(false, this);
+    ObjectManager::GetInstance().DeleteWebGLObject(exports_.env_, false, this);
+    contextImpl_.ReleaseObjects(exports_.env_);
 }
 
 WebGLRenderingContext::WebGLRenderingContext(napi_env env, napi_value exports)

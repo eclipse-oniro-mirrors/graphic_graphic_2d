@@ -73,6 +73,7 @@ if (enable_compiler_rust) {
 
 ohos_source_set("render_service_base_src") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   sanitize = {
     cfi = false
     cfi_cross_dso = false
@@ -335,6 +336,7 @@ ohos_source_set("render_service_base_src") {
     "src/effect/rs_render_mask_base.cpp",
     "src/effect/rs_render_shape_base.cpp",
     "src/effect/rs_render_shader_base.cpp",
+    "src/effect/rs_render_shader_traits.cpp",
     "src/effect/rs_render_blender_base.cpp",
 
     #hpae
@@ -465,6 +467,7 @@ ohos_source_set("render_service_base_src") {
     "src/feature/behind_window_filter/rs_behind_window_filter_manager.cpp",
     "src/feature/delegate_composite/rs_delegate_composite_callback_manager.cpp",
     "src/feature/delegate_composite/rs_delegate_composite_params.cpp",
+    "src/feature/anco_transaction/rs_anco_transaction_serializer.cpp",
     "src/feature/particle/rs_particles_painter.cpp",
 
     #dirty_region
@@ -974,6 +977,7 @@ config("render_service_base_link_config") {
 
 ohos_shared_library("librender_service_base") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   if (!is_mingw && !is_win && !is_linux) {
     sanitize = {
       cfi = false

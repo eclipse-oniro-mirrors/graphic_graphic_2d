@@ -167,6 +167,7 @@ public:
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) override;
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid) override;
     ErrCode GetScreenBacklight(uint64_t id, int32_t& level) override;
 
     void SetScreenBacklight(const RsScreenBrightnessData& brightnessData) override;

@@ -313,46 +313,6 @@ HWTEST_F(RSRenderNodeUnitTest4, MarkFilterCacheFlags009, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsCoverageFilterValidWithoutDrawable
- * @tc.desc: The coverage filter is invalid when the drawable is absent.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithoutDrawable, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = nullptr;
-    EXPECT_FALSE(node.IsCoverageFilterValid());
-}
-
-/**
- * @tc.name: IsCoverageFilterValidWithDrawable
- * @tc.desc: The coverage filter is valid when the drawable is present and not skipped.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithDrawable, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] =
-        std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    EXPECT_TRUE(node.IsCoverageFilterValid());
-}
-
-/**
- * @tc.name: IsCoverageFilterValidWithFusedSkip
- * @tc.desc: The coverage filter is invalid when the drawable is fused-skipped.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithFusedSkip, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    drawable->SetFusedSkip(true);
-    drawable->OnSync();
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = drawable;
-    EXPECT_FALSE(node.IsCoverageFilterValid());
-}
-
-/**
  * @tc.name: ResortChildrenTest02
  * @tc.desc:
  * @tc.type: FUNC

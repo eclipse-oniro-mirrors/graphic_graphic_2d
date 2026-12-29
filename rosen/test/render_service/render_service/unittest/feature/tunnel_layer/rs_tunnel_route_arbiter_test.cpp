@@ -478,14 +478,14 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
     ActivateTunnelRuntime(tunnelRuntime);
     context.surfaceHandler->SetAvailableBufferCount(1);
-    AttachNodeToScreen(context.node, CLAIMED_SCREEN_ID);
+    context.node->screenId_ = CLAIMED_SCREEN_ID;
 
     RSTunnelRouteArbiter arbiter;
     auto outcome = arbiter.ArbitrateAndClaim(context.node);
     ASSERT_EQ(outcome, RSTunnelRouteArbiter::MainThreadOutcome::GO_NORMAL);
     ASSERT_EQ(tunnelRuntime.GetPhase(), RSTunnelRuntimeState::Phase::NORMAL_PREPARING);
 
-    AttachNodeToScreen(context.node, MIGRATED_SCREEN_ID);
+    context.node->screenId_ = MIGRATED_SCREEN_ID;
 
     arbiter.OnRenderCommitDone(UNRELATED_SCREEN_ID);
     EXPECT_EQ(tunnelRuntime.GetPhase(), RSTunnelRuntimeState::Phase::NORMAL_PREPARING);
@@ -542,7 +542,7 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
     ActivateTunnelRuntime(tunnelRuntime);
     context.surfaceHandler->SetAvailableBufferCount(1);
-    AttachNodeToScreen(context.node, CLAIMED_SCREEN_ID);
+    context.node->screenId_ = CLAIMED_SCREEN_ID;
 
     RSTunnelRouteArbiter arbiter;
     ASSERT_EQ(arbiter.ArbitrateAndClaim(context.node), RSTunnelRouteArbiter::MainThreadOutcome::GO_NORMAL);

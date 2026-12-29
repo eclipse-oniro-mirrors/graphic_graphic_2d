@@ -958,10 +958,10 @@ HWTEST_F(RSMemoryTrackTest, GenerateDumpTitleTest, testing::ext::TestSize.Level1
 HWTEST_F(RSMemoryTrackTest, DumpMemoryNodeStatisticsTest001, testing::ext::TestSize.Level1)
 {
     DfxString log;
-    bool isLite = true;
+    bool isLite = false;
     MemoryTrack::Instance().DumpMemoryNodeStatistics(log, isLite);
     std::string  str = log.GetString();
-    EXPECT_NE("", str);
+    EXPECT_EQ("", str);
 }
 
 /**

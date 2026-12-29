@@ -42,7 +42,13 @@ napi_value RSWindowAnimationManager::Init(napi_env env, napi_value exportObj)
         return nullptr;
     }
     auto windowAnimationManager = std::make_unique<RSWindowAnimationManager>();
-    napi_wrap(env, exportObj, windowAnimationManager.release(), RSWindowAnimationManager::Finalizer, nullptr, nullptr);
+    napi_status status = napi_wrap(env, exportObj, windowAnimationManager.get(),
+        RSWindowAnimationManager::Finalizer, nullptr, nullptr);
+    if (status != napi_ok) {
+        WALOGE("RSWindowAnimationManager::Init failed to wrap object!");
+        return nullptr;
+    }
+    windowAnimationManager.release();
     const char *moduleName = "RSWindowAnimationManager";
     BindNativeFunction(env, exportObj, "setController", moduleName, RSWindowAnimationManager::SetController);
     BindNativeFunction(env, exportObj, "minimizeWindowWithAnimation", moduleName,
@@ -168,7 +174,7 @@ napi_value RSWindowAnimationManager::OnMinimizeWindowWithAnimation(napi_env env,
             SingletonContainer::Get<WindowAdapter>().MinimizeWindowsByLauncher(windowIds, true, finishedCallback);
             if (finishedCallback == nullptr) {
                 WALOGE("Window animation finished callback is null!");
-                task->Reject(env, CreateJsError(env, errCode, "Animation finished callback is null!"));
+                task->Reject(env, CreateJsError(env, ERR_NOT_OK, "Animation finished callback is null!"));
                 delete task;
                 return;
             }
@@ -179,7 +185,7 @@ napi_value RSWindowAnimationManager::OnMinimizeWindowWithAnimation(napi_env env,
         };
     if (napi_status::napi_ok != napi_send_event(env, asyncTask, napi_eprio_high, "minimizeWindowWithAnimation")) {
             napiAsyncTask->Reject(env, CreateJsError(env,
-                errCode, "send event failed!"));
+                ERR_NOT_OK, "send event failed!"));
         } else {
             napiAsyncTask.release();
         }

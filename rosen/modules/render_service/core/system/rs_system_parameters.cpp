@@ -137,14 +137,6 @@ bool RSSystemParameters::GetFilterCacheOcculusionEnabled()
     return filterCacheOcclusionEnabled;
 }
 
-bool RSSystemParameters::GetSkipCanvasNodeOutofScreenEnabled()
-{
-    static CachedHandle g_Handle = CachedParameterCreate("rosen.skipCanvasNodeOutofScreen.enabled", "0");
-    int changed = 0;
-    const char *enable = CachedParameterGetChanged(g_Handle, &changed);
-    return ConvertToInt(enable, 1) != 0;
-}
-
 bool RSSystemParameters::GetDrawingEffectRegionEnabledDfx()
 {
     static CachedHandle g_Handle = CachedParameterCreate("rosen.graphic.drawingEffectRegionEnabledDfx", "0");

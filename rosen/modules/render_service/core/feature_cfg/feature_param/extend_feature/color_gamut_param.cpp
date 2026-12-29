@@ -50,6 +50,11 @@ void ColorGamutParam::SetForceSRGBOutput(bool isEnable)
     isForceSRGBOutputEnabled_ = isEnable;
 }
 
+void ColorGamutParam::SetCheckHDRBrightnessPermissionEnable(bool isEnable)
+{
+    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(isEnable);
+}
+
 bool ColorGamutParam::SkipOccludedNodeDuringColorGamutCollection()
 {
     return skipOccludedNodeDuringColorGamutCollection_;

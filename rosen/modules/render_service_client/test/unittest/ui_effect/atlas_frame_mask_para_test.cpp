@@ -36,6 +36,10 @@ constexpr float ATLAS_TEST_FRAME_WIDTH = 360.0f;
 constexpr float ATLAS_TEST_FRAME_HEIGHT = 360.0f;
 constexpr float ATLAS_TEST_PADDING = 2.0f;
 constexpr float ATLAS_TEST_FRAME_INDEX = 8.0f;
+constexpr int32_t ATLAS_TEST_OVERFLOW_ROWS = 65536;
+constexpr int32_t ATLAS_TEST_OVERFLOW_COLS = 65536;
+constexpr int32_t ATLAS_TEST_TOTAL_FRAME_MAX = 2147483647;
+constexpr int32_t ATLAS_TEST_SMALL_TOTAL_FRAME = 5;
 
 std::shared_ptr<Media::PixelMap> CreateTestPixelMap(int width, int height)
 {
@@ -285,6 +289,46 @@ HWTEST_F(RSAtlasFrameMaskParaTest, AtlasFrameMaskParaCloneNullPixelMap, TestSize
     ASSERT_NE(clone, nullptr);
     auto atlasClone = std::static_pointer_cast<AtlasFrameMaskPara>(clone);
     EXPECT_EQ(atlasClone->GetAtlasInfo().pixelMap, nullptr);
+}
+
+/**
+ * @tc.name: AtlasFrameMaskParaClampTotalFrameOverflow
+ * @tc.desc: Verify totalFrame clamp does not overflow when rows*cols exceeds int32 range
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAtlasFrameMaskParaTest, AtlasFrameMaskParaClampTotalFrameOverflow, TestSize.Level1)
+{
+    auto para = std::make_shared<AtlasFrameMaskPara>();
+    ASSERT_NE(para, nullptr);
+    auto info = MakeFullAtlasInfo();
+    info.rows = ATLAS_TEST_OVERFLOW_ROWS;
+    info.cols = ATLAS_TEST_OVERFLOW_COLS;
+    info.totalFrame = ATLAS_TEST_TOTAL_FRAME_MAX;
+    para->SetAtlasInfo(info);
+    const auto& got = para->GetAtlasInfo();
+    EXPECT_EQ(got.totalFrame, ATLAS_TEST_TOTAL_FRAME_MAX);
+    EXPECT_EQ(got.rows, ATLAS_TEST_OVERFLOW_ROWS);
+    EXPECT_EQ(got.cols, ATLAS_TEST_OVERFLOW_COLS);
+}
+
+/**
+ * @tc.name: AtlasFrameMaskParaClampTotalFrameOverflowSmallTotal001
+ * @tc.desc: Verify rows/cols fall back to small totalFrame with overflow-free capacity
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAtlasFrameMaskParaTest, AtlasFrameMaskParaClampTotalFrameOverflowSmallTotal001, TestSize.Level1)
+{
+    auto para = std::make_shared<AtlasFrameMaskPara>();
+    ASSERT_NE(para, nullptr);
+    auto info = MakeFullAtlasInfo();
+    info.rows = ATLAS_TEST_OVERFLOW_ROWS;
+    info.cols = ATLAS_TEST_OVERFLOW_COLS;
+    info.totalFrame = ATLAS_TEST_SMALL_TOTAL_FRAME;
+    para->SetAtlasInfo(info);
+    const auto& got = para->GetAtlasInfo();
+    EXPECT_EQ(got.totalFrame, ATLAS_TEST_SMALL_TOTAL_FRAME);
+    EXPECT_EQ(got.rows, ATLAS_TEST_SMALL_TOTAL_FRAME);
+    EXPECT_EQ(got.cols, ATLAS_TEST_SMALL_TOTAL_FRAME);
 }
 } // namespace Rosen
 } // namespace OHOS

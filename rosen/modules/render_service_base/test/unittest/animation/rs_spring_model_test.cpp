@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <limits>
+
 #include "gtest/gtest.h"
 
 #include "animation/rs_spring_model.h"
@@ -43,7 +45,7 @@ void RSSpringModelTest::TearDown() {}
 /**
  * @tc.name: RSSpringModelFloatTest001
  * @tc.desc: Verify the RSSpringModelFloat
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelFloatTest001, TestSize.Level1)
 {
@@ -78,7 +80,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelFloatTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelColorTest001
  * @tc.desc: Verify the RSSpringModelColor
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelColorTest001, TestSize.Level1)
 {
@@ -110,7 +112,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelColorTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelMatrix3fTest001
  * @tc.desc: Verify the RSSpringModelMatrix3f
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelMatrix3fTest001, TestSize.Level1)
 {
@@ -142,7 +144,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelMatrix3fTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelVector2fTest001
  * @tc.desc: Verify the RSSpringModelVector2f
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelVector2fTest001, TestSize.Level1)
 {
@@ -174,7 +176,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelVector2fTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelVector4fTest001
  * @tc.desc: Verify the RSSpringModelVector4f
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelVector4fTest001, TestSize.Level1)
 {
@@ -206,7 +208,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelVector4fTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelQuaternionTest001
  * @tc.desc: Verify the RSSpringModelQuaternion
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelQuaternionTest001, TestSize.Level1)
 {
@@ -238,7 +240,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelQuaternionTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelVector4ColorTest001
  * @tc.desc: Verify the RSSpringModelVector4Color
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelVector4ColorTest001, TestSize.Level1)
 {
@@ -272,7 +274,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelVector4ColorTest001, TestSize.Level1)
 /**
  * @tc.name: RSSpringModelRSRSRenderPropertyBaseTest001
  * @tc.desc: Verify the RSSpringModelRSRenderPropertyBase
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelRSRSRenderPropertyBaseTest001, TestSize.Level1)
 {
@@ -312,7 +314,7 @@ HWTEST_F(RSSpringModelTest, RSSpringModelRSRSRenderPropertyBaseTest001, TestSize
 /**
  * @tc.name: RSSpringModelRRectTest001
  * @tc.desc: Verify the RSSpringModelRRect
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, RSSpringModelRRectTest001, TestSize.Level1)
 {
@@ -374,7 +376,7 @@ HWTEST_F(RSSpringModelTest, ROSENLEWithCustomEpsilon, TestSize.Level1)
 /**
  * @tc.name: ROSENLNEWithEpsilon001
  * @tc.desc: Verify ROSEN_LNE with epsilon (less not equal, new 3-arg overload)
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, ROSENLNEWithEpsilon001, TestSize.Level1)
 {
@@ -392,7 +394,7 @@ HWTEST_F(RSSpringModelTest, ROSENLNEWithEpsilon001, TestSize.Level1)
 /**
  * @tc.name: ROSENLNEWithEpsilon002
  * @tc.desc: Verify ROSEN_LNE 3-arg boundary and zero-epsilon cases
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, ROSENLNEWithEpsilon002, TestSize.Level1)
 {
@@ -412,7 +414,7 @@ HWTEST_F(RSSpringModelTest, ROSENLNEWithEpsilon002, TestSize.Level1)
 /**
  * @tc.name: ROSENGEWithEpsilon001
  * @tc.desc: Verify ROSEN_GE with epsilon (great or equal, new 3-arg overload)
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, ROSENGEWithEpsilon001, TestSize.Level1)
 {
@@ -432,7 +434,7 @@ HWTEST_F(RSSpringModelTest, ROSENGEWithEpsilon001, TestSize.Level1)
 /**
  * @tc.name: ROSENGEWithEpsilon002
  * @tc.desc: Verify ROSEN_GE 3-arg boundary and zero-epsilon cases
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, ROSENGEWithEpsilon002, TestSize.Level1)
 {
@@ -452,7 +454,7 @@ HWTEST_F(RSSpringModelTest, ROSENGEWithEpsilon002, TestSize.Level1)
 /**
  * @tc.name: WillOverShootFloat001
  * @tc.desc: Verify RSSpringModel<float>::WillOverShoot for underdamped/critical/overdamped
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootFloat001, TestSize.Level1)
 {
@@ -492,7 +494,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootFloat001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootFloatNegativeOffset001
  * @tc.desc: Verify WillOverShoot with negative offset and velocity variations
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootFloatNegativeOffset001, TestSize.Level1)
 {
@@ -508,7 +510,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootFloatNegativeOffset001, TestSize.Level1
 /**
  * @tc.name: WillOverShootFloatOverDampedZeroCoeff001
  * @tc.desc: Verify WillOverShoot over-damped zero-coefficient early-return branches
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootFloatOverDampedZeroCoeff001, TestSize.Level1)
 {
@@ -532,7 +534,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootFloatOverDampedZeroCoeff001, TestSize.L
 /**
  * @tc.name: WillOverShootFloatOverDampedExtremumTime001
  * @tc.desc: Verify WillOverShoot overdamped with extremumTime < 0 (0 < tmpCoeffG < 1)
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootFloatOverDampedExtremumTime001, TestSize.Level1)
 {
@@ -545,7 +547,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootFloatOverDampedExtremumTime001, TestSiz
 /**
  * @tc.name: WillOverShootFloatCriticalNavTmpCoeffZero001
  * @tc.desc: Verify WillOverShoot critical with nav*tmpCoeff ≈ 0 (double epsilon guard)
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootFloatCriticalNavTmpCoeffZero001, TestSize.Level1)
 {
@@ -560,7 +562,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootFloatCriticalNavTmpCoeffZero001, TestSi
 /**
  * @tc.name: WillOverShootResponseZero001
  * @tc.desc: Verify WillOverShoot response<=0 guard for Vector3f/Vector4f/Quaternion/Matrix3f/Vector4<Color>
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootResponseZero001, TestSize.Level1)
 {
@@ -605,7 +607,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootResponseZero001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootVector2f001
  * @tc.desc: Verify RSSpringModel<Vector2f>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootVector2f001, TestSize.Level1)
 {
@@ -632,7 +634,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootVector2f001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootVector3f001
  * @tc.desc: Verify RSSpringModel<Vector3f>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootVector3f001, TestSize.Level1)
 {
@@ -652,7 +654,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootVector3f001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootVector4f001
  * @tc.desc: Verify RSSpringModel<Vector4f>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootVector4f001, TestSize.Level1)
 {
@@ -673,7 +675,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootVector4f001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootQuaternion001
  * @tc.desc: Verify RSSpringModel<Quaternion>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootQuaternion001, TestSize.Level1)
 {
@@ -694,7 +696,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootQuaternion001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootMatrix3f001
  * @tc.desc: Verify RSSpringModel<Matrix3f>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootMatrix3f001, TestSize.Level1)
 {
@@ -715,7 +717,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootMatrix3f001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootColor001
  * @tc.desc: Verify RSSpringModel<Color>::WillOverShoot for each channel branch
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootColor001, TestSize.Level1)
 {
@@ -742,7 +744,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootColor001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootVector4Color001
  * @tc.desc: Verify RSSpringModel<Vector4<Color>>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootVector4Color001, TestSize.Level1)
 {
@@ -764,7 +766,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootVector4Color001, TestSize.Level1)
 /**
  * @tc.name: WillOverShootRRect001
  * @tc.desc: Verify RSSpringModel<RRect>::WillOverShoot
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, WillOverShootRRect001, TestSize.Level1)
 {
@@ -795,7 +797,7 @@ HWTEST_F(RSSpringModelTest, WillOverShootRRect001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdFloat001
  * @tc.desc: Verify RSSpringModel<float>::GetFrameThreshold for underdamped/critical/overdamped branches
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdFloat001, TestSize.Level1)
 {
@@ -822,7 +824,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdFloat001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdVector2f001
  * @tc.desc: Verify RSSpringModel<Vector2f>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdVector2f001, TestSize.Level1)
 {
@@ -845,7 +847,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdVector2f001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdVector3f001
  * @tc.desc: Verify RSSpringModel<Vector3f>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdVector3f001, TestSize.Level1)
 {
@@ -867,7 +869,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdVector3f001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdVector4f001
  * @tc.desc: Verify RSSpringModel<Vector4f>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdVector4f001, TestSize.Level1)
 {
@@ -891,7 +893,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdVector4f001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdQuaternion001
  * @tc.desc: Verify RSSpringModel<Quaternion>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdQuaternion001, TestSize.Level1)
 {
@@ -912,7 +914,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdQuaternion001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdMatrix3f001
  * @tc.desc: Verify RSSpringModel<Matrix3f>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdMatrix3f001, TestSize.Level1)
 {
@@ -936,7 +938,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdMatrix3f001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdColor001
  * @tc.desc: Verify RSSpringModel<Color>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdColor001, TestSize.Level1)
 {
@@ -957,7 +959,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdColor001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdVector4Color001
  * @tc.desc: Verify RSSpringModel<Vector4<Color>>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdVector4Color001, TestSize.Level1)
 {
@@ -978,7 +980,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdVector4Color001, TestSize.Level1)
 /**
  * @tc.name: GetFrameThresholdRRect001
  * @tc.desc: Verify RSSpringModel<RRect>::GetFrameThreshold
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, GetFrameThresholdRRect001, TestSize.Level1)
 {
@@ -1003,7 +1005,7 @@ HWTEST_F(RSSpringModelTest, GetFrameThresholdRRect001, TestSize.Level1)
 /**
  * @tc.name: SqrtFloat001
  * @tc.desc: Verify RSSpringModel<float>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtFloat001, TestSize.Level1)
 {
@@ -1017,7 +1019,7 @@ HWTEST_F(RSSpringModelTest, SqrtFloat001, TestSize.Level1)
 /**
  * @tc.name: SqrtVector2f001
  * @tc.desc: Verify RSSpringModel<Vector2f>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtVector2f001, TestSize.Level1)
 {
@@ -1033,7 +1035,7 @@ HWTEST_F(RSSpringModelTest, SqrtVector2f001, TestSize.Level1)
 /**
  * @tc.name: SqrtVector3f001
  * @tc.desc: Verify RSSpringModel<Vector3f>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtVector3f001, TestSize.Level1)
 {
@@ -1050,7 +1052,7 @@ HWTEST_F(RSSpringModelTest, SqrtVector3f001, TestSize.Level1)
 /**
  * @tc.name: SqrtVector4f001
  * @tc.desc: Verify RSSpringModel<Vector4f>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtVector4f001, TestSize.Level1)
 {
@@ -1069,7 +1071,7 @@ HWTEST_F(RSSpringModelTest, SqrtVector4f001, TestSize.Level1)
 /**
  * @tc.name: SqrtQuaternion001
  * @tc.desc: Verify RSSpringModel<Quaternion>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtQuaternion001, TestSize.Level1)
 {
@@ -1088,7 +1090,7 @@ HWTEST_F(RSSpringModelTest, SqrtQuaternion001, TestSize.Level1)
 /**
  * @tc.name: SqrtMatrix3f001
  * @tc.desc: Verify RSSpringModel<Matrix3f>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtMatrix3f001, TestSize.Level1)
 {
@@ -1115,7 +1117,7 @@ HWTEST_F(RSSpringModelTest, SqrtMatrix3f001, TestSize.Level1)
 /**
  * @tc.name: SqrtColor001
  * @tc.desc: Verify RSSpringModel<Color>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtColor001, TestSize.Level1)
 {
@@ -1135,7 +1137,7 @@ HWTEST_F(RSSpringModelTest, SqrtColor001, TestSize.Level1)
 /**
  * @tc.name: SqrtVector4Color001
  * @tc.desc: Verify RSSpringModel<Vector4<Color>>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtVector4Color001, TestSize.Level1)
 {
@@ -1162,7 +1164,7 @@ HWTEST_F(RSSpringModelTest, SqrtVector4Color001, TestSize.Level1)
 /**
  * @tc.name: SqrtRRect001
  * @tc.desc: Verify RSSpringModel<RRect>::Sqrt
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSSpringModelTest, SqrtRRect001, TestSize.Level1)
 {
@@ -1197,5 +1199,186 @@ HWTEST_F(RSSpringModelTest, SqrtRRect001, TestSize.Level1)
         EXPECT_FLOAT_EQ(negResult.radius_[i].y_, 7.0f);
     }
 }
+
+/**
+ * @tc.name: EstimateDurationNullCoeffScale001
+ * @tc.desc: Verify EstimateDuration returns 0 when coeffScale_ is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNullCoeffScale001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScale001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffScale_ = nullptr;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScale001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNullInitialOffset001
+ * @tc.desc: Verify EstimateDuration returns 0 when initialOffset_ is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNullInitialOffset001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullInitialOffset001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->initialOffset_ = nullptr;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullInitialOffset001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationUninitialized001
+ * @tc.desc: Verify EstimateDuration returns 0 for uninitialized model
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationUninitialized001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationUninitialized001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->dampingRatio_ = 0.0f;
+    model->response_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationUninitialized001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNormalUnderDamped001
+ * @tc.desc: Verify EstimateDuration returns positive for valid under-damped model
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNormalUnderDamped001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalUnderDamped001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_GT(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalUnderDamped001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNormalCriticalDamped001
+ * @tc.desc: Verify EstimateDuration returns positive for valid critically-damped model
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNormalCriticalDamped001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalCriticalDamped001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 1.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_GT(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalCriticalDamped001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNormalOverDamped001
+ * @tc.desc: Verify EstimateDuration returns positive for valid over-damped model
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNormalOverDamped001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalOverDamped001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_GT(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNormalOverDamped001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNullCoeffScaleAlt001
+ * @tc.desc: Verify over-damped returns 0 when coeffScaleAlt_ is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNullCoeffScaleAlt001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScaleAlt001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffScaleAlt_ = nullptr;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationNullCoeffScaleAlt001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationInvalidResponse001
+ * @tc.desc: Verify EstimateDuration returns 0 when response_ <= 0 but dampingRatio_ > 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationInvalidResponse001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationInvalidResponse001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 0.5f, std::make_shared<RSRenderAnimatableProperty<float>>(1.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->response_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationInvalidResponse001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationOverDampedCoeffDecayZero001
+ * @tc.desc: Verify over-damped returns 0 when coeffDecay_ equals zero
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationOverDampedCoeffDecayZero001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayZero001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffDecay_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayZero001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationOverDampedCoeffDecayAltZero001
+ * @tc.desc: Verify over-damped returns 0 when coeffDecayAlt_ equals zero
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationOverDampedCoeffDecayAltZero001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayAltZero001 start";
+    auto model = std::make_shared<RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>>(
+        1.0f, 2.0f, std::make_shared<RSRenderAnimatableProperty<float>>(100.0f),
+        std::make_shared<RSRenderAnimatableProperty<float>>(0.0f), 0.01f);
+    model->coeffDecayAlt_ = 0.0f;
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+    GTEST_LOG_(INFO) << "RSSpringModelTest EstimateDurationOverDampedCoeffDecayAltZero001 end";
+}
+
+/**
+ * @tc.name: EstimateDurationNonFinite001
+ * @tc.desc: Verify EstimateDuration returns 0 when initialOffset and initialVelocity are both 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpringModelTest, EstimateDurationNonFinite001, TestSize.Level1)
+{
+    auto model = std::make_shared<RSSpringModel<float>>(1.0f, 0.5f, 0.0f, 0.0f, 0.01f);
+    float duration = model->EstimateDuration();
+    EXPECT_FLOAT_EQ(duration, 0.0f);
+}
+
 } // namespace Rosen
 } // namespace OHOS

@@ -26,6 +26,7 @@
 #include "engine/rs_base_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_state_handler.h"
 #ifdef RS_ENABLE_GPU
@@ -45,6 +46,8 @@
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/rs_uni_render_judgement.h"
+#include "pipeline/rs_surface_render_node.h"
+#include "render/rs_image_cache.h"
 #include <platform/common/rs_log.h>
 #include "platform/common/rs_system_properties.h"
 #ifdef HETERO_HDR_ENABLE
@@ -143,6 +146,55 @@ void RSRenderPipeline::PostUniRenderThreadSyncTask(const std::function<void()>& 
         return;
     }
     uniRenderThread_->PostSyncTask(task);
+}
+
+void RSRenderPipeline::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+    RS_TRACE_NAME_FMT("RSRenderPipeline::ReleaseGpuMemory nodeId:%" PRIu64 ", type:%d",
+        surfaceNodeId, static_cast<int>(type));
+    RS_LOGI("RSRenderPipeline::ReleaseGpuMemory nodeId:%{public}" PRIu64
+        ", type:%{public}d", surfaceNodeId, static_cast<int>(type));
+    auto task = [surfaceNodeId, type, this]() {
+        if (RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR) {
+            RS_LOGE("RSRenderPipeline::ReleaseGpuMemory only supports DDGR backend, "
+                "nodeId:%{public}" PRIu64, surfaceNodeId);
+            return;
+        }
+        if (mainThread_ == nullptr) {
+            RS_LOGE("RSRenderPipeline::ReleaseGpuMemory main thread is nullptr");
+            return;
+        }
+        auto node = mainThread_->GetContext().GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(surfaceNodeId);
+        if (node == nullptr) {
+            RS_LOGE("RSRenderPipeline::ReleaseGpuMemory node not found, id:%{public}" PRIu64, surfaceNodeId);
+            return;
+        }
+        if (!IS_SCB_WINDOW_TYPE(node->GetSurfaceWindowType())) {
+            RS_LOGE("RSRenderPipeline::ReleaseGpuMemory surface type must SCB window, "
+                "nodeId:%{public}" PRIu64, surfaceNodeId);
+            return;
+        }
+        switch (type) {
+            case GpuMemoryType::MIPMAP_AND_IMAGE_GPU:
+                if (uniRenderThread_ != nullptr) {
+                    uniRenderThread_->PostTask([surfaceNodeId]() {
+                        RSImageCache::Instance().RemoveImageMemForWindow(surfaceNodeId, false);
+                    });
+                }
+                break;
+            default:
+                RS_LOGE("RSRenderPipeline::ReleaseGpuMemory unsupported type:%{public}d, "
+                    "nodeId:%{public}" PRIu64, static_cast<int>(type), surfaceNodeId);
+                break;
+        }
+    };
+    PostMainThreadTask(task);
+#else
+    (void)type;
+    RS_LOGD("RSRenderPipeline::ReleaseGpuMemory not supported, nodeId:%{public}" PRIu64
+        ", ROSEN_OHOS or RS_ENABLE_VK is not defined", surfaceNodeId);
+#endif
 }
 
 void RSRenderPipeline::AddTransactionDataPidInfo(pid_t remotePid)
@@ -277,6 +329,7 @@ void RSRenderPipeline::FilterCCMInit()
 {
     RSFilterCacheManager::SetEffectMergeEnabledByCCM(FilterParam::IsEffectMergeEnable());
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(FilterParam::IsFilterCacheEnable());
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(FilterParam::GetFilterCacheSizeThresold());
     RSProperties::SetBlurAdaptiveAdjustEnabledByCCM(FilterParam::IsBlurAdaptiveAdjust());
     GraphicsEffectEngine::GERender::SetMesablurAllEnabledByCCM(FilterParam::IsMesablurAllEnable());
     GEMESABlurShaderFilter::SetMesaModeByCCM(FilterParam::GetSimplifiedMesaMode());
@@ -322,6 +375,7 @@ void RSRenderPipeline::InitDumper(const std::shared_ptr<AppExecFwk::EventHandler
     rpDumpManager_ = std::make_shared<RSPipelineDumpManager>();
     rpDumpManager_->SetPid(getpid());
     rpDumper_ = std::make_shared<RSPipelineDumper>(handler);
+    rpDumper_->SetRenderPipeline(this);
     rpDumper_->RenderPipelineDumpInit(rpDumpManager_);
 }
 

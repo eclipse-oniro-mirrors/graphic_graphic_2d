@@ -414,19 +414,6 @@ HWTEST_F(RSSurfaceRenderNodeThreeTest, GetChildHardwareEnabledNodes, TestSize.Le
 }
 
 /**
- * @tc.name: GetChildrenNeedFilterRectsCacheValid
- * @tc.desc: test results of GetChildrenNeedFilterRectsCacheValid
- * @tc.type: FUNC
- * @tc.require: issueI9L0VL
- */
-HWTEST_F(RSSurfaceRenderNodeThreeTest, GetChildrenNeedFilterRectsCacheValid, TestSize.Level1)
-{
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(id);
-    ASSERT_EQ(node->GetChildrenFilterNodes().size(), 0);
-    ASSERT_EQ(node->GetChildrenNeedFilterRectsCacheValid().size(), 0);
-}
-
-/**
  * @tc.name: CheckOpaqueRegionBaseInfo
  * @tc.desc: test results of CheckOpaqueRegionBaseInfo
  * @tc.type: FUNC

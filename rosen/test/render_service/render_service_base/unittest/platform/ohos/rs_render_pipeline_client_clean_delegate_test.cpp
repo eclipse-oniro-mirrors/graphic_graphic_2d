@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "transaction/rs_render_pipeline_client.h"
+#include "platform/ohos/rs_render_service_connect_hub.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -50,6 +51,33 @@ HWTEST_F(RSPipelineClientCleanDelegateTest, CleanDelegateModeBufferCmd001, TestS
     ASSERT_NE(rsClient, nullptr);
     // rsClient is constructed without a remote object, no connection is registered in
     // RSRenderServiceConnectHub for its token mask id
+    EXPECT_FALSE(rsClient->CleanDelegateModeBufferCmd(CLEAN_DELEGATE_TEST_ID));
+}
+
+/**
+ * @tc.name: CleanDelegateModeBufferCmd003
+ * @tc.desc: CleanDelegateModeBufferCmd returns false when no render pipeline is available
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPipelineClientCleanDelegateTest, CleanDelegateModeBufferCmd003, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    rsClient->tokenMaskId_ = INVALID_TOKEN_MASK_ID;
+    EXPECT_FALSE(rsClient->CleanDelegateModeBufferCmd(CLEAN_DELEGATE_TEST_ID));
+}
+
+/**
+ * @tc.name: CleanDelegateModeBufferCmd004
+ * @tc.desc: CleanDelegateModeBufferCmd returns false when no render pipeline is available
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPipelineClientCleanDelegateTest, CleanDelegateModeBufferCmd004, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    (void)RSRenderServiceConnectHub::GetInstance();
+    RSRenderServiceConnectHub::Destroy();
+    auto con = RSRenderServiceConnectHub::GetInstance();
+    EXPECT_FALSE(con != nullptr);
     EXPECT_FALSE(rsClient->CleanDelegateModeBufferCmd(CLEAN_DELEGATE_TEST_ID));
 }
 } // namespace Rosen

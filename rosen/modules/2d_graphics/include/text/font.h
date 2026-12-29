@@ -39,7 +39,7 @@ public:
     Font();
     Font(std::shared_ptr<Typeface> typeface, scalar size, scalar scaleX, scalar skewX);
     Font(const Font& font);
-    virtual ~Font() = default;
+    virtual ~Font();
 
     /**
      * @brief         Set font edge pixels pattern.
@@ -157,8 +157,8 @@ public:
     FontEdging GetEdging() const;
 
     /**
-     * @brief               Get font hinting pattern.
-     * @return              Font hinting level.
+     * @brief         Get font hinting pattern.
+     * @return        Font hinting level.
      */
     FontHinting GetHinting() const;
 

@@ -48,7 +48,7 @@ HWTEST_F(HwcParamTest, SetDisableHwcOnExpandScreen, Function | SmallTest | Level
     HWCParam::SetDisableHwcOnExpandScreen(false);
     ASSERT_FALSE(HWCParam::IsDisableHwcOnExpandScreen());
 }
- 
+
 /**
  * @tc.name: IsDisableHwcOnExpandScreen001
  * @tc.desc: Verify the IsDisableHwcOnExpandScreen function
@@ -248,20 +248,6 @@ HWTEST_F(HwcParamTest, IsSolidLayerEnable001, Function | SmallTest | Level1)
     HWCParam::SetSolidLayerEnable(false);
     ASSERT_FALSE(HWCParam::IsSolidLayerEnable());
 }
- 
-/**
- * @tc.name: IsSplitScreenSourceTuning001
- * @tc.desc: Verify the IsSplitScreenSourceTuning function
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(HwcParamTest, IsSplitScreenSourceTuning001, Function | SmallTest | Level1)
-{
-    HWCParam::SetSplitScreenSourceTuning(true);
-    ASSERT_TRUE(HWCParam::IsSplitScreenSourceTuning());
-    HWCParam::SetSplitScreenSourceTuning(false);
-    ASSERT_FALSE(HWCParam::IsSplitScreenSourceTuning());
-}
 
 /**
  * @tc.name: SetSourceTuningForHmsApp001
@@ -364,6 +350,20 @@ HWTEST_F(HwcParamTest, SetSourceTuningForHmsApp003, Function | SmallTest | Level
 }
 
 /**
+ * @tc.name: IsSplitScreenSourceTuning001
+ * @tc.desc: Verify the IsSplitScreenSourceTuning function
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HwcParamTest, IsSplitScreenSourceTuning001, Function | SmallTest | Level1)
+{
+    HWCParam::SetSplitScreenSourceTuning(true);
+    ASSERT_TRUE(HWCParam::IsSplitScreenSourceTuning());
+    HWCParam::SetSplitScreenSourceTuning(false);
+    ASSERT_FALSE(HWCParam::IsSplitScreenSourceTuning());
+}
+
+/**
  * @tc.name: SetDualScreenDirectCompositionEnabled001
  * @tc.desc: Verify the SetDualScreenDirectCompositionEnabled function
  * @tc.type: FUNC
@@ -372,9 +372,9 @@ HWTEST_F(HwcParamTest, SetSourceTuningForHmsApp003, Function | SmallTest | Level
 HWTEST_F(HwcParamTest, SetDualScreenDirectCompositionEnabled001, Function | SmallTest | Level1)
 {
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    ASSERT_TRUE(HWCParam::IsDualScreenDirectCompositionEnabled());
+    ASSERT_TRUE(HWCParam::IsDualScreenDirectCompositionEnabled ());
     HWCParam::SetDualScreenDirectCompositionEnabled(false);
-    ASSERT_FALSE(HWCParam::IsDualScreenDirectCompositionEnabled());
+    ASSERT_FALSE(HWCParam::IsDualScreenDirectCompositionEnabled ());
 }
 } // namespace Rosen
 } // namespace OHOS

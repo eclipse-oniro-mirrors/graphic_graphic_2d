@@ -34,6 +34,7 @@
 #include "animation/rs_render_particle_animation.h"
 #include "common/rs_background_thread.h"
 #include "common/rs_common_def.h"
+#include "common/rs_common_hook.h"
 #include "common/rs_common_tools.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_vector4.h"
@@ -50,6 +51,7 @@
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_screen_render_node.h"
+#include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
@@ -65,6 +67,9 @@
 #include "render/rs_render_maskcolor_filter.h"
 
 #ifdef ROSEN_OHOS
+#ifdef ENABLE_IPC_SECURITY
+#include "accesstoken_kit.h"
+#endif
 #include "app_mgr_client.h"
 #include "hisysevent.h"
 #endif
@@ -157,6 +162,59 @@ bool NoticeCoverage(RSProperties& prop, const std::shared_ptr<RSNGRenderShaderBa
     SetLightPoint<&RSProperties::SetLightColor, PointLightLightColorRenderTag>(prop, *rsNGShader);
     return true;
 }
+
+#if defined(ROSEN_OHOS) && defined(ENABLE_IPC_SECURITY)
+bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
+{
+    if (node == nullptr || !RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled()) {
+        return true;
+    }
+    auto surfaceNode = RSRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node->GetInstanceRootNode());
+    if (surfaceNode == nullptr) {
+        return true;
+    }
+    if (std::optional<bool> retGranted = surfaceNode->GetHDRBrightnessRatioGranted(); retGranted.has_value()) {
+        return retGranted.value();
+    }
+    pid_t pid = ExtractPid(node->GetId());
+    if (auto surfaceNodePid = ExtractPid(surfaceNode->GetId()); surfaceNodePid != pid) {
+        RS_LOGI("%{public}s: mismatch pid %{public}d surfacenode pid %{public}d", __func__, pid, surfaceNodePid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
+        return true;
+    }
+    RS_TRACE_NAME_FMT("%s: pid %d nodeId %" PRIu64, __func__, pid, node->GetId());
+    static const auto appMgrClient = std::make_shared<AppExecFwk::AppMgrClient>();
+    std::string bundleName;
+    int32_t uid = 0;
+    int32_t ret = appMgrClient->GetBundleNameByPid(pid, bundleName, uid);
+    if (ret != ERR_OK || bundleName.empty() || uid <= 0) {
+        RS_LOGI("%{public}s: GetBundleNameByPid can not support pid %{public}d", __func__, pid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
+        return true;
+    }
+    Security::AccessToken::HapBaseInfo info;
+    ret = Security::AccessToken::AccessTokenKit::GetHapBaseInfoByUid(uid, info);
+    if (ret != Security::AccessToken::RET_SUCCESS) {
+        RS_LOGI("%{public}s: GetHapBaseInfoByUid can not support pid %{public}d uid %{public}d", __func__, pid, uid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
+        return true;
+    }
+    auto idEx = Security::AccessToken::AccessTokenKit::GetHapTokenIDEx(info.userID, info.bundleName, info.instIndex);
+    auto tokenId = idEx.tokenIdExStruct.tokenID;
+    if (tokenId == 0) {
+        RS_LOGI("%{public}s: GetHapTokenIDex can not support pid %{public}d uid %{public}d", __func__, pid, uid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
+        return true;
+    }
+    bool granted = Security::AccessToken::AccessTokenKit::VerifyAccessToken(
+        tokenId, "ohos.permission.HDR_BRIGHTNESS") == Security::AccessToken::PERMISSION_GRANTED;
+    bool isSystem = granted ? false : Security::AccessToken::AccessTokenKit::IsSystemAppByFullTokenID(idEx.tokenIDEx);
+    surfaceNode->SetHDRBrightnessRatioGranted(granted || isSystem);
+    RS_LOGI("%{public}s: pid %{public}d uid %{public}d bundleName %{public}s granted %{public}d isSystem %{public}d",
+        __func__, pid, uid, info.bundleName.c_str(), granted, isSystem);
+    return granted || isSystem;
+}
+#endif
 } // namespace
 
 #ifdef SUBTREE_PARALLEL_ENABLE
@@ -380,7 +438,7 @@ RSProperties::SpatialEffectPerspectiveResults RSProperties::CalculateSpatialEffe
     if (!succ) {
         ROSEN_LOGE("CalculateSpatialEffectMatrix: SetPolyToPoly failed");
     }
-    
+
     return ret;
 }
 
@@ -554,8 +612,11 @@ void RSProperties::ApplySpatialEffectMatrix()
     extrinsics.position[2] = cameraPara->position.z_;
     extrinsics.rotation = cameraPara->quaternion;
 
-    auto para = GetSpatialEffectPara().value();
-    SpatialEffectPara::CornerPositions cornerPoints = {para.leftTop, para.rightTop, para.rightBottom, para.leftBottom};
+    const auto para = GetSpatialEffectPara().value();
+    // Don't change the points order here
+    SpatialEffectPara::CornerPositions cornerPoints = {
+        para.LeftTop(), para.RightTop(), para.RightBottom(), para.LeftBottom()
+    };
 
     RectF depNodeRect(
         propertiesDep.GetBoundsPositionX(),
@@ -572,7 +633,7 @@ void RSProperties::ApplySpatialEffectMatrix()
     };
 
     auto perspectiveResults = CalculateSpatialEffectMatrix(matrixParams, intrinsics, extrinsics);
-    
+
     if (para.spatialEffectMode == SpatialEffectMode::NDC_XY_WORLD_Z_MODE) {
         auto xyzResult = CalculateWorldXYZ(cornerPoints, intrinsics, extrinsics);
         GetEffectProperties().SetSpatialEffectXyzCornerPoints(
@@ -1945,18 +2006,21 @@ std::shared_ptr<RSNGRenderBlenderBase> RSProperties::GetNGBlender() const
 
 bool RSProperties::IsNGBlenderValid() const
 {
-    const auto& blender = GetNGBlender();
-    if (blender != nullptr) {
-        if (blender->GetType() == RSNGEffectType::BRIGHTNESS_BLENDER) {
-            const auto fraction = static_cast<const RSNGRenderBrightnessBlender*>(blender.get())
-                ->Getter<BrightnessBlenderFractionRenderTag>()->Get();
-            if (ROSEN_EQ(fraction, 1.0f)) {
-                return GetNGAdaptiveDarkBlender() != nullptr || GetNGAdaptiveLightBlender() != nullptr;
-            }
-        }
+    if (GetNGAdaptiveDarkBlender() != nullptr || GetNGAdaptiveLightBlender() != nullptr) {
         return true;
     }
-    return GetNGAdaptiveDarkBlender() != nullptr || GetNGAdaptiveLightBlender() != nullptr;
+    const auto& blender = GetNGBlender();
+    if (blender == nullptr) {
+        return false;
+    }
+    if (blender->GetType() == RSNGEffectType::BRIGHTNESS_BLENDER) {
+        auto brightnessBlender = std::static_pointer_cast<RSNGRenderBrightnessBlender>(blender);
+        const auto fraction = brightnessBlender->Getter<BrightnessBlenderFractionRenderTag>()->Get();
+        if (ROSEN_EQ(fraction, 1.0f)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 namespace {
@@ -2026,6 +2090,17 @@ std::shared_ptr<RSNGRenderBlenderBase> RSProperties::GetNGAdaptiveLightBlender()
 void RSProperties::SetGreyCoef(const std::optional<Vector2f>& greyCoef)
 {
     GetEffectProperties().SetGreyCoef(greyCoef);
+    SetDirty();
+    contentDirty_ = true;
+}
+
+void RSProperties::SetDynamicDimDegree(const std::optional<float>& DimDegree)
+{
+    GetEffectProperties().SetDynamicDimDegree(DimDegree);
+    if (DimDegree.has_value()) {
+        isDrawn_ = true;
+    }
+    filterNeedUpdate_ = true;
     SetDirty();
     contentDirty_ = true;
 }
@@ -2301,9 +2376,19 @@ float RSProperties::GetDynamicLightUpDegree() const
     return GetEffectProperties().GetDynamicLightUpDegree();
 }
 
+const std::optional<float>& RSProperties::GetDynamicDimDegree() const
+{
+    return GetEffectProperties().GetDynamicDimDegree();
+}
+
 const std::optional<Vector2f>& RSProperties::GetGreyCoef() const
 {
     return GetEffectProperties().GetGreyCoef();
+}
+
+bool RSProperties::IsDynamicDimValid() const
+{
+    return GetEffectProperties().IsDynamicDimValid();
 }
 
 const std::shared_ptr<MotionBlurParam>& RSProperties::GetMotionBlurPara() const
@@ -2900,20 +2985,6 @@ std::shared_ptr<RSNGRenderFilterBase> RSProperties::GetCompositingNGFilter() con
     return GetEffectProperties().GetCompositingNGFilter();
 }
 
-void RSProperties::SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter)
-{
-    GetEffectProperties().SetColorNGFilter(renderFilter);
-    isDrawn_ = true;
-    filterNeedUpdate_ = true;
-    SetDirty();
-    contentDirty_ = true;
-}
-
-const std::shared_ptr<RSNGRenderFilterBase>& RSProperties::GetColorNGFilter() const
-{
-    return GetEffectProperties().GetColorNGFilter();
-}
-
 void RSProperties::SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter)
 {
     GetEffectProperties().SetCoverageNGFilter(renderFilter);
@@ -2928,14 +2999,17 @@ std::shared_ptr<RSNGRenderFilterBase> RSProperties::GetCoverageNGFilter() const
     return GetEffectProperties().GetCoverageNGFilter();
 }
 
-std::shared_ptr<RSFilter> RSProperties::GetCoverageFilter() const
-{
-    return GetEffectProperties().GetCoverageFilter();
-}
-
 void RSProperties::SetHDRUIBrightness(float hdrUIBrightness)
 {
-    if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(backref_.lock())) {
+    auto renderNode = backref_.lock();
+#if defined(ROSEN_OHOS) && defined(ENABLE_IPC_SECURITY)
+    if (ROSEN_GNE(hdrUIBrightness, 1.0f) && !CheckHDRBrightnessPermission(renderNode)) {
+        RS_LOGE_LIMIT(__func__, __LINE__, "SetHDRUIBrightness check fail nodeId %{public}" PRIu64,
+            renderNode == nullptr ? 0 : renderNode->GetId());
+        return;
+    }
+#endif
+    if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(renderNode)) {
         bool oldHDRUIStatus = IsHDRUIBrightnessValid();
         bool newHDRUIStatus = ROSEN_GNE(hdrUIBrightness, 1.0f);
         if (oldHDRUIStatus != newHDRUIStatus) {
@@ -3073,6 +3147,27 @@ void RSProperties::SetCanvasNodeHDRBrightnessFactor(float factor)
 float RSProperties::GetCanvasNodeHDRBrightnessFactor() const
 {
     return canvasNodeHDRBrightnessFactor_;
+}
+
+void RSProperties::SetLightUpEffect(float lightUpEffectDegree)
+{
+    GetEffectProperties().SetLightUpEffect(lightUpEffectDegree);
+    if (IsLightUpEffectValid()) {
+        isDrawn_ = true;
+    }
+    filterNeedUpdate_ = true;
+    SetDirty();
+    contentDirty_ = true;
+}
+
+float RSProperties::GetLightUpEffect() const
+{
+    return GetEffectProperties().GetLightUpEffect();
+}
+
+bool RSProperties::IsLightUpEffectValid() const
+{
+    return GetEffectProperties().IsLightUpEffectValid();
 }
 
 // filter property
@@ -3520,8 +3615,7 @@ void RSProperties::StatBackgroundFilter()
 {
     ServerXXFilterCascadeParams params;
     params.functionType = ServerFilterFunctionType::BACKGROUND_FILTER;
-    if ((GetColorNGFilter() != nullptr && GetColorNGFilter()->ContainsType(RSNGEffectType::BINARIZATION)) ||
-        GetSystemBarEffect()) {
+    if (GetAiInvert().has_value() || GetSystemBarEffect()) {
         params.paramCounts[static_cast<size_t>(ServerXXFilterCascadeType::AIBAR)]++;
     }
     if (GetEffectProperties().IsBackgroundMaterialFilterValid()) {
@@ -4066,6 +4160,21 @@ const std::optional<float>& RSProperties::GetInvert() const
     return GetEffectProperties().GetInvert();
 }
 
+
+void RSProperties::SetAiInvert(const std::optional<Vector4f>& aiInvert)
+{
+    GetEffectProperties().SetAiInvert(aiInvert);
+    colorFilterNeedUpdate_ = true;
+    SetDirty();
+    contentDirty_ = true;
+    isDrawn_ = true;
+}
+
+const std::optional<Vector4f>& RSProperties::GetAiInvert() const
+{
+    return GetEffectProperties().GetAiInvert();
+}
+
 void RSProperties::SetSystemBarEffect(bool systemBarEffect)
 {
     GetEffectProperties().SetSystemBarEffect(systemBarEffect);
@@ -4333,10 +4442,11 @@ std::string RSProperties::Dump() const
     // LightUpEffect
     ret = memset_s(buffer, UINT8_MAX, 0, UINT8_MAX);
     if (ret != EOK) {
-        return "Failed to memset_s for ColorNGFilter, ret=" + std::to_string(ret);
+        return "Failed to memset_s for LightUpEffect, ret=" + std::to_string(ret);
     }
-    if (GetColorNGFilter() != nullptr) {
-        dumpInfo.append(", ColorNGFilter");
+    if (!ROSEN_EQ(GetLightUpEffect(), 1.f) &&
+        sprintf_s(buffer, UINT8_MAX, ", LightUpEffect[%.1f]", GetLightUpEffect()) != -1) {
+        dumpInfo.append(buffer);
     }
 
     // ForegroundColor
@@ -4762,8 +4872,8 @@ void RSProperties::UpdateFilter()
     // If new effects are added, it is necessary to assess whether they can partial render,
     // and update NeedDisabledPartialRender.
     needFilter_ = GetBackgroundFilter() != nullptr || GetCompositingFilter() != nullptr || GetUseEffect() ||
-                  HasHarmonium() || GetColorNGFilter() != nullptr || IsDynamicLightUpValid() ||
-                  GetGreyCoef().has_value() || GetLinearGradientBlurPara() != nullptr ||
+                  HasHarmonium() || IsLightUpEffectValid() || IsDynamicLightUpValid() || GetGreyCoef().has_value() ||
+                  GetLinearGradientBlurPara() != nullptr || IsDynamicDimValid() ||
                   GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE ||
                   GetForegroundFilter() != nullptr || IsNGBlenderValid() || IsBgBrightnessValid() ||
                   GetForegroundFilterCache() != nullptr || IsWaterRippleValid() || GetNeedDrawBehindWindow() ||
@@ -4771,11 +4881,11 @@ void RSProperties::UpdateFilter()
                   GetMaterialFilter() != nullptr || HasSpatialGlassEffect();
 
     needHwcFilter_ = GetBackgroundFilter() != nullptr || GetCompositingFilter() != nullptr ||
-                     GetColorNGFilter() != nullptr || IsDynamicLightUpValid() ||
-                     GetLinearGradientBlurPara() != nullptr || IsNGBlenderValid() || IsBgBrightnessValid() ||
-                     IsWaterRippleValid() || GetNeedDrawBehindWindow() || GetColorFilter() != nullptr ||
-                     localMagnificationCap_ || GetCoverageFilter() || GetMaterialFilter() != nullptr ||
-                     IsSDFDistortShape();
+                     IsLightUpEffectValid() || IsDynamicLightUpValid() ||
+                     GetLinearGradientBlurPara() != nullptr || IsDynamicDimValid() || IsNGBlenderValid() ||
+                     IsBgBrightnessValid() || IsWaterRippleValid() || GetNeedDrawBehindWindow() ||
+                     GetColorFilter() != nullptr || localMagnificationCap_ || GetCoverageFilter() ||
+                     GetMaterialFilter() != nullptr || IsSDFDistortShape();
 #ifdef SUBTREE_PARALLEL_ENABLE
     // needForceSubmit_ is used to determine whether the subtree needs to read/scale pixels
     needForceSubmit_ = IsFilterNeedForceSubmit(GetCompositingFilter()) ||
@@ -4795,9 +4905,9 @@ bool RSProperties::DisableHWCForFilter() const
     }
     // The difference compared to needFilter_ is no need to disable hwc when foregroundFilter is HDR_UI_BRIGHTNESS
     return GetBackgroundFilter() != nullptr || GetCompositingFilter() != nullptr || GetUseEffect() ||
-        GetColorNGFilter() != nullptr || IsDynamicLightUpValid() || GetGreyCoef().has_value() ||
+        IsLightUpEffectValid() || IsDynamicLightUpValid() || GetGreyCoef().has_value() ||
         GetLinearGradientBlurPara() != nullptr ||
-        GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE ||
+        IsDynamicDimValid() || GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE ||
         (GetForegroundFilter() != nullptr && GetForegroundFilter()->GetFilterType() != RSFilter::HDR_UI_BRIGHTNESS) ||
         IsNGBlenderValid() || IsBgBrightnessValid() ||
         (GetForegroundFilterCache() != nullptr &&

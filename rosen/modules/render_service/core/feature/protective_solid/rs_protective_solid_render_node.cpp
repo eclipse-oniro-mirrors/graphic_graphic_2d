@@ -23,10 +23,11 @@
 namespace OHOS {
 namespace Rosen {
 
-RSProtectiveSolidRenderNode::RSProtectiveSolidRenderNode(NodeId id, const std::weak_ptr<RSContext>& context)
-    : RSSurfaceRenderNode(id, context)
+RSProtectiveSolidRenderNode::RSProtectiveSolidRenderNode(const RSProtectiveSolidNodeConfig& config,
+    const std::weak_ptr<RSContext>& context)
+    : RSSurfaceRenderNode(config.id, context)
 {
-    name_ = "protectiveSolidNode";
+    name_ = config.name;
     RS_LOGD("RSProtectiveSolidRenderNode: Create RSProtectiveSolidRenderNode");
 }
 
@@ -44,18 +45,24 @@ void RSProtectiveSolidRenderNode::QuickPrepare(const std::shared_ptr<RSNodeVisit
 void RSProtectiveSolidRenderNode::UpdateProtectiveSolidLayerInfo(GraphicTransformType transform)
 {
     const auto& properties = GetRenderProperties();
-    int32_t boundsX = static_cast<int32_t>(properties.GetBoundsPositionX());
-    int32_t boundsY = static_cast<int32_t>(properties.GetBoundsPositionY());
-    int32_t boundsWidth = static_cast<int32_t>(properties.GetBoundsWidth());
-    int32_t boundsHeight = static_cast<int32_t>(properties.GetBoundsHeight());
+    auto boundsX = properties.GetBoundsPositionX();
+    auto boundsY = properties.GetBoundsPositionY();
+    auto boundsWidth = properties.GetBoundsWidth();
+    auto boundsHeight = properties.GetBoundsHeight();
+    int32_t dstX = static_cast<int32_t>(std::floor(boundsX));
+    int32_t dstY = static_cast<int32_t>(std::floor(boundsY));
+    int32_t dstW = static_cast<int32_t>(std::ceil(boundsWidth));
+    int32_t dstH = static_cast<int32_t>(std::ceil(boundsHeight));
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
     if (!surfaceParams) {
         return;
     }
     auto layer = surfaceParams->GetLayerInfo();
     layer.boundRect = {boundsX, boundsY, boundsWidth, boundsHeight};
-    layer.dstRect = {boundsX, boundsY, boundsWidth, boundsHeight};
-    layer.srcRect = {boundsX, boundsY, boundsWidth, boundsHeight};
+    auto dstRect = GetDstRect();
+    auto srcRect = GetSrcRect();
+    layer.dstRect = {dstRect.left_, dstRect.top_, dstRect.width_, dstRect.height_};
+    layer.srcRect = {srcRect.left_, srcRect.top_, srcRect.width_, srcRect.height_};
     layer.transformType = transform;
     layer.alpha = GetGlobalAlpha();
     layer.layerType = GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC;

@@ -116,7 +116,8 @@ struct BgImageConfig {
  */
 enum class RSNodeState : uint8_t {
     ACTIVE = 0,    // renderNode has been created on the render side, default value
-    INACTIVE,      // only client node exists, render side node has been destroyed or not been created
+    INACTIVE,      // only client node exists, render side node has been destroyed
+    LAZY_LOAD,     // client node is created lazily by default, render side node has not been created yet
 };
 
 /**
@@ -243,8 +244,27 @@ public:
      */
     void SetIsCrossNode(bool isCrossNode);
 
-    // PC extend screen use this
+    /**
+     * @brief Adds a clone of a source surface node for PC extended-screen rendering.
+     *
+     * The current node becomes the parent of the new clone node. The source node itself is not added to
+     * the current node.
+     *
+     * @param child Source RSSurfaceNode to clone. It must not be null.
+     * @param index Position in the current node's child list where the clone is inserted. A negative or
+     * out-of-range value appends the clone to the end.
+     * @param autoClearCloneNode Whether to clear clones automatically when the source node leaves the tree.
+     */
     void AddCrossScreenChild(SharedPtr child, int index, bool autoClearCloneNode = false);
+
+    /**
+     * @brief Removes a source surface node's clone from the current node.
+     *
+     * Only the clone whose parent is the current node is removed. The source node and clones under other
+     * parents are not affected.
+     *
+     * @param child Source RSSurfaceNode whose clone is to be removed. It must not be null.
+     */
     void RemoveCrossScreenChild(SharedPtr child);
 
     /**
@@ -2102,7 +2122,7 @@ public:
             modifier = std::make_shared<ModifierType>(weak_from_this(), param);
             rsCmdModifiers_.emplace(modifier->GetType(), modifier);
             // Newly created modifier is dirty and needs update
-            if (GetNodeState() != RSNodeState::INACTIVE) {
+            if (GetNodeState() == RSNodeState::ACTIVE) {
                 modifier->UpdateToRender();
             }
         } else {
@@ -2111,7 +2131,7 @@ public:
             // Only update when parameter changed
             if (paramChanged) {
                 modifier->index_ = RSCmdModifier::GenerateCmdModifierIndex();
-                if (GetNodeState() != RSNodeState::INACTIVE) {
+                if (GetNodeState() == RSNodeState::ACTIVE) {
                     modifier->UpdateToRender();
                 }
             }
@@ -2132,7 +2152,7 @@ public:
             modifier = std::make_shared<ModifierType>(weak_from_this(), param);
             rsCmdModifiers_.emplace(modifier->GetType(), modifier);
             // Newly created modifier is dirty and needs update
-            if (GetNodeState() != RSNodeState::INACTIVE) {
+            if (GetNodeState() == RSNodeState::ACTIVE) {
                 return modifier->UpdateToRenderWithResult();
             }
         } else {
@@ -2141,7 +2161,7 @@ public:
             // Only update when parameter changed
             if (paramChanged) {
                 modifier->index_ = RSCmdModifier::GenerateCmdModifierIndex();
-                if (GetNodeState() != RSNodeState::INACTIVE) {
+                if (GetNodeState() == RSNodeState::ACTIVE) {
                     return modifier->UpdateToRenderWithResult();
                 }
             }
@@ -2174,6 +2194,10 @@ protected:
     virtual void DumpSubClass(std::string& out) const {}
 
     void DumpModifiers(std::string& out) const;
+
+    // Protected so that node factories can set the initial state directly; this is not a state transition and
+    // must not go through SetNodeState, which validates transitions.
+    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
 
     bool shadowNodeFlag_ = false;
     bool isRenderServiceNode_;
@@ -2570,7 +2594,6 @@ private:
     bool isLayer_ = false;
     bool isLayerPartRender_ = false;
     bool isDrawNode_ = false;
-    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
     // Used to identify whether the node has real drawing property
     DrawNodeType drawNodeType_ = DrawNodeType::PureContainerType;
     static std::atomic<bool> isNeedCallbackNodeChange_;

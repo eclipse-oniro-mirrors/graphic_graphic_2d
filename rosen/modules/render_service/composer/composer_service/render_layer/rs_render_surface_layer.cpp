@@ -81,11 +81,16 @@ void RSRenderSurfaceLayer::SetZorder(int32_t zOrder)
 
 uint32_t RSRenderSurfaceLayer::GetZorder() const
 {
-    return zOrder_;
+    return static_cast<uint32_t>(zOrder_);
 }
 
 void RSRenderSurfaceLayer::SetType(const GraphicLayerType layerType)
 {
+    if (layerType < GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC ||
+        layerType > GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL) {
+        ROSEN_LOGE("%{public}s invalid layerType:%{public}d", __func__, static_cast<int32_t>(layerType));
+        return;
+    }
     layerType_ = layerType;
 }
 
@@ -96,6 +101,11 @@ GraphicLayerType RSRenderSurfaceLayer::GetType() const
 
 void RSRenderSurfaceLayer::SetTransform(GraphicTransformType type)
 {
+    if (type < GraphicTransformType::GRAPHIC_ROTATE_NONE ||
+        type > GraphicTransformType::GRAPHIC_ROTATE_BUTT) {
+        ROSEN_LOGE("%{public}s invalid transformType:%{public}d", __func__, static_cast<int32_t>(type));
+        return;
+    }
     transformType_ = type;
 }
 
@@ -106,6 +116,11 @@ GraphicTransformType RSRenderSurfaceLayer::GetTransform() const
 
 void RSRenderSurfaceLayer::SetCompositionType(GraphicCompositionType type)
 {
+    if (type < GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT ||
+        type > GraphicCompositionType::GRAPHIC_COMPOSITION_BUTT) {
+        ROSEN_LOGE("%{public}s invalid compositionType:%{public}d", __func__, static_cast<int32_t>(type));
+        return;
+    }
     compositionType_ = type;
 }
 
@@ -116,6 +131,11 @@ GraphicCompositionType RSRenderSurfaceLayer::GetCompositionType() const
 
 void RSRenderSurfaceLayer::SetAlphaType(GraphicAlphaType alphaType)
 {
+    if (alphaType < GraphicAlphaType::GRAPHIC_ALPHATYPE_UNKNOWN ||
+        alphaType > GraphicAlphaType::GRAPHIC_ALPHATYPE_UNPREMUL) {
+        ROSEN_LOGE("%{public}s invalid alphaType:%{public}d", __func__, static_cast<int32_t>(alphaType));
+        return;
+    }
     alphaType_ = alphaType;
 }
 
@@ -126,6 +146,11 @@ GraphicAlphaType RSRenderSurfaceLayer::GetAlphaType() const
 
 void RSRenderSurfaceLayer::SetHdiCompositionType(GraphicCompositionType type)
 {
+    if (type < GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT ||
+        type > GraphicCompositionType::GRAPHIC_COMPOSITION_BUTT) {
+        ROSEN_LOGE("%{public}s invalid hdiCompositionType:%{public}d", __func__, static_cast<int32_t>(type));
+        return;
+    }
     hdiCompositionType_ = type;
 }
 
@@ -156,6 +181,11 @@ const std::vector<GraphicIRect>& RSRenderSurfaceLayer::GetDirtyRegions() const
 
 void RSRenderSurfaceLayer::SetBlendType(GraphicBlendType type)
 {
+    if (type < GraphicBlendType::GRAPHIC_BLEND_NONE ||
+        type > GraphicBlendType::GRAPHIC_BLEND_BUTT) {
+        ROSEN_LOGE("%{public}s invalid blendType:%{public}d", __func__, static_cast<int32_t>(type));
+        return;
+    }
     blendType_ = type;
 }
 
@@ -254,6 +284,11 @@ const GraphicLayerColor& RSRenderSurfaceLayer::GetBackgroundColor() const
 
 void RSRenderSurfaceLayer::SetCornerRadiusInfoForDRM(const std::vector<float>& drmCornerRadiusInfo)
 {
+    if (drmCornerRadiusInfo.size() != 8) { // 8 : max size
+        ROSEN_LOGE("%{public}s invalid size:%{public}" PRIu64,
+            __func__, static_cast<uint64_t>(drmCornerRadiusInfo.size()));
+        return;
+    }
     drmCornerRadiusInfo_ = drmCornerRadiusInfo;
 }
 
@@ -550,6 +585,10 @@ bool RSRenderSurfaceLayer::IsAncoNative() const
 
 void RSRenderSurfaceLayer::SetLayerMaskInfo(LayerMask mask)
 {
+    if (mask < LayerMask::LAYER_MASK_NORMAL || mask > LayerMask::LAYER_MASK_HBM_SYNC) {
+        ROSEN_LOGE("%{public}s invalid layerMask:%{public}u", __func__, static_cast<uint32_t>(mask));
+        return;
+    }
     layerMask_ = mask;
 }
 

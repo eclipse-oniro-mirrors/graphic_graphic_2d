@@ -45,8 +45,19 @@ void RSSpatialEffectManager::RegisterSpatialEffect(const std::shared_ptr<RSRende
         return;
     }
     auto depthNode = renderNode->GetParent().lock();
+    auto slowNode = depthNode;
+    bool moveSlow = false;
+    // Check every ancestor for the nearest depth node while advancing the slow pointer every other step.
     while (depthNode && depthNode->GetType() != RSRenderNodeType::DEPTH_NODE) {
         depthNode = depthNode->GetParent().lock();
+        if (moveSlow) {
+            slowNode = slowNode->GetParent().lock();
+        }
+        moveSlow = !moveSlow;
+        if (depthNode == slowNode) {
+            RS_LOGE("RSSpatialEffectManager::RegisterSpatialEffect detected a parent cycle");
+            return;
+        }
     }
     if (!depthNode) {
         return;

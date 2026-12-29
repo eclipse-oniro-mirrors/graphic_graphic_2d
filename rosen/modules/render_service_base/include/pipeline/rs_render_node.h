@@ -117,6 +117,9 @@ public:
     };
 
     static inline constexpr RSRenderNodeType Type = RSRenderNodeType::RS_NODE;
+    // Bounds the per-node UI context token history queried by dump paths.
+    // Prevents unbounded growth and O(n) work per SetUIContextToken command.
+    static constexpr size_t MAX_UI_CONTEXT_TOKEN_LIST_SIZE = 32;
     virtual RSRenderNodeType GetType() const
     {
         return Type;
@@ -155,9 +158,13 @@ public:
     void SetUIContextToken(uint64_t token)
     {
         uiContextToken_ = token;
-        if (std::find(uiContextTokenList_.begin(), uiContextTokenList_.end(), token) == uiContextTokenList_.end()) {
-            uiContextTokenList_.emplace_back(token);
+        if (std::find(uiContextTokenList_.begin(), uiContextTokenList_.end(), token) != uiContextTokenList_.end()) {
+            return;
         }
+        if (uiContextTokenList_.size() >= MAX_UI_CONTEXT_TOKEN_LIST_SIZE) {
+            uiContextTokenList_.erase(uiContextTokenList_.begin());
+        }
+        uiContextTokenList_.emplace_back(token);
     }
     uint64_t GetUIContextToken() const
     {
@@ -1172,7 +1179,8 @@ public:
 
     void ReSortChildrenByZIndex();
 
-    virtual bool IsBufferDirty() const
+    // Whether the node holds a buffer rendered by the app process (only RSCanvasDrawingRenderNode does).
+    virtual bool HasClientRenderBuffer() const
     {
         return false;
     }
@@ -1404,6 +1412,8 @@ private:
     WeakPtr parent_;
     // including enlarged draw region
     RectF selfDrawRect_;
+    // keep the last solo pixel stretch rect for geometry-only updates
+    RectI localPixelStretchRect_;
     // map parentMatrix
     RectI absDrawRect_;
     RectI oldAbsDrawRect_;
@@ -1498,6 +1508,7 @@ private:
     // cannot be fully detected by the parent_ chain.
     bool IsReachableFrom(const std::shared_ptr<RSRenderNode>& node) const;
 
+    void HandleStagingUECChildren();
     void InternalRemoveSelfFromDisappearingChildren();
     void FallbackAnimationsToRoot();
     void FilterModifiersByPid(pid_t pid);

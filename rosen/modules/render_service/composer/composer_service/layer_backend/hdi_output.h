@@ -259,7 +259,8 @@ private:
     void RegisterCreatedLayerLocked(
         uint64_t surfaceId, const std::shared_ptr<HdiLayer>& hdiLayer,
         const std::shared_ptr<RSLayer>& rsLayer, bool shouldEmitTunnelCreated);
-    void SetLayerPerFrameParameters(uint32_t layerId, const std::shared_ptr<RSLayer>& rsLayer);
+    void SetLayerPerFrameParameters(const std::shared_ptr<HdiLayer>& hdiLayer,
+        const std::shared_ptr<RSLayer>& rsLayer);
     bool IsTunnelDeclinedLocked(uint64_t surfaceId, uint64_t generation) const;
     bool IsTunnelBatchExceededLocked(const std::vector<std::shared_ptr<RSLayer>>& rsLayers,
         size_t& expectedTunnelLayerCount) const;

@@ -15,6 +15,8 @@
 
 #include "animation/rs_implicit_animator.h"
 
+#include <cmath>
+
 #include "animation/rs_animation.h"
 #include "animation/rs_atlas_info_animation.h"
 #include "animation/rs_animation_callback.h"
@@ -38,6 +40,7 @@ float RSImplicitAnimator::EstimateAnimationDuration(
 {
     constexpr float SECOND_TO_MILLISECOND = 1e3;
     constexpr float BLEND_DURATION = 1.0f;
+    constexpr float MAX_ESTIMATED_DURATION = 86400000.0f; // 24h in ms
 
     if (protocol.GetRepeatCount() == -1 || ROSEN_EQ(protocol.GetSpeed(), 0.0f)) {
         return 0;
@@ -46,16 +49,17 @@ float RSImplicitAnimator::EstimateAnimationDuration(
     float duration = 0;
     if (curve.type_ == RSAnimationTimingCurve::CurveType::INTERPOLATING) {
         // Interpolating curves
-        duration = protocol.GetDuration() * protocol.GetRepeatCount() + protocol.GetStartDelay();
+        duration = static_cast<float>(protocol.GetDuration()) * protocol.GetRepeatCount() +
+            protocol.GetStartDelay();
     } else if (const auto& params = curve.springParams_) {
         // Spring curves
         auto model = std::make_unique<RSSpringModel<float>>(params->response_, params->dampingRatio_, BLEND_DURATION,
             params->initialVelocity_, params->minimumAmplitudeRatio_);
-        duration = std::lroundf(model->EstimateDuration() * SECOND_TO_MILLISECOND) * protocol.GetRepeatCount() +
-            protocol.GetStartDelay();
+        duration = std::lroundf(model->EstimateDuration() * SECOND_TO_MILLISECOND) *
+            protocol.GetRepeatCount() + protocol.GetStartDelay();
     }
     duration *= RSSystemProperties::GetAnimationScale() / protocol.GetSpeed();
-    return duration;
+    return std::isfinite(duration) ? std::clamp(duration, 0.0f, MAX_ESTIMATED_DURATION) : 0.0f;
 }
 
 int RSImplicitAnimator::OpenImplicitAnimation(const RSAnimationTimingProtocol& timingProtocol,
@@ -537,6 +541,10 @@ void RSImplicitAnimator::BeginImplicitCancelAnimation()
 void RSImplicitAnimator::BeginImplicitTransition(
     const std::shared_ptr<const RSTransitionEffect>& effect, bool isTransitionIn)
 {
+    if (effect == nullptr) {
+        ROSEN_LOGE("BeginImplicitTransition, effect is null!");
+        return;
+    }
     if (globalImplicitParams_.empty()) {
         ROSEN_LOGE("Failed to begin implicit transition, need to open implicit transition firstly!");
         return;
@@ -564,7 +572,7 @@ void RSImplicitAnimator::EndImplicitTransition()
 
 void RSImplicitAnimator::ApplyAnimationSpeedMultiplier(float multiplier)
 {
-    if (multiplier < MIN_SPEED) {
+    if (!std::isfinite(multiplier) || multiplier < MIN_SPEED) {
         RS_LOGW("RSImplicitAnimator::ApplyAnimationSpeedMultiplier, invalid multiplier %{public}f", multiplier);
         speedMultiplier_ = 1.f;
         return;

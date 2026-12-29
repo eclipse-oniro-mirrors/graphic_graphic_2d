@@ -19,6 +19,8 @@
 #include "transaction/rs_render_interface.h"
 #include "image/gpu_context.h"
 #include "platform/drawing/rs_surface.h"
+#include "platform/ohos/backend/rs_surface_ohos_vulkan.h"
+#include "iconsumer_surface.h"
 #include <chrono>
 #include <future>
 
@@ -385,6 +387,29 @@ void SeedMigratableDrawable(const std::shared_ptr<RSCanvasModifiersDrawAgent>& a
     drawable.bufferDirty_ = false;
     drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
 }
+
+// RSSurfaceOhosVulkan-derived surface for the migration case that really runs DetachDrawable: the
+// unconditional static_pointer_cast inside DetachDrawable is only legal on such a derivative.
+// SetRenderContext is still counted so the rebind on the target thread can be asserted.
+class TestSurfaceOhosVulkanForMove : public RSSurfaceOhosVulkan {
+public:
+    explicit TestSurfaceOhosVulkanForMove(const sptr<Surface>& producer) : RSSurfaceOhosVulkan(producer) {}
+
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override
+    {
+        RSSurfaceOhosVulkan::SetRenderContext(context);
+        setRenderContextCount_++;
+    }
+
+    int setRenderContextCount_ = 0;
+};
+
+std::shared_ptr<TestSurfaceOhosVulkanForMove> CreateMoveTestProducerSurface()
+{
+    sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("MoveTestSurface");
+    sptr<IBufferProducer> bp = cSurface->GetProducer();
+    return std::make_shared<TestSurfaceOhosVulkanForMove>(Surface::CreateSurfaceAsProducer(bp));
+}
 } // namespace
 
 // MoveDrawableTo does nothing when the target agent is null.
@@ -447,9 +472,14 @@ HWTEST_F(RSCanvasModifiersDrawAgentTest, MoveDrawableTo_MovesDrawableAcrossThrea
     auto targetAgent = CreateInertAgent();
     ASSERT_NE(sourceAgent, nullptr);
     ASSERT_NE(targetAgent, nullptr);
-    SeedMigratableDrawable(sourceAgent, MIGRATION_TEST_NODE_ID);
+    // OhosVulkan-derived surface: this case is the only migration case that reaches DetachDrawable
+    auto surface = CreateMoveTestProducerSurface();
+    ASSERT_NE(surface, nullptr);
     auto& sourceDrawable = sourceAgent->canvasModifiersDraw_->drawableMap_[MIGRATION_TEST_NODE_ID];
-    auto stub = std::static_pointer_cast<RSSurfaceStubForTest>(sourceDrawable.producerSurface_);
+    sourceDrawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    sourceDrawable.hasDrawn_ = false;
+    sourceDrawable.bufferDirty_ = false;
+    sourceDrawable.producerSurface_ = surface;
     // inert GPUContext placeholder so AttachDrawable's GetGpuContext guard passes on the target
     targetAgent->canvasModifiersDraw_->canvasModifiersContext_->gpuContext_ =
         std::make_shared<Drawing::GPUContext>();
@@ -462,9 +492,9 @@ HWTEST_F(RSCanvasModifiersDrawAgentTest, MoveDrawableTo_MovesDrawableAcrossThrea
     EXPECT_TRUE(sourceMap.empty());
     ASSERT_EQ(targetMap.size(), 1u);
     auto& stored = targetMap[MIGRATION_TEST_NODE_ID];
-    EXPECT_EQ(stored.producerSurface_, stub);
+    EXPECT_EQ(stored.producerSurface_, surface);
     // producer surface was rebound to the target thread's render context
-    EXPECT_EQ(stub->setRenderContextCount_, 1);
+    EXPECT_EQ(surface->setRenderContextCount_, 1);
     sourceAgent->canvasModifiersDraw_->Destroy();
     targetAgent->canvasModifiersDraw_->Destroy();
 }

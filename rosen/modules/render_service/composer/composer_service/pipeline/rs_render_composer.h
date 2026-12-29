@@ -200,6 +200,7 @@ private:
     ComposerScreenInfo composerScreenInfo_;
     // latest active rect pushed by render thread, used to decide whether dirty frame should be dropped
     RectI activeRect_;
+    std::mutex callbackMutex_;
     SetHardwareTaskNumCallback setHardwareTaskNumCb_;
     SetTaskEndWithTimeCallback setTaskEndWithTimeCb_;
     GetRealTimeOffsetOfDvsyncCallback getRealTimeOffsetOfDvsyncCb_;

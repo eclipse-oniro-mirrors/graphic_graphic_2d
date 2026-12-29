@@ -76,9 +76,6 @@ WebGLProgram::~WebGLProgram()
 
 bool WebGLProgram::AttachShader(uint32_t index, uint32_t shaderId)
 {
-    if (attachedShader_[0] == 0) {
-        return true;
-    }
     if (index >= (sizeof(attachedShader_) / sizeof(attachedShader_[0]))) {
         return false;
     }
@@ -91,9 +88,6 @@ bool WebGLProgram::AttachShader(uint32_t index, uint32_t shaderId)
 
 bool WebGLProgram::DetachShader(uint32_t index, uint32_t shaderId)
 {
-    if (attachedShader_[0] == 0) {
-        return true;
-    }
     if (index >= (sizeof(attachedShader_) / sizeof(attachedShader_[0]))) {
         return false;
     }

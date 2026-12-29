@@ -279,8 +279,9 @@ void RSScreenRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
     targetScreenParams->isFirstVisitCrossNodeDisplay_ = isFirstVisitCrossNodeDisplay_;
     targetScreenParams->compositeType_ = compositeType_;
     targetScreenParams->mirrorSourceDrawable_ = mirrorSourceDrawable_;
-    targetScreenParams->isMirrorScreen_ = isMirrorScreen_;
+    targetScreenParams->isMirrorScreen_ = isMirrorScreen_ ;
     targetScreenParams->hasWindowRecordDisplay_ = hasWindowRecordDisplay_;
+    targetScreenParams->hasMirrorScreen_ = hasMirrorScreen_;
     targetScreenParams->screenInfo_ = std::move(screenInfo_);
     targetScreenParams->screenProperty_ = std::move(screenProperty_);
     targetScreenParams->isMainAndLeashSurfaceDirty_ = isMainAndLeashSurfaceDirty_;
@@ -298,11 +299,10 @@ void RSScreenRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
     targetScreenParams->screenHDRStatus_ = screenHDRStatus_;
     targetScreenParams->zOrder_ = zOrder_;
     targetScreenParams->isZoomed_ = isZoomed_;
-    targetScreenParams->hasMirrorScreen_ = hasMirrorScreen_;
     targetScreenParams->targetSurfaceRenderNodeDrawable_ = targetSurfaceRenderNodeDrawable_;
     targetScreenParams->needForceUpdateHwcNodes_ = needForceUpdateHwcNodes_;
-    targetScreenParams->childDisplayCount_ =  childDisplayCount_;
-    targetScreenParams->logicalDisplayNodeDrawables_ =  std::move(logicalDisplayNodeDrawables_);
+    targetScreenParams->childDisplayCount_ = childDisplayCount_;
+    targetScreenParams->logicalDisplayNodeDrawables_ = std::move(logicalDisplayNodeDrawables_);
     targetScreenParams->forceFreeze_ = forceFreeze_;
     targetScreenParams->hasMirroredScreenChanged_ = hasMirroredScreenChanged_;
     targetScreenParams->isVirtualSurfaceChanged_ = std::exchange(isVirtualSurfaceChanged_, false);
@@ -319,6 +319,7 @@ void RSScreenRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
 std::string RSScreenRenderParams::ToString() const
 {
     std::string ret = RSRenderParams::ToString() + ", RSScreenRenderParams: {";
+
     ret += RENDER_BASIC_PARAM_TO_STRING(screenInfo_.id);
     ret += RENDER_BASIC_PARAM_TO_STRING(static_cast<uint32_t>(compositeType_));
     ret += RENDER_BASIC_PARAM_TO_STRING(allMainAndLeashSurfaces_.size());
@@ -478,7 +479,7 @@ ScreenRotation RSScreenRenderParams::GetLogicalCameraRotationCorrection() const
 
 void RSScreenRenderParams::SetScreenRotationForDelegate(ScreenRotation rotation)
 {
-    if (rotation == rotation_) {
+    if (rotation_ == rotation) {
         return;
     }
     rotation_ = rotation;

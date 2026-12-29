@@ -65,9 +65,9 @@ public:
     static void EndBlender(RSPaintFilterCanvas& canvas, int blendModeApplyType);
 
 private:
-    static std::shared_ptr<Drawing::RuntimeEffect> dynamicBrightnessBlenderEffect_;
-    static std::shared_ptr<Drawing::RuntimeEffect> dynamicBrightnessLinearBlenderEffect_;
-    static std::shared_ptr<Drawing::RuntimeEffect> hdrDarkenBlenderEffect_;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> dynamicBrightnessBlenderEffect_;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> dynamicBrightnessLinearBlenderEffect_;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> hdrDarkenBlenderEffect_;
 };
 } // namespace OHOS::Rosen
 

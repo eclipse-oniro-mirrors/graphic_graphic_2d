@@ -150,7 +150,7 @@ bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRender
         return false;
     }
     needsOffscreenRender_ = !params->IsMirrorScreen() && surfaceFrames_.size() > 1;
-    
+
     canvas_ = surfaceFrames_[0].canvas;
     if (canvas_ == nullptr) {
         RS_LOGE("RSUniRenderVirtualProcessor::Init for Screen(id %{public}" PRIu64 "): Canvas is null!",
@@ -820,7 +820,6 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
     DrawableV2::RSScreenRenderNodeDrawable& screenDrawable)
 {
     RS_TRACE_FUNC();
-    surfaceFrames_.clear();
 
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable.GetRenderParams().get());
     if (!params) {
@@ -848,7 +847,8 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
         config.region = surfaceRegion.region;
 
         if (!config.surface) {
-            RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::%{public}s: surface at index %{public}zu is null",
+            RS_LOGD_IF(DEBUG_PIPELINE,
+                "RSUniRenderVirtualProcessor::%{public}s: Canvas is null for surface index %{public}zu",
                 __func__, i);
             continue;
         }

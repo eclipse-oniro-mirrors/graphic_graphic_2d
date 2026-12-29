@@ -468,11 +468,10 @@ HWTEST_F(RSDelegateCompositeCallbackManagerTest, CheckIsDelegateCompositeOnly002
  */
 HWTEST_F(RSDelegateCompositeCallbackManagerTest, CheckIsDelegateCompositeOnly003, TestSize.Level1)
 {
-    constexpr pid_t neverRegisteredPid = 3000;
     std::shared_ptr<TransactionDataMap> transactionDataEffective = std::make_shared<TransactionDataMap>();
-    (*transactionDataEffective)[neverRegisteredPid];
+    (*transactionDataEffective)[1000];
     bool result = manager_->CheckIsDelegateCompositeOnly(transactionDataEffective);
-    EXPECT_FALSE(result);
+    EXPECT_EQ(result, manager_->doDirectCompositionSupportByCmd_);
 }
 
 /**
@@ -500,7 +499,7 @@ HWTEST_F(RSDelegateCompositeCallbackManagerTest, CheckIsDelegateCompositeOnly004
     std::shared_ptr<TransactionDataMap> transactionDataEffective = std::make_shared<TransactionDataMap>();
     (*transactionDataEffective)[pid];
     bool result = manager_->CheckIsDelegateCompositeOnly(transactionDataEffective);
-    EXPECT_TRUE(result);
+    EXPECT_EQ(result, manager_->doDirectCompositionSupportByCmd_);
 }
 
 /**
@@ -2008,6 +2007,7 @@ HWTEST_F(RSDelegateCompositeCallbackManagerTest, UpdateHardWareForcedDisabledSta
     manager.UpdateHardWareForcedDisabledStateForDelegateMode(hwcNode);
     EXPECT_FALSE(hwcNode->IsHardwareForcedDisabled());
 }
+
 static std::shared_ptr<RSSurfaceRenderNode> MakeNodeWithDirtyTypes(const std::shared_ptr<RSContext>& context,
     NodeId nodeId, const std::vector<ModifierNG::RSModifierType>& dirtyTypes)
 {

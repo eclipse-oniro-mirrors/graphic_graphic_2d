@@ -285,10 +285,6 @@ void RSSurfaceRenderNode::RestoreTunnelRuntimeState()
 void RSSurfaceRenderNode::UpdateSrcRect(const Drawing::Canvas& canvas, const Drawing::RectI& dstRect,
     bool hasRotation)
 {
-    // if surfaceNode bound change, send message to aps
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
-    SendSurfaceNodeBoundChange();
-#endif
     auto localClipRect = RSPaintFilterCanvas::GetLocalClipBounds(canvas, &dstRect).value_or(Drawing::Rect());
     const RSProperties& properties = GetRenderProperties();
     int left = std::clamp<int>(localClipRect.GetLeft(), 0, properties.GetBoundsWidth());
@@ -417,13 +413,28 @@ void RSSurfaceRenderNode::PrepareRenderAfterChildren(RSPaintFilterCanvas& canvas
     canvas.RestoreStatus(renderNodeSaveCount_);
 }
 
-ScreenId RSSurfaceRenderNode::GetScreenId() const
+void RSSurfaceRenderNode::FindScreenId()
 {
-    auto screenNode = std::static_pointer_cast<RSScreenRenderNode>(ancestorScreenNode_.lock());
-    if (!screenNode) {
-        return INVALID_SCREEN_ID;
+    // The results found across screen windows are inaccurate
+    if (screenId_ != INVALID_SCREEN_ID) {
+        return;
     }
-    return screenNode->GetScreenId();
+    auto nodeTemp = GetParent().lock();
+    while (nodeTemp != nullptr) {
+        if (nodeTemp->GetId() == 0) {
+            break;
+        }
+        if (nodeTemp->GetType() == RSRenderNodeType::SCREEN_NODE) {
+            auto displayNode = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(nodeTemp);
+            screenId_ = displayNode->GetScreenId();
+            auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+            if (surfaceParams != nullptr) {
+                surfaceParams->SetScreenId(screenId_);
+            }
+            break;
+        }
+        nodeTemp = nodeTemp->GetParent().lock();
+    }
 }
 
 void RSSurfaceRenderNode::CollectSurface(const std::shared_ptr<RSBaseRenderNode>& node,
@@ -549,6 +560,8 @@ void RSSurfaceRenderNode::OnTreeStateChanged()
                 context->MarkNeedPurge(ClearMemoryMoment::SCENEBOARD_SURFACE_NODE_HIDE, RSContext::PurgeType::STRONGLY);
             }
         }
+    } else if (GetSurfaceNodeType() == RSSurfaceNodeType::CURSOR_NODE) {
+        FindScreenId();
     }
 #endif
     if (IsAbilityComponent()) {
@@ -720,10 +733,15 @@ void RSSurfaceRenderNode::QuickPrepare(const std::shared_ptr<RSNodeVisitor>& vis
     visitor->QuickPrepareSurfaceRenderNode(*this, isParentPrepareInReverseOrder);
 }
 
+bool RSSurfaceRenderNode::IsFirstFrameReadyToDraw()
+{
+    return Rosen::IsFirstFrameReadyToDraw(*this);
+}
+
 bool RSSurfaceRenderNode::IsUIBufferAvailable()
 {
     return ((IsAppWindow() || IsScbScreen() || IsUIExtension()) && !IsNotifyUIBufferAvailable() &&
-            IsFirstFrameReadyToDraw(*this));
+            IsFirstFrameReadyToDraw());
 }
 
 bool RSSurfaceRenderNode::IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded)
@@ -1278,6 +1296,10 @@ bool RSSurfaceRenderNode::CheckCloneCircle(std::shared_ptr<RSSurfaceRenderNode> 
 
 void RSSurfaceRenderNode::SetForceUIFirst(bool forceUIFirst)
 {
+    if (forceUIFirst != uifirstState_.forceUIFirst) {
+        ROSEN_LOGI("RSSurfaceRenderNode::SetForceUIFirst id:%{public}" PRIu64 ", isForceUIFirst: %{public}d -> "
+            "%{public}d", GetId(), uifirstState_.forceUIFirst, forceUIFirst);
+    }
     if (forceUIFirst) {
         uifirstState_.forceStateChanged = true;
     }
@@ -2772,51 +2794,6 @@ void RSSurfaceRenderNode::SetOpaqueRegionBaseInfo(const RectI& screeninfo, const
     opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? GetFilterRect() : RectI();
 }
 
-// [planning] Remove this after skia is upgraded, the clipRegion is supported
-void RSSurfaceRenderNode::ResetChildrenFilterRects()
-{
-    childrenFilterNodes_.clear();
-    childrenFilterRects_.clear();
-    childrenFilterRectsCacheValid_.clear();
-}
-
-void RSSurfaceRenderNode::UpdateChildrenFilterRects(std::shared_ptr<RSRenderNode> filternode,
-    const RectI& rect, bool cacheValid)
-{
-    if (!rect.IsEmpty()) {
-        childrenFilterNodes_.emplace_back(filternode);
-        childrenFilterRects_.emplace_back(rect);
-        childrenFilterRectsCacheValid_.emplace_back(cacheValid);
-    }
-}
-
-const std::vector<RectI>& RSSurfaceRenderNode::GetChildrenNeedFilterRects() const
-{
-    return childrenFilterRects_;
-}
-
-const std::vector<bool>& RSSurfaceRenderNode::GetChildrenNeedFilterRectsCacheValid() const
-{
-    return childrenFilterRectsCacheValid_;
-}
-
-const std::vector<std::shared_ptr<RSRenderNode>>& RSSurfaceRenderNode::GetChildrenFilterNodes() const
-{
-    return childrenFilterNodes_;
-}
-
-std::vector<RectI> RSSurfaceRenderNode::GetChildrenNeedFilterRectsWithoutCacheValid()
-{
-    std::vector<RectI> childrenFilterRectsWithoutCacheValid;
-    auto maxSize = std::min(childrenFilterRects_.size(), childrenFilterRectsCacheValid_.size());
-    for (size_t i = 0; i < maxSize; i++) {
-        if (!childrenFilterRectsCacheValid_[i]) {
-            childrenFilterRectsWithoutCacheValid.emplace_back(childrenFilterRects_[i]);
-        }
-    }
-    return childrenFilterRectsWithoutCacheValid;
-};
-
 // manage abilities' nodeid info
 void RSSurfaceRenderNode::UpdateAbilityNodeIds(NodeId id, bool isAdded)
 {
@@ -3034,6 +3011,7 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
     NodeId uifirstRootNodeId, NodeId screenNodeId, NodeId logicalDisplayNodeId)
 {
     if (!onTree) {
+        screenId_ = INVALID_SCREEN_ID;
         if (occlusionParams_ != nullptr) {
             occlusionParams_->SetOcclusionHandler(nullptr);
         }
@@ -3052,9 +3030,7 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
             "on tree: %{public}d, nodeType: %{public}d, uniqueId: %{public}s, screenNodeId: %{public}" PRIu64,
             GetName().c_str(), GetId(), onTree, static_cast<int>(nodeType_), uniqueIdStr.c_str(), screenNodeId);
     }
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
     UpdateSurfaceNodeTreeStatusForAps(onTree);
-#endif
     RS_TRACE_NAME_FMT("RSSurfaceRenderNode:SetIsOnTheTree, node:[name: %s, id: %" PRIu64 "], "
         "on tree: %d, nodeType: %d", GetName().c_str(), GetId(), onTree, static_cast<int>(nodeType_));
     instanceRootNodeId = IsLeashOrMainWindow() ? GetId() : instanceRootNodeId;
@@ -3103,7 +3079,6 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
         onTree, instanceRootNodeId, firstLevelNodeId, INVALID_NODEID, screenNodeId, logicalDisplayNodeId);
 }
 
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
 void RSSurfaceRenderNode::UpdateSurfaceNodeTreeStatusForAps(bool onTree)
 {
     if (nodeType_ == RSSurfaceNodeType::SELF_DRAWING_NODE) {
@@ -3118,16 +3093,16 @@ void RSSurfaceRenderNode::UpdateSurfaceNodeTreeStatusForAps(bool onTree)
 
 void RSSurfaceRenderNode::SendSurfaceNodeBoundChange()
 {
-    if (nodeType_ == RSSurfaceNodeType::SELF_DRAWING_WINDOW_NODE && prevSelfDrawHeight_ != properties.GetBoundHeight()
-        && prevSelfDrawWidth_ != properties.GetBoundsWidth()) {
-        prevSelfDrawHeight_ = properties.GetBoundHeight();
+    const RSProperties& properties = GetRenderProperties();
+    if (nodeType_ == RSSurfaceNodeType::SELF_DRAWING_NODE &&
+        !ROSEN_EQ(prevSelfDrawWidth_, properties.GetBoundsWidth()) &&
+        !ROSEN_EQ(prevSelfDrawHeight_, properties.GetBoundsHeight())) {
+        prevSelfDrawHeight_ = properties.GetBoundsHeight();
         prevSelfDrawWidth_ = properties.GetBoundsWidth();
-        std::shared_ptr<ApsMonitorImpl> apsMonitor_ = std::make_shared<ApsMonitorImpl>();
-        apsMonitor_->SetApsSurfaceBoundChange(name_, std::to_string(prevSelfDrawHeight_),
-            std::to_string(prevSelfDrawWidth_), std::to_string((uint64_t)GetId()));
+        ApsMonitorImpl::GetInstance().SetApsSurfaceBoundChange(name_, std::to_string(prevSelfDrawHeight_),
+            std::to_string(prevSelfDrawWidth_), std::to_string(GetId()));
     }
 }
-#endif
 
 void RSSurfaceRenderNode::SetUIExtensionUnobscured(bool obscured)
 {
@@ -3548,6 +3523,15 @@ NodeId RSSurfaceRenderNode::GetUifirstStartingWindowId() const
 #else
     return INVALID_NODEID;
 #endif
+}
+
+void RSSurfaceRenderNode::SetUifirstContentReady(bool contentReady)
+{
+    auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (stagingSurfaceParams) {
+        stagingSurfaceParams->SetUifirstContentReady(contentReady);
+        AddToPendingSyncList();
+    }
 }
 
 void RSSurfaceRenderNode::SetUifirstDisabledByAnimationOverlap(bool disabled)
@@ -4318,57 +4302,6 @@ void RSSurfaceRenderNode::ClearRelatedSourceCache(bool value)
     AddToPendingSyncList();
 }
 
-void RSSurfaceRenderNode::SetCrossNodeOffScreenStatus(CrossNodeOffScreenRenderDebugType isCrossNodeOffscreenOn)
-{
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
-    if (!surfaceParams) {
-        RS_LOGE("RSSurfaceRenderNode::%{public}s surfaceParams is null", __func__);
-        return;
-    }
-    surfaceParams->SetCrossNodeOffScreenStatus(isCrossNodeOffscreenOn);
-}
-
-void RSSurfaceRenderNode::ClearCloneCrossNode()
-{
-    if (cloneCrossNodeVec_.size() == 0) {
-        return;
-    }
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> localCloneNodeVec;
-    localCloneNodeVec.swap(cloneCrossNodeVec_);
-    for (auto it = localCloneNodeVec.begin(); it != localCloneNodeVec.end(); ++it) {
-        if (auto parent = (*it)->GetParent().lock()) {
-            parent->RemoveChild(*it, true);
-        }
-    }
-}
-
-void RSSurfaceRenderNode::SetCrossNodeVisitedStatus(bool hasVisited)
-{
-    if (isCrossNode_) {
-        hasVisitedCrossNode_ = hasVisited;
-        RS_LOGD_IF(DEBUG_NODE, "%{public}s NodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-            __func__, GetId(), hasVisited);
-        for (auto cloneNode : cloneCrossNodeVec_) {
-            if (!cloneNode) {
-                RS_LOGE("%{public}s cloneNode is nullptr sourceNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-                        __func__, GetId(), hasVisited);
-                continue;
-            }
-            cloneNode->hasVisitedCrossNode_ = hasVisited;
-            RS_LOGD_IF(DEBUG_NODE, "%{public}s cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-                    __func__, cloneNode->GetId(), hasVisited);
-        }
-    } else if (isCloneCrossNode_) {
-        std::shared_ptr<RSSurfaceRenderNode> sourceNode = GetSourceCrossNode().lock();
-        if (!sourceNode) {
-            RS_LOGE("%{public}s sourceNode is nullptr cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
-                    __func__, GetId(), hasVisited);
-            return;
-        }
-        sourceNode->SetCrossNodeVisitedStatus(hasVisited);
-    }
-}
-
 bool RSSurfaceRenderNode::OnBufferAvailable()
 {
     if (!IsNotifyUIBufferAvailable()) {
@@ -4428,6 +4361,66 @@ void RSSurfaceRenderNode::OnTransformChange()
     RS_LOGD_IF(DEBUG_NODE, "RsDebug RSSurfaceRenderNode::OnTransformChange node id:%{public}" PRIu64, GetId());
     SetContentDirty();
     SetDoDirectComposition(false);
+}
+
+void RSSurfaceRenderNode::SetCrossNodeOffScreenStatus(CrossNodeOffScreenRenderDebugType isCrossNodeOffscreenOn)
+{
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (!surfaceParams) {
+        RS_LOGE("RSSurfaceRenderNode::%{public}s surfaceParams is null", __func__);
+        return;
+    }
+    surfaceParams->SetCrossNodeOffScreenStatus(isCrossNodeOffscreenOn);
+}
+
+void RSSurfaceRenderNode::ClearCloneCrossNode()
+{
+    if (cloneCrossNodeVec_.size() == 0) {
+        return;
+    }
+    std::vector<std::weak_ptr<RSSurfaceRenderNode>> localCloneNodeVec;
+    localCloneNodeVec.swap(cloneCrossNodeVec_);
+    auto context = GetContext().lock();
+    for (const auto& cloneNodeWeak : localCloneNodeVec) {
+        auto cloneNode = cloneNodeWeak.lock();
+        if (cloneNode == nullptr) {
+            continue;
+        }
+        if (auto parent = cloneNode->GetParent().lock()) {
+            parent->RemoveChild(cloneNode, true);
+        }
+        if (context) {
+            context->GetMutableNodeMap().UnregisterRenderNode(cloneNode->GetId());
+        }
+    }
+}
+
+void RSSurfaceRenderNode::SetCrossNodeVisitedStatus(bool hasVisited)
+{
+    if (isCrossNode_) {
+        hasVisitedCrossNode_ = hasVisited;
+        RS_LOGD_IF(DEBUG_NODE, "%{public}s NodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+            __func__, GetId(), hasVisited);
+        for (const auto& cloneNodeWeak : cloneCrossNodeVec_) {
+            auto cloneNode = cloneNodeWeak.lock();
+            if (!cloneNode) {
+                RS_LOGE("%{public}s cloneNode is nullptr sourceNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+                        __func__, GetId(), hasVisited);
+                continue;
+            }
+            cloneNode->hasVisitedCrossNode_ = hasVisited;
+            RS_LOGD_IF(DEBUG_NODE, "%{public}s cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+                    __func__, cloneNode->GetId(), hasVisited);
+        }
+    } else if (isCloneCrossNode_) {
+        std::shared_ptr<RSSurfaceRenderNode> sourceNode = GetSourceCrossNode().lock();
+        if (!sourceNode) {
+            RS_LOGE("%{public}s sourceNode is nullptr cloneNodeId[%{public}" PRIu64 "] hasVisited:%{public}d",
+                    __func__, GetId(), hasVisited);
+            return;
+        }
+        sourceNode->SetCrossNodeVisitedStatus(hasVisited);
+    }
 }
 
 void RSSurfaceRenderNode::SetDelegateDstRect(const RectF& delegateDstRect)
@@ -4616,15 +4609,13 @@ void RSSurfaceRenderNode::CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) co
 void RSSurfaceRenderNode::CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const
 {
     // Vector/set/map members — CPU-side container element overhead only.
-    info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::shared_ptr<RSSurfaceRenderNode>);
-    info.miscPtrSize += childrenFilterNodes_.size() * sizeof(std::shared_ptr<RSRenderNode>);
+    info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::weak_ptr<RSSurfaceRenderNode>);
     info.miscPtrSize += drawingCacheNodes_.size() *
                         sizeof(std::pair<const NodeId, std::weak_ptr<RSRenderNode>>);
     info.miscPtrSize += privacyContentLayerIds_.size() * sizeof(NodeId);
     info.miscPtrSize += intersectedRoundCornerAABBs_.size() * sizeof(RectI);
     info.miscPtrSize += drmCornerRadiusInfo_.size() * sizeof(float);
     info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
-    info.miscPtrSize += childrenFilterRects_.size() * sizeof(RectI);
     info.miscPtrSize += abilityNodeIds_.size() * sizeof(NodeId);
     info.miscPtrSize += childHardwareEnabledNodes_.size() * sizeof(WeakPtr);
     info.miscPtrSize += childSubSurfaceNodes_.size() *

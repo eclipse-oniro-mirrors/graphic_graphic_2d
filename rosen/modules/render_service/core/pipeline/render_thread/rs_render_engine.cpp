@@ -105,9 +105,8 @@ void RSRenderEngine::DrawLayers(RSPaintFilterCanvas& canvas, const std::vector<R
                 layer->GetLayerSize().x, layer->GetLayerSize().y, layer->GetLayerSize().w, layer->GetLayerSize().h);
             const std::vector<GraphicIRect>& dirtyRegions = layer->GetDirtyRegions();
             for (auto iter = dirtyRegions.begin(); iter != dirtyRegions.end(); iter++) {
-                RS_LOGD_IF(DEBUG_PIPELINE,
-                    "RSRenderEngine::DrawLayers SrcRect[%{public}d %{public}d %{public}d %{public}d]",
-                    iter->x, iter->y, iter->w, iter->h);
+                RS_LOGD_IF(DEBUG_PIPELINE, "RSRenderEngine::DrawLayers SrcRect[%{public}d %{public}d %{public}d "
+                    "%{public}d]", iter->x, iter->y, iter->w, iter->h);
             }
             auto params = RSDividedRenderUtil::CreateBufferDrawParam(node, false, false, forceCPU);
 #ifdef USE_VIDEO_PROCESSING_ENGINE

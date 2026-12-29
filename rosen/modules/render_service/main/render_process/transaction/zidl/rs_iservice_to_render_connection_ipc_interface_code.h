@@ -41,6 +41,7 @@ enum class RSIServiceToRenderConnectionInterfaceCode : CodeUnderlyingType {
     GET_REALTIME_REFRESH_RATE = 18,
     SET_SHOW_REFRESH_RATE_ENABLED = 19,
     GET_SHOW_REFRESH_RATE_ENABLED = 20,
+    DROP_FRAME_BY_PID = 21,
     AVCODEC_VIDEO_START = 22,
     AVCODEC_VIDEO_STOP = 23,
     AVCODEC_VIDEO_GET = 24,
@@ -60,6 +61,7 @@ enum class RSIServiceToRenderConnectionInterfaceCode : CodeUnderlyingType {
 #endif
     REPORT_EVENT_GAMESTATE = 50,
     GET_SURFACE_ROOT_NODE = 51,
+    CLEAR_SURFACE_WATERMARK = 60,
     REPORT_JANK_STATS = 0x000025,
     REPORT_EVENT_RESPONSE = 0x000026,
     REPORT_EVENT_COMPLETE = 0x000027,
@@ -97,6 +99,7 @@ enum class RSIServiceToRenderConnectionInterfaceCode : CodeUnderlyingType {
     CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER = 0x00F019,
     SEND_TRANSFER = 0x00F100,
     RELEASE_GPU_MEMORY = 0x00F101,
+    GET_RENDER_SERVICE_GL_MEMORY = 0x00F102,
 };
 
 } // namespace Rosen

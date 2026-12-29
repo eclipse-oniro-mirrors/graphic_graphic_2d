@@ -631,8 +631,10 @@ void HgmFrameRateManager::DVSyncTaskProcessor(int64_t delayTime, uint64_t target
             rsChangeData = std::move(rsChangeData),
             needUpdate]() {
             if (controller_) {
-                vsyncCountOfChangeGeneratorRate_ = controller_->ChangeGeneratorRate(
+                int64_t vsyncCount = controller_->ChangeGeneratorRate(
                     controllerRate, appChangeData, rsChangeData, targetTime, needUpdate);
+                std::lock_guard<std::mutex> lock(pendingMutex_);
+                vsyncCountOfChangeGeneratorRate_ = vsyncCount;
             }
             CreateVSyncGenerator()->SetCurrentRefreshRate(0, 0);
         };

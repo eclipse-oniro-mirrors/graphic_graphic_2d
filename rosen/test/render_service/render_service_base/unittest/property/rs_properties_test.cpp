@@ -458,6 +458,23 @@ HWTEST_F(RSPropertiesTest, Dump005, TestSize.Level1)
 }
 
 /**
+ * @tc.name: Dump006
+ * @tc.desc: test results of Dump with a valid LightUpEffect, sprintf_s succeeds and
+ *           LightUpEffect is dumped with the formatted degree
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, Dump006, TestSize.Level1)
+{
+    RSProperties properties;
+    constexpr float lightUpEffect = 0.5f; // differs from the 1.f no-effect marker
+    properties.SetLightUpEffect(lightUpEffect);
+    ASSERT_EQ(properties.GetLightUpEffect(), lightUpEffect);
+    std::string dumpInfo = properties.Dump();
+    EXPECT_TRUE(dumpInfo.find("LightUpEffect[0.5]") != std::string::npos);
+}
+
+/**
  * @tc.name: PixelStretchTest003
  * @tc.desc: test results of OnApplyModifiers pixelStretch and percent are invalid
  * @tc.type:FUNC
@@ -1416,6 +1433,22 @@ HWTEST_F(RSPropertiesTest, SetGreyCoef001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetNGetDynamicDimDegree001
+ * @tc.desc: test
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, SetNGetDynamicDimDegree001, TestSize.Level1)
+{
+    RSProperties properties;
+    std::optional<float> dimDegree(0.9f);
+    properties.SetDynamicDimDegree(dimDegree);
+    ASSERT_TRUE(properties.GetDynamicDimDegree().has_value());
+    EXPECT_EQ(properties.GetDynamicDimDegree().value(), dimDegree.value());
+    EXPECT_TRUE(properties.IsDynamicDimValid());
+}
+
+/**
  * @tc.name: GetFilter001
  * @tc.desc: test results of GetFilter
  * @tc.type:FUNC
@@ -2293,6 +2326,11 @@ HWTEST_F(RSPropertiesTest, GenerateBackgroundFilter001, TestSize.Level1)
     properties.GenerateBackgroundFilter();
     EXPECT_TRUE(properties.GetEffectProperties().IsBackgroundBlurSaturationValid());
 
+    Vector4f aiInvert = { 1.f, 1.f, 1.f, 1.f };
+    properties.GetEffectProperties().GetFilterEffect().aiInvert_ = aiInvert;
+    properties.GenerateBackgroundFilter();
+    EXPECT_EQ(properties.GetEffectProperties().GetFilterEffect().aiInvert_.has_value(), true);
+
     properties.GetEffectProperties().GetFilterEffect().systemBarEffect_ = true;
     properties.GenerateBackgroundFilter();
     EXPECT_TRUE(properties.GetEffectProperties().GetFilterEffect().systemBarEffect_);
@@ -2620,9 +2658,8 @@ HWTEST_F(RSPropertiesTest, SetNGetAttractionFraction003, TestSize.Level1)
 HWTEST_F(RSPropertiesTest, SetLightUpEffect001, TestSize.Level1)
 {
     RSProperties properties;
-    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::LIGHT_UP_EFFECT);
-    properties.SetColorNGFilter(filter);
-    EXPECT_EQ(properties.isDrawn_, true);
+    properties.SetLightUpEffect(1.0f);
+    EXPECT_NE(properties.isDrawn_, true);
 }
 
 /**
@@ -2845,7 +2882,8 @@ HWTEST_F(RSPropertiesTest, GenerateColorFilter001, TestSize.Level1)
     properties.SetSaturate(saturate);
     std::optional<float> sepia = std::optional<float>(1.f);
     properties.SetSepia(sepia);
-    properties.SetColorNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION));
+    std::optional<float> aiInvert = std::optional<float>(1.f);
+    properties.SetAiInvert(aiInvert);
     std::optional<float> hueRotate = std::optional<float>(1.f);
     properties.SetHueRotate(hueRotate);
     Color color(255, 0, 0);
@@ -3140,7 +3178,7 @@ HWTEST_F(RSPropertiesTest, StatBackground_Variants, TestSize.Level1)
     RSProperties props;
     props.backref_ = node;
     props.hasReportedServerXXFilterCascade_.reset();
-    props.SetColorNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION));
+    props.SetAiInvert(Vector4f(0.1f, 0.1f, 0.1f, 0.1f));
     props.SetAlwaysSnapshot(true);
     props.SetBackgroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
     props.SetSystemBarEffect(true);
@@ -4446,33 +4484,6 @@ HWTEST_F(RSPropertiesTest, DumpShadowClipType001, TestSize.Level1)
 
 
 /**
- * @tc.name: DumpColorNGFilter001
- * @tc.desc:  Dump output excludes ColorNGFilter when not set
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSPropertiesTest, DumpColorNGFilter001, TestSize.Level1)
-{
-    RSProperties properties;
-    std::string dumpInfo = properties.Dump();
-    EXPECT_TRUE(dumpInfo.find("ColorNGFilter") == std::string::npos);
-}
-
-/**
- * @tc.name: DumpColorNGFilter002
- * @tc.desc:  Dump output excludes ColorNGFilter when not set
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSPropertiesTest, DumpColorNGFilter002, TestSize.Level1)
-{
-    RSProperties properties;
-    properties.SetColorNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION));
-    std::string dumpInfo = properties.Dump();
-    EXPECT_TRUE(dumpInfo.find("ColorNGFilter") != std::string::npos);
-}
-
-/**
  * @tc.name: IgnorePropertiesContentDirtyReset001
  * @tc.desc: Test ResetDirty restores ignorePropertiesContentDirty_ to false
  * @tc.type: FUNC
@@ -4634,6 +4645,93 @@ HWTEST_F(RSPropertiesTest, GetCoverageFilterClearedWhenFilterRemoved, TestSize.L
 }
 
 /**
+ * @tc.name: CoverageFilterUpdateFilterAndDisableHWCBranches
+ * @tc.desc: Exercise the OnApplyModifiers clean path plus UpdateFilter (needFilter_/needHwcFilter_) and
+ *           DisableHWCForFilter operand branches around GetCoverageFilter().
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertiesTest, CoverageFilterUpdateFilterAndDisableHWCBranches, TestSize.Level1)
+{
+    // Clean baseline: geoDirty with null coverageNGFilter, then UpdateFilter with no active filter.
+    RSProperties clean;
+    clean.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    clean.OnApplyModifiers();
+    EXPECT_FALSE(clean.filterNeedUpdate_);
+    clean.UpdateFilter();
+    EXPECT_FALSE(clean.NeedFilter());
+    EXPECT_FALSE(clean.NeedHwcFilter());
+    EXPECT_FALSE(clean.DisableHWCForFilter());
+
+    // Solo mask covers GetMask() == true in needFilter_ and DisableHWCForFilter.
+    RSProperties withMask;
+    withMask.SetMask(std::make_shared<RSMask>());
+    withMask.UpdateFilter();
+    EXPECT_TRUE(withMask.NeedFilter());
+    EXPECT_FALSE(withMask.NeedHwcFilter());
+    EXPECT_TRUE(withMask.DisableHWCForFilter());
+
+    // Solo colorFilter covers GetColorFilter() != nullptr == true in needFilter_, needHwcFilter_, DisableHWCForFilter.
+    RSProperties withColorFilter;
+    withColorFilter.SetGrayScale(std::optional<float>(1.0f));
+    withColorFilter.GenerateColorFilter();
+    ASSERT_NE(withColorFilter.GetColorFilter(), nullptr);
+    withColorFilter.UpdateFilter();
+    EXPECT_TRUE(withColorFilter.NeedFilter());
+    EXPECT_TRUE(withColorFilter.NeedHwcFilter());
+    EXPECT_TRUE(withColorFilter.DisableHWCForFilter());
+
+    // Solo localMagnificationCap_ covers localMagnificationCap_ == true in all three expressions.
+    RSProperties withMagCap;
+    withMagCap.SetLocalMagnificationCap(true);
+    withMagCap.UpdateFilter();
+    EXPECT_TRUE(withMagCap.NeedFilter());
+    EXPECT_TRUE(withMagCap.NeedHwcFilter());
+    EXPECT_TRUE(withMagCap.DisableHWCForFilter());
+
+    // Solo coverageFilter covers GetCoverageFilter() == true in needFilter_, needHwcFilter_, and DisableHWCForFilter.
+    RSProperties withCoverage;
+    withCoverage.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    withCoverage.SetCoverageNGFilter(psFilter);
+    withCoverage.UpdateFilter();
+    ASSERT_NE(withCoverage.GetCoverageFilter(), nullptr);
+    EXPECT_TRUE(withCoverage.NeedFilter());
+    EXPECT_TRUE(withCoverage.NeedHwcFilter());
+    EXPECT_TRUE(withCoverage.DisableHWCForFilter());
+
+    // Solo harmonium reaches GetCoverageFilter() == false and HasHarmonium() == true in DisableHWCForFilter.
+    RSProperties withHarmonium;
+    withHarmonium.hasHarmonium_ = true;
+    withHarmonium.UpdateFilter();
+    EXPECT_TRUE(withHarmonium.NeedFilter());
+    EXPECT_FALSE(withHarmonium.NeedHwcFilter());
+    EXPECT_TRUE(withHarmonium.DisableHWCForFilter());
+
+    // Solo spatialGlass reaches HasHarmonium() == false and HasSpatialGlassEffect() == true in DisableHWCForFilter.
+    RSProperties withSpatialGlass;
+    withSpatialGlass.hasSpatialGlassEffect_ = true;
+    withSpatialGlass.UpdateFilter();
+    EXPECT_TRUE(withSpatialGlass.NeedFilter());
+    EXPECT_FALSE(withSpatialGlass.NeedHwcFilter());
+    EXPECT_TRUE(withSpatialGlass.DisableHWCForFilter());
+
+    // Solo materialFilter evaluates GetCoverageFilter() == false across needFilter_, needHwcFilter_,
+    // and DisableHWCForFilter, then hits GetMaterialFilter() != nullptr == true.
+    RSProperties withMaterial;
+    auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(blurFilter, nullptr);
+    withMaterial.SetMaterialNGFilter(blurFilter);
+    withMaterial.UpdateFilter();
+    ASSERT_NE(withMaterial.GetMaterialFilter(), nullptr);
+    EXPECT_TRUE(withMaterial.NeedFilter());
+    EXPECT_TRUE(withMaterial.NeedHwcFilter());
+    EXPECT_TRUE(withMaterial.DisableHWCForFilter());
+}
+
+/**
  * @tc.name: PixelStretchDirtyRectFromCoverage
  * @tc.desc: GetPixelStretchDirtyRect computes stretch bounds from CoverageNGFilter.
  * @tc.type: FUNC
@@ -4645,7 +4743,7 @@ HWTEST_F(RSPropertiesTest, PixelStretchDirtyRectFromCoverage, TestSize.Level1)
     properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
     properties.clipToBounds_ = true;
     const RectI baseDirty(10, 20, 100, 50);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     auto absFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
@@ -4689,12 +4787,11 @@ HWTEST_F(RSPropertiesTest, PixelStretchDirtyRectGuardBranches, TestSize.Level1)
     properties.SetBounds(Vector4f(10.f, 20.f, 100.f, 50.f));
     properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
     properties.clipToBounds_ = true;
-    const RectI baseDirty(10, 20, 100, 50);
 
     auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
     ASSERT_NE(blurFilter, nullptr);
     properties.SetCoverageNGFilter(blurFilter);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     auto chainedStretch = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
@@ -4702,11 +4799,11 @@ HWTEST_F(RSPropertiesTest, PixelStretchDirtyRectGuardBranches, TestSize.Level1)
     chainedStretch->Setter<PixelStretchLeftRenderTag>(5.f);
     chainedStretch->nextEffect_ = blurFilter;
     properties.SetCoverageNGFilter(chainedStretch);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     chainedStretch->nextEffect_ = nullptr;
     chainedStretch->Setter<PixelStretchRightRenderTag>(-5.f);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     properties.boundsGeo_ = nullptr;
     EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());

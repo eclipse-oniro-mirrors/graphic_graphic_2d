@@ -68,19 +68,15 @@ template("drawing_ndk_source_set") {
     if (ohos_indep_compiler_enable) {
       include_dirs += drawing_indep_build_path
     }
-    public_deps = [
+    deps = [
       "$drawing_root:2d_graphics",
       "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+      "$rosen_text_root/interface/ndk_src:text_ndk",
     ]
-    deps = [ "$rosen_text_root/interface/ndk_src:text_ndk" ]
-    public_external_deps = [ "jsoncpp:jsoncpp" ]
     external_deps = [
+      "jsoncpp:jsoncpp",
       "napi:ace_napi",
       "node:node_header_notice",
-    ]
-    external_deps += [
-      "egl:libEGL",
-      "opengles:libGLES",
     ]
     configs = [ ":export_config" ]
     sources = [
@@ -119,6 +115,11 @@ template("drawing_ndk_source_set") {
       "$drawing_utils_root/drawing_canvas_utils.cpp",
       "$drawing_utils_root/drawing_font_utils.cpp",
       "$drawing_utils_root/native_pixel_map_manager.cpp",
+    ]
+
+    external_deps += [
+      "egl:libEGL",
+      "opengles:libGLES",
     ]
 
     if (rs_enable_gpu) {
@@ -166,7 +167,7 @@ template("drawing_ndk_source_set") {
         external_deps += [ "api_metrics:histogrammanager" ]
         defines += [ "HISTOGRAM_MANAGEMENT_ENABLE=1" ]
       }
-      public_deps += ["$graphic_2d_root/utils/color_manager/ndk:libnative_color_space_manager"]
+      deps += ["$graphic_2d_root/utils/color_manager/ndk:libnative_color_space_manager"]
       defines += [ "OHOS_PLATFORM" ]
       external_deps += [
         "bounds_checking_function:libsec_shared",
@@ -296,11 +297,14 @@ if (!is_arkui_x) {
       platform = "windows"
     }
     public_configs = [ ":export_config" ]
-    external_deps = [ "hilog:libhilog" ]
-    external_deps += [
+    external_deps = [
+      "hilog:libhilog",
+      "jsoncpp:jsoncpp",
       "skia:skia_canvaskit",
     ]
-    deps = [ "$drawing_root/drawing_ndk:drawing_ndk_source_$platform" ]
+    deps = [
+      "$drawing_root/drawing_ndk:drawing_ndk_source_$platform",
+    ]
 
     if (platform == "ohos") {
       version_script = "$drawing_root/2d_graphics.versionscript"

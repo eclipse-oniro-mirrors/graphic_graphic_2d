@@ -38,6 +38,8 @@ using SkFeaturesArray = skia_private::STArray<COUNT_REQUESTED, hb_feature_t>;
 using SkFeaturesArray = SkSTArray<COUNT_REQUESTED, hb_feature_t>;
 #endif
 
+Font::~Font() {}
+
 Font::Font() : fontImpl_(ImplFactory::CreateFontImpl()) {}
 
 Font::Font(std::shared_ptr<Typeface> typeface, scalar size, scalar scaleX, scalar skewX)

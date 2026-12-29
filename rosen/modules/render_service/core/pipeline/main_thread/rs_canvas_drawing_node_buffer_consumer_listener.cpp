@@ -43,7 +43,6 @@ void RSCanvasDrawingNodeBufferConsumerListener::OnBufferAvailable()
             RSBaseSurfaceUtil::DropFirstFlushedBuffer(*surfaceHandler, nodeId);
         });
     }
-    RSMainThread::Instance()->RequestNextVSync();
 }
 
 void RSCanvasDrawingNodeBufferConsumerListener::OnTunnelHandleChange() {}

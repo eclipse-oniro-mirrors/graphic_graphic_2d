@@ -107,7 +107,7 @@ void RSVsyncRateReduceManager::FrameDurationEnd()
     if (!vRateConditionQualified_.load()) {
         return;
     }
-    if (oneFramePeriod_ > 0) {
+    if (curTime_ > 0 && oneFramePeriod_ > 0) {
         float val = static_cast<float>(Now() - curTime_) / static_cast<float>(oneFramePeriod_);
         EnqueueFrameDuration(val);
     }
@@ -158,7 +158,8 @@ void RSVsyncRateReduceManager::CollectSurfaceVsyncInfo(const ScreenInfo& screenI
     vRateInfo.nodeId = nodeId;
     vRateInfo.visibleRegion = surfaceNode.GetVisibleRegion();
     vRateInfo.visibleRegionBehindWindow = surfaceNode.GetVisibleRegionBehindWindow();
-    vRateInfo.appWindowArea = width * height;
+    vRateInfo.appWindowArea = static_cast<int>(
+        std::min(static_cast<int64_t>(width) * height, static_cast<int64_t>(std::numeric_limits<int>::max())));
     surfaceVRateMap_.emplace(nodeId, std::move(vRateInfo));
 }
 

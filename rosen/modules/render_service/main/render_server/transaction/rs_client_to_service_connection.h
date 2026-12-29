@@ -72,6 +72,11 @@ public:
     void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) override;
 
 private:
+    bool RegisterConnectionDeathRecipient();
+    bool IsReusable() const;
+    void MarkAsUnpublished();
+    void MarkAsDiscarded();
+
     void CleanVirtualScreens() noexcept;
 
     void CleanForRefresh() noexcept;
@@ -88,6 +93,7 @@ private:
     ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) override;
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid) override;
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetUniRenderEnabled(bool& enable) override;
     ErrCode GetBackgroundRebuildEnabled(uint8_t& enable) override;
@@ -480,6 +486,7 @@ private:
     sptr<RSDelayedResourceHandler> delayedResourceHandler_;
 
     mutable std::mutex mutex_;
+    bool isPublished_ = true;
     bool cleanDone_ = false;
     const std::string VOTER_SCENE_BLUR = "VOTER_SCENE_BLUR";
     const std::string VOTER_SCENE_GPU = "VOTER_SCENE_GPU";

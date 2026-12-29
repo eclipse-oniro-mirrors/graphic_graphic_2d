@@ -215,6 +215,11 @@ bool RSMaskDrawable::OnUpdate(const RSRenderNode& node)
         return false;
     }
 
+    if (mask->IsPathMask() && !mask->GetMaskPath()) {
+        ROSEN_LOGE("RSMaskDrawable::OnUpdate is pathMask but maskPath is null");
+        return false;
+    }
+
     RSPropertyDrawCmdListUpdater updater(0, 0, this);
     Drawing::Canvas& canvas = *updater.GetRecordingCanvas();
     Drawing::Rect maskBounds = RSPropertyDrawableUtils::Rect2DrawingRect(properties.GetBoundsRect());
@@ -745,7 +750,7 @@ std::shared_ptr<Drawing::Blender> RSDynamicLightUpDrawable::MakeDynamicLightUpBl
             return vec4(R, G, B, 1.0);
         }
     )";
-    static std::shared_ptr<Drawing::RuntimeEffect> dynamicLightUpBlenderEffect_ = nullptr;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> dynamicLightUpBlenderEffect_ = nullptr;
 
     if (dynamicLightUpBlenderEffect_ == nullptr) {
         dynamicLightUpBlenderEffect_ = Drawing::RuntimeEffect::CreateForBlender(prog);
