@@ -24,11 +24,11 @@
 #include <system_ability_definition.h>
 #include "hdi_backend.h"
 #include "mock_hdi_device.h"
-#include "pipeline/rs_uni_render_judgement.h"
-#include "rs_render_service.h"
 #if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
 #include "rs_frame_report.h"
 #endif
+#include "pipeline/rs_uni_render_judgement.h"
+#include "rs_render_service.h"
 #include "rs_render_process_manager.h"
 #include "render_server/rs_render_multi_process_manager.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -934,8 +934,8 @@ HWTEST_F(RSRenderServiceTest, OnProcessDisconnected002, TestSize.Level1)
     auto runner2 = AppExecFwk::EventRunner::Create(false);
     auto handler = std::make_shared<AppExecFwk::EventHandler>(runner2);
     auto frameRateMgr = std::make_shared<HgmFrameRateManager>();
-    renderService->hgmContext_ =
-        std::make_shared<HgmContext>(handler, frameRateMgr, func, appDistributor, rsDistributor);
+    renderService->hgmContext_ = std::make_shared<HgmContext>(
+        handler, frameRateMgr, func, appDistributor, rsDistributor);
 
     auto originalUniRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
     RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_ENABLED_FOR_ALL;
