@@ -99,7 +99,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers001, TestSize.Level1)
 {
     auto uniRenderEngine = std::make_shared<RSUniRenderEngine>();
     // Resources for Vulkan and DDGR API
-    if (RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
+        RSSystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
         uniRenderEngine->Init();
     }
     std::unique_ptr<Drawing::RecordingCanvas> drawingRecordingCanvas = nullptr;
@@ -108,7 +109,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers001, TestSize.Level1)
     // End resources definition
     std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(10, 10);
     std::shared_ptr<RSPaintFilterCanvas> canvas = nullptr;
-    if (!RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
+        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR) {
         canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
     } else {
         drawingRecordingCanvas = std::make_unique<Drawing::RecordingCanvas>(10, 10);
@@ -117,7 +119,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers001, TestSize.Level1)
     }
     ASSERT_NE(canvas, nullptr);
     std::vector<RSLayerPtr> layers;
-    if (!RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
+        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR) {
         layers.emplace_back(nullptr);
     }
     RSLayerPtr layer1 = std::make_shared<RSSurfaceLayer>(0, nullptr);
@@ -141,7 +144,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers001, TestSize.Level1)
     RSLayerPtr layer5 = RSSurfaceRCDLayer::Create(0, ctx5);
     layer5->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT);
 
-    if (RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
+        RSSystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
         layer1->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
         layer2->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
         layer3->SetBuffer(buffer, surfaceNode->GetRSSurfaceHandler()->GetAcquireFence());
@@ -224,25 +228,30 @@ HWTEST_F(RSUniRenderEngineTest, DrawHdiLayerWithParams001, TestSize.Level1)
 {
     auto uniRenderEngine = std::make_shared<RSUniRenderEngine>();
     // Resources for Vulkan and DDGR API
-    if (RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
+        RSSystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
         uniRenderEngine->Init();
     }
     std::unique_ptr<Drawing::RecordingCanvas> drawingRecordingCanvas = nullptr;
     auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     // End resources definition
-    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(10, 10);
+    int canvasWidth = 10;
+    int canvasHeight = 10;
+    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(canvasWidth, canvasHeight);
     std::shared_ptr<RSPaintFilterCanvas> canvas = nullptr;
-    if (!RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
+        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR) {
         canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
     } else {
-        drawingRecordingCanvas = std::make_unique<Drawing::RecordingCanvas>(10, 10);
+        drawingRecordingCanvas = std::make_unique<Drawing::RecordingCanvas>(canvasWidth, canvasHeight);
         drawingRecordingCanvas->SetGrRecordingContext(uniRenderEngine->GetRenderContext()->GetSharedDrGPUContext());
         canvas = std::make_shared<RSPaintFilterCanvas>(drawingRecordingCanvas.release());
     }
     ASSERT_NE(canvas, nullptr);
     BufferDrawParam param;
     param.useCPU = false;
-    if (RSSystemProperties::IsUseVulkan()) {
+    if (RSSystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
+        RSSystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
         param.buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
     }
     uniRenderEngine->DrawHdiLayerWithParams(*canvas, param);
@@ -448,11 +457,11 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_DrmCornerRadiusTest001, Test
     ASSERT_NE(layer, nullptr);
 
     // Set layer size
-    GraphicIRect layerSize = {0, 0, 100, 100};
+    GraphicIRect layerSize = { 0, 0, 100, 100 };
     layer->SetLayerSize(layerSize);
 
     // Set drmCornerRadiusInfo (not empty) - 8 elements: x, y, w, h, radiusX, radiusY, radiusXY, radiusYX
-    std::vector<float> cornerRadiusInfo = {0, 0, 100, 100, 20.0f, 20.0f, 20.0f, 20.0f};
+    std::vector<float> cornerRadiusInfo = { 0, 0, 100, 100, 20.0f, 20.0f, 20.0f, 20.0f };
     layer->SetCornerRadiusInfoForDRM(cornerRadiusInfo);
 
     // Set non-transparent background color
@@ -483,11 +492,11 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_DrmCornerRadiusTransparentTe
     ASSERT_NE(layer, nullptr);
 
     // Set layer size
-    GraphicIRect layerSize = {0, 0, 100, 100};
+    GraphicIRect layerSize = { 0, 0, 100, 100 };
     layer->SetLayerSize(layerSize);
 
     // Set drmCornerRadiusInfo (not empty)
-    std::vector<float> cornerRadiusInfo = {0, 0, 100, 100, 20.0f, 20.0f, 20.0f, 20.0f};
+    std::vector<float> cornerRadiusInfo = { 0, 0, 100, 100, 20.0f, 20.0f, 20.0f, 20.0f };
     layer->SetCornerRadiusInfoForDRM(cornerRadiusInfo);
 
     // Set transparent background color
@@ -586,8 +595,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawCanvasDrawingNodeWithParamsTest001, TestSize
 /**
  * @tc.name: DrawLayerPreProcess_ProtectedBufferTest001
  * @tc.desc: Test DrawLayerPreProcess with protected buffer and non-transparent background
- *           The if (buffer && BUFFER_USAGE_PROTECTED && backgroundColor != Transparent)
- *           branch at line 188 should be true
+ *           The if (buffer && BUFFER_USAGE_PROTECTED && backgroundColor != Transparent) branch at line 188 should be
+ * true
  * @tc.type: FUNC
  * @tc.require: issue41
  */
@@ -603,15 +612,15 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_ProtectedBufferTest001, Test
     ASSERT_NE(layer, nullptr);
 
     // Set layer size
-    GraphicIRect layerSize = {0, 0, 100, 100};
+    GraphicIRect layerSize = { 0, 0, 100, 100 };
     layer->SetLayerSize(layerSize);
 
     // Set bound size
-    GraphicIRect boundSize = {0, 0, 200, 200};
+    GraphicIRect boundSize = { 0, 0, 200, 200 };
     layer->SetBoundSize(boundSize);
 
     // Set matrix
-    GraphicMatrix matrix = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+    GraphicMatrix matrix = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
     layer->SetMatrix(matrix);
 
     // Set non-transparent background color
@@ -658,7 +667,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_EmptyCornerRadiusNoProtected
     ASSERT_NE(layer, nullptr);
 
     // Set layer size
-    GraphicIRect layerSize = {10, 10, 80, 80};
+    GraphicIRect layerSize = { 10, 10, 80, 80 };
     layer->SetLayerSize(layerSize);
 
     // Empty cornerRadiusInfo - skip first if branch
@@ -695,7 +704,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_NullLayerTest001, TestSize.L
 
 /**
  * @tc.name: DrawLayerPreProcess_VcldInfoTest001
- * @tc.desc: Test DrawLayerPreProcess when vcldInfo.enable is true
+ * @tc.desc: Test DrawLayerPreProcess when VcldInfo.enable is true
  * @tc.type: FUNC
  * @tc.require: issue41
  */
@@ -711,7 +720,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_VcldInfoTest001, TestSize.Le
     ASSERT_NE(layer, nullptr);
 
     // Set layer size
-    GraphicIRect layerSize = {0, 0, 100, 100};
+    GraphicIRect layerSize = { 0, 0, 100, 100 };
     layer->SetLayerSize(layerSize);
 
     // Set VcldInfo
@@ -731,7 +740,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_VcldInfoTest001, TestSize.Le
 
 /**
  * @tc.name: DrawLayerPreProcess_VcldInfoTransparentTest001
- * @tc.desc: Test DrawLayerPreProcess when vcldInfo.enable is true but background is transparent
+ * @tc.desc: Test DrawLayerPreProcess when VcldInfo.enable is true but background is transparent
  * @tc.type: FUNC
  * @tc.require: issue41
  */
@@ -747,7 +756,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_VcldInfoTransparentTest001, 
     ASSERT_NE(layer, nullptr);
 
     // Set layer size
-    GraphicIRect layerSize = {0, 0, 100, 100};
+    GraphicIRect layerSize = { 0, 0, 100, 100 };
     layer->SetLayerSize(layerSize);
 
     // Set VcldInfo
@@ -756,12 +765,13 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_VcldInfoTransparentTest001, 
     vcldInfo.radius = 10;
     layer->SetVcldInfo(vcldInfo);
 
+
     // Set transparent background color
     GraphicLayerColor transparentColor = { .r = 0, .g = 0, .b = 0, .a = 0 };
     layer->SetBackgroundColor(transparentColor);
 
     ComposerScreenInfo screenInfo;
-    // Should clip round rect but not draw background color(transparent)
+    // Should clip round rect but NOT draw background color (transparent)
     EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayerPreProcess(*canvas, layer, screenInfo));
 }
 
@@ -794,7 +804,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_SolidFilledColorLayer_GetLayerSolidFi
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
+        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
 }
 
 /**
@@ -826,7 +837,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_SolidFilledColorLayer_GetLayerSolidFi
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
+        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
 }
 
 /**
@@ -860,7 +872,8 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_NotSolidFilledColorLayer_NonBlackColo
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
+        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
 }
 
 /**
@@ -894,8 +907,10 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_NotSolidFilledColorLayer_BlackColor00
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
+        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
 }
+
 /**
  * @tc.name: DrawLayers_RogScale_DeviceGpuUniRender
  * @tc.desc: Test DrawLayers when DEVICE_GPU + uniRenderFlag = true, PostScale should be skipped
@@ -1003,4 +1018,107 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogScale_NonDeviceGpu, TestSize.Level
 
     EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo));
 }
-} // namespace OHOS::Rosen
+
+/**
+ * @tc.name: DrawLayerPreProcess_RogClip_AsymmetricRatioNonZeroOrigin001
+ * @tc.desc: Test GetLayerClipRect branches with non-zero origin rect and asymmetric rog ratios:
+ *           skipRogPostScale && !rotationFixed divides all four clip edges by per-axis ratio
+ *           (left 10/3, top 20/4, right 110/3, bottom 70/4 -> [3.33, 5, 36.67, 17.5]);
+ *           skipRogPostScale && rotationFixed keeps physical basis [10, 20, 110, 70]
+ * @tc.type: FUNC
+ * @tc.require: issue no.
+ */
+HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_RogClip_AsymmetricRatioNonZeroOrigin001, TestSize.Level2)
+{
+    auto uniRenderEngine = std::make_shared<RSUniRenderEngine>();
+    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(400, 400);
+    std::shared_ptr<RSPaintFilterCanvas> canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
+    ASSERT_NE(canvas, nullptr);
+
+    auto ctx = std::make_shared<RSComposerContext>(nullptr);
+    RSLayerPtr layer = RSSurfaceLayer::Create(0, ctx);
+    ASSERT_NE(layer, nullptr);
+    // non-zero origin physical-basis layer rect
+    GraphicIRect layerSize = { 10, 20, 100, 50 };
+    layer->SetLayerSize(layerSize);
+    layer->SetRotationFixed(false);
+
+    // asymmetric rog ratios: widthRatio = phyWidth/width = 3.0, heightRatio = phyHeight/height = 4.0
+    ComposerScreenInfo screenInfo;
+    screenInfo.width = 100;
+    screenInfo.height = 25;
+    screenInfo.phyWidth = 300;
+    screenInfo.phyHeight = 100;
+    screenInfo.skipRogPostScale = true;
+
+    // branch: skipRogPostScale && !rotationFixed, ROG-basis clip [3.33, 5, 36.67, 17.5]
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayerPreProcess(*canvas, layer, screenInfo));
+    auto clipBounds = drawingCanvas->GetDeviceClipBounds();
+    EXPECT_EQ(clipBounds.GetLeft(), 3);
+    EXPECT_EQ(clipBounds.GetTop(), 5);
+    EXPECT_EQ(clipBounds.GetWidth(), 34);
+    EXPECT_EQ(clipBounds.GetHeight(), 13);
+
+    // branch: skipRogPostScale && rotationFixed, clip keeps physical basis [10, 20, 110, 70]
+    std::unique_ptr<Drawing::Canvas> drawingCanvas2 = std::make_unique<Drawing::Canvas>(400, 400);
+    std::shared_ptr<RSPaintFilterCanvas> canvas2 = std::make_shared<RSPaintFilterCanvas>(drawingCanvas2.get());
+    ASSERT_NE(canvas2, nullptr);
+    layer->SetRotationFixed(true);
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayerPreProcess(*canvas2, layer, screenInfo));
+    auto clipBounds2 = drawingCanvas2->GetDeviceClipBounds();
+    EXPECT_EQ(clipBounds2.GetLeft(), 10);
+    EXPECT_EQ(clipBounds2.GetTop(), 20);
+    EXPECT_EQ(clipBounds2.GetWidth(), 100);
+    EXPECT_EQ(clipBounds2.GetHeight(), 50);
+}
+
+/**
+ * @tc.name: DrawLayers_RogClip_NullBufferColorLayers001
+ * @tc.desc: Test GetLayerClipRect conversion branch via DrawLayers null-buffer branches (solid filled
+ *           color layer and non-black layer color) under skipRogPostScale with asymmetric rog ratios;
+ *           clip must be converted to ROG basis instead of covering the whole canvas
+ * @tc.type: FUNC
+ * @tc.require: issue no.
+ */
+HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogClip_NullBufferColorLayers001, TestSize.Level2)
+{
+    auto uniRenderEngine = std::make_shared<RSUniRenderEngine>();
+    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(400, 400);
+    std::shared_ptr<RSPaintFilterCanvas> canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
+    ASSERT_NE(canvas, nullptr);
+
+    auto ctx = std::make_shared<RSComposerContext>(nullptr);
+    RSLayerPtr solidFilledColorLayer = RSSurfaceSolidFilledColorLayer::Create(0, ctx);
+    ASSERT_NE(solidFilledColorLayer, nullptr);
+    solidFilledColorLayer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT);
+    GraphicIRect solidLayerSize = { 10, 20, 100, 50 };
+    solidFilledColorLayer->SetLayerSize(solidLayerSize);
+
+    RSLayerPtr colorLayer = RSSurfaceLayer::Create(0, ctx);
+    ASSERT_NE(colorLayer, nullptr);
+    colorLayer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT);
+    GraphicIRect colorLayerSize = { 10, 20, 100, 50 };
+    colorLayer->SetLayerSize(colorLayerSize);
+    colorLayer->SetRotationFixed(false);
+    GraphicLayerColor layerColor = { .r = 255, .g = 0, .b = 0, .a = 128 };
+    colorLayer->SetLayerColor(layerColor);
+
+    std::vector<RSLayerPtr> layers;
+    layers.emplace_back(solidFilledColorLayer);
+    layers.emplace_back(colorLayer);
+
+    auto output = std::make_shared<HdiOutput>(0u);
+    ASSERT_NE(output, nullptr);
+
+    // asymmetric rog ratios: widthRatio = 3.0, heightRatio = 4.0, skip ROG post-scale on redraw canvas
+    ComposerScreenInfo screenInfo;
+    screenInfo.width = 100;
+    screenInfo.height = 25;
+    screenInfo.phyWidth = 300;
+    screenInfo.phyHeight = 100;
+    screenInfo.skipRogPostScale = true;
+
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
+        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+}
+}
