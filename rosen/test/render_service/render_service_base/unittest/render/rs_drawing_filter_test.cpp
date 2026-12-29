@@ -595,6 +595,39 @@ HWTEST_F(RSDrawingFilterTest, PrepareAlphaForOnScreenDraw002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: PrepareAlphaForOnScreenDraw003
+ * @tc.desc: test PrepareAlphaForOnScreenDraw clamps out-of-range mask alpha to [0, 1]
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, PrepareAlphaForOnScreenDraw003, TestSize.Level1)
+{
+    auto imageFilter = std::make_shared<Drawing::ImageFilter>();
+    std::vector<std::shared_ptr<RSRenderFilterParaBase>> shaderFilters;
+    uint32_t hash = 1;
+    RSDrawingFilter drawingFilter(imageFilter, shaderFilters, hash);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+
+    auto colorShaderFilter = std::make_shared<RSMaskColorShaderFilter>(0, RSColor());
+    drawingFilter.InsertShaderFilter(colorShaderFilter);
+
+    float canvasAlpha = 0.5f;
+
+    // alpha = 300 exceeds MAX_ALPHA, clamped to 1.0 -> newAlpha = 0 -> brushAlpha = 0
+    colorShaderFilter->maskColor_.SetAlpha(300);
+    paintFilterCanvas.SetAlpha(canvasAlpha);
+    float brushAlpha = drawingFilter.PrepareAlphaForOnScreenDraw(paintFilterCanvas);
+    EXPECT_TRUE(ROSEN_EQ(brushAlpha, 0.0f));
+
+    // alpha = -50 is negative, clamped to 0.0 -> newAlpha = 1.0 -> brushAlpha = canvasAlpha
+    colorShaderFilter->maskColor_.SetAlpha(-50);
+    paintFilterCanvas.SetAlpha(canvasAlpha);
+    brushAlpha = drawingFilter.PrepareAlphaForOnScreenDraw(paintFilterCanvas);
+    EXPECT_TRUE(ROSEN_EQ(brushAlpha, canvasAlpha));
+}
+
+/**
  * @tc.name: PreProcess001
  * @tc.desc: test results of PreProcess
  * @tc.type: FUNC

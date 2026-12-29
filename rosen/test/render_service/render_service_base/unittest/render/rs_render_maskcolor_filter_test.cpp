@@ -215,33 +215,5 @@ HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterNeedForceSubmitTest
     EXPECT_FALSE(filter->NeedForceSubmit());
 }
 
-/**
- * @tc.name: RSMaskColorShaderFilterGetPostProcessAlphaClampTest
- * @tc.desc: GetPostProcessAlpha clamps alpha to [0, 1] at boundaries and out-of-range values
- * @tc.type: FUNC
- */
-HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterGetPostProcessAlphaClampTest, TestSize.Level1)
-{
-    // alpha = 0 clamps to 0.0
-    auto zeroFilter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, RSColor(0x12, 0x34, 0x56, 0x00));
-    ASSERT_NE(zeroFilter, nullptr);
-    EXPECT_FLOAT_EQ(zeroFilter->GetPostProcessAlpha(), 0.0f);
-
-    // alpha = 255 clamps to 1.0
-    auto maxFilter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, RSColor(0x12, 0x34, 0x56, 0xFF));
-    ASSERT_NE(maxFilter, nullptr);
-    EXPECT_FLOAT_EQ(maxFilter->GetPostProcessAlpha(), 1.0f);
-
-    // alpha = 300 exceeds 255, clamps to 1.0
-    auto overFilter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, RSColor(0x12, 0x34, 0x56, 300));
-    ASSERT_NE(overFilter, nullptr);
-    EXPECT_FLOAT_EQ(overFilter->GetPostProcessAlpha(), 1.0f);
-
-    // alpha = -50 is negative, clamps to 0.0
-    auto negFilter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, RSColor(0x12, 0x34, 0x56, -50));
-    ASSERT_NE(negFilter, nullptr);
-    EXPECT_FLOAT_EQ(negFilter->GetPostProcessAlpha(), 0.0f);
-}
-
 } // namespace Rosen
 } // namespace OHOS

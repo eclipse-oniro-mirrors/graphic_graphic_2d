@@ -104,7 +104,7 @@ void RSMaskColorShaderFilter::PostProcess(Drawing::Canvas& canvas)
 float RSMaskColorShaderFilter::GetPostProcessAlpha() const
 {
     float rawAlpha = static_cast<float>(maskColor_.GetAlpha());
-    return std::clamp(rawAlpha / MAX_ALPHA, 0.0f, 1.0f);
+    return rawAlpha / MAX_ALPHA;
 }
 } // namespace Rosen
 } // namespace OHOS

@@ -38,7 +38,7 @@ RSForegroundEffectFilter::RSForegroundEffectFilter(float blurRadius)
 {
     type_ = FilterType::FOREGROUND_EFFECT;
     MakeForegroundEffect();
-    float clampedRadius = std::isfinite(blurRadius) ? std::clamp(blurRadius, 0.f, BLUR_RADIUS_LIMIT) : 0.f;
+    float clampedRadius = std::isnan(blurRadius) ? 0.f : std::clamp(blurRadius, 0.f, BLUR_RADIUS_LIMIT);
     ComputeParamter(static_cast<int>(clampedRadius));
 
 #ifdef USE_M133_SKIA

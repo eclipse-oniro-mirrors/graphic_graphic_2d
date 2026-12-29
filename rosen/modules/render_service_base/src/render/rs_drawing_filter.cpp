@@ -15,6 +15,7 @@
 
 #include "render/rs_drawing_filter.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "ge_render.h"
@@ -701,7 +702,7 @@ float RSDrawingFilter::PrepareAlphaForOnScreenDraw(RSPaintFilterCanvas& paintFil
     auto maskColorShaderFilter = GetShaderFilterWithType(RSUIFilterType::MASK_COLOR);
     if (maskColorShaderFilter != nullptr) {
         auto maskColorFilter = std::static_pointer_cast<RSMaskColorShaderFilter>(maskColorShaderFilter);
-        float postAlpha = maskColorFilter->GetPostProcessAlpha();
+        float postAlpha = std::clamp(maskColorFilter->GetPostProcessAlpha(), 0.0f, 1.0f);
         newAlpha = (1.0f - postAlpha) / (1.0f - postAlpha  * canvasAlpha);
     }
     paintFilterCanvas.SetAlpha(1.0f);

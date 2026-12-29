@@ -55,7 +55,7 @@ RSColorExtract::RSColorExtract(std::shared_ptr<Drawing::Pixmap> pixmap, double* 
         return;
     }
     auto normalizeCoord = [](double coord) {
-        return std::isfinite(coord) ? std::clamp(coord, 0.0, 1.0) : 0.0;
+        return std::isnan(coord) ? 0.0 : std::clamp(coord, 0.0, 1.0);
     };
     uint32_t left = static_cast<uint32_t>(imgWidth * normalizeCoord(coordinates[0])); // 0 is index of left
     uint32_t top = static_cast<uint32_t>(imgHeight * normalizeCoord(coordinates[1])); // 1 is index of top

@@ -875,5 +875,68 @@ HWTEST_F(RSDrawingFilterTest, TestComposeWithNullImageFilter, TestSize.Level1)
     EXPECT_EQ(composedFilter->GetImageFilter(), imageFilter1);
     EXPECT_EQ(composedFilter->Hash(), originalHash);
 }
+
+/**
+ * @tc.name: TestConstructorShaderFilterWithNull
+ * @tc.desc: 验证单个 ShaderFilter 构造函数传入 nullptr 时的判空保护
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, TestConstructorShaderFilterWithNull, TestSize.Level1)
+{
+    RSDrawingFilter drawingFilter(std::shared_ptr<RSRenderFilterParaBase>(nullptr));
+
+    EXPECT_TRUE(drawingFilter.GetShaderFilters().empty());
+    EXPECT_EQ(drawingFilter.ShaderHash(), 0u);
+    EXPECT_EQ(drawingFilter.ImageHash(), 0u);
+    EXPECT_EQ(drawingFilter.GetImageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: TestConstructorBothFiltersWithNullShader
+ * @tc.desc: 验证 ImageFilter + ShaderFilter 构造函数中 shaderFilter 为 nullptr 时的判空保护
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, TestConstructorBothFiltersWithNullShader, TestSize.Level1)
+{
+    auto imageFilter = CreateTestImageFilter();
+    uint32_t hash = 12345;
+    RSDrawingFilter drawingFilter(imageFilter, std::shared_ptr<RSRenderFilterParaBase>(nullptr), hash);
+
+    EXPECT_EQ(drawingFilter.GetImageFilter(), imageFilter);
+    EXPECT_EQ(drawingFilter.ImageHash(), hash);
+    EXPECT_TRUE(drawingFilter.GetShaderFilters().empty());
+    EXPECT_EQ(drawingFilter.ShaderHash(), 0u);
+}
+
+/**
+ * @tc.name: TestConstructorVectorWithNullElement
+ * @tc.desc: 验证 vector 中包含 nullptr 元素时被跳过的判空保护
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, TestConstructorVectorWithNullElement, TestSize.Level1)
+{
+    auto imageFilter = CreateTestImageFilter();
+    auto kawaseFilter = std::make_shared<RSKawaseBlurShaderFilter>(10);
+    auto greyFilter = std::make_shared<RSGreyShaderFilter>(0.1f, 0.9f);
+
+    std::vector<std::shared_ptr<RSRenderFilterParaBase>> shaderFilters;
+    shaderFilters.push_back(kawaseFilter);
+    shaderFilters.push_back(nullptr);
+    shaderFilters.push_back(greyFilter);
+    shaderFilters.push_back(nullptr);
+
+    uint32_t hash = 12345;
+    RSDrawingFilter drawingFilter(imageFilter, shaderFilters, hash);
+
+    EXPECT_EQ(drawingFilter.GetImageFilter(), imageFilter);
+    EXPECT_EQ(drawingFilter.ImageHash(), hash);
+    ASSERT_EQ(drawingFilter.GetShaderFilters().size(), 2);
+    EXPECT_EQ(drawingFilter.GetShaderFilters()[0], kawaseFilter);
+    EXPECT_EQ(drawingFilter.GetShaderFilters()[1], greyFilter);
+    EXPECT_NE(drawingFilter.ShaderHash(), 0u);
+}
 } // namespace Rosen
 } // namespace OHOS
