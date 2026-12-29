@@ -1740,12 +1740,6 @@ bool RSBaseRenderUtil::WriteToPng(const std::string &filename, const WriteToPngP
         RS_LOGE("RSBaseRenderUtil::WriteToPng data is nullptr");
         return false;
     }
-    uint64_t totalSize = static_cast<uint64_t>(param.height) * param.stride;
-    if (totalSize > param.size) {
-        RS_LOGE("RSBaseRenderUtil::WriteToPng buffer size too small: need %{public}" PRIu64
-            ", has %{public}u", totalSize, param.size);
-        return false;
-    }
     RS_LOGI("RSBaseRenderUtil::WriteToPng filename = %{public}s", filename.c_str());
     png_structp pngStruct = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
     if (pngStruct == nullptr) {

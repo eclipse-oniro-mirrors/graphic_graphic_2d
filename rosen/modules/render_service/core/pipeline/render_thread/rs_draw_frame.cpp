@@ -422,7 +422,9 @@ void RSDrawFrame::Sync()
 
     RSEffectUtils::Sync(stagingRenderThreadParams_ ?
         stagingRenderThreadParams_->GetOnVsyncStartTime() : 0);
-    virtualExpandThreadParams_ = std::make_unique<RSRenderThreadParams>(*stagingRenderThreadParams_);
+    if (stagingRenderThreadParams_) {
+        virtualExpandThreadParams_ = std::make_unique<RSRenderThreadParams>(*stagingRenderThreadParams_);
+    }
     unirenderInstance_.Sync(std::move(stagingRenderThreadParams_));
     RSMainThread::Instance()->GetRSVsyncRateReduceManager().SyncOneFramePeriod();
 #ifdef SUBTREE_PARALLEL_ENABLE

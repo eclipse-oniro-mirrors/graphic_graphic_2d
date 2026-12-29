@@ -1769,23 +1769,6 @@ HWTEST_F(RSBaseRenderUtilTest, WriteToPng_NullData_001, TestSize.Level2)
 }
 
 /*
- * @tc.name: WriteToPng_BufferTooSmall_001
- * @tc.desc: Test WriteToPng when buffer size is smaller than height * stride
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSBaseRenderUtilTest, WriteToPng_BufferTooSmall_001, TestSize.Level2)
-{
-    WriteToPngParam param{};
-    uint8_t dummy = 0;
-    param.data = &dummy;
-    param.height = 2;
-    param.stride = 100;
-    param.size = 10;
-    EXPECT_EQ(false, RSBaseRenderUtil::WriteToPng("/data/WriteToPng_BufferTooSmall.png", param));
-}
-
-/*
  * @tc.name: RotateEnumToInt_001
  * @tc.desc: Test RotateEnumToInt GRAPHIC_FLIP_H
  * @tc.type: FUNC
