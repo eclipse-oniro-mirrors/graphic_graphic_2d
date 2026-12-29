@@ -2808,7 +2808,6 @@ ErrCode RSClientToServiceConnection::SetBehindWindowFilterEnabled(bool enabled)
 
 ErrCode RSClientToServiceConnection::GetBehindWindowFilterEnabled(bool& enabled)
 {
-    enabled = false;
     if (renderProcessManagerAgent_ == nullptr) {
         RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
         return ERR_INVALID_VALUE;
