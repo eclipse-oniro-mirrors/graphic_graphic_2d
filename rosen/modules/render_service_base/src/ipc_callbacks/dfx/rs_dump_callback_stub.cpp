@@ -12,14 +12,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 #include "rs_dump_callback_stub.h"
 #include "gfx/dump/rs_dump_manager.h"
 #include "ipc_callbacks/dfx/rs_dump_callback_ipc_interface_code.h"
+
 namespace OHOS {
 namespace Rosen {
-int RSDumpCallbackStub::OnRemoteRequest(
-    uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option)
+int RSDumpCallbackStub::OnRemoteRequest(uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option)
 {
     auto token = data.ReadInterfaceToken();
     if (token != RSIDumpCallback::GetDescriptor()) {
@@ -49,5 +49,5 @@ int RSDumpCallbackStub::OnRemoteRequest(
     }
     return ret;
 }
-}
-}
+} // namespace Rosen
+} // namespace OHOS

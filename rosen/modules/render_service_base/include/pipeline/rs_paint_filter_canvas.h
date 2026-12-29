@@ -16,7 +16,11 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_PAINT_FILTER_CANVAS_H
 #define RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_PAINT_FILTER_CANVAS_H
 
-#include "surface_type.h"
+#include <limits>
+#include <optional>
+#include <stack>
+#include <sys/types.h>
+#include <vector>
 
 #include "common/rs_color.h"
 #include "common/rs_macros.h"
@@ -25,6 +29,7 @@
 #include "draw/surface.h"
 #include "platform/ohos/backend/rs_engine_header_ext.h"
 #include "screen_manager/screen_types.h"
+#include "surface_type.h"
 #include "utils/region.h"
 
 namespace OHOS {

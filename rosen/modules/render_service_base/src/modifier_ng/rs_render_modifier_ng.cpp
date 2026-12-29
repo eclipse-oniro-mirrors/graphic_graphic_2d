@@ -22,10 +22,10 @@
 #include "modifier_ng/appearance/rs_background_filter_render_modifier.h"
 #include "modifier_ng/appearance/rs_behind_window_filter_render_modifier.h"
 #include "modifier_ng/appearance/rs_color_picker_render_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_ng_shader_render_modifier.h"
 #include "modifier_ng/appearance/rs_blend_render_modifier.h"
 #include "modifier_ng/appearance/rs_border_render_modifier.h"
 #include "modifier_ng/appearance/rs_compositing_filter_render_modifier.h"
-#include "modifier_ng/appearance/rs_coverage_ng_shader_render_modifier.h"
 #include "modifier_ng/appearance/rs_dynamic_light_up_render_modifier.h"
 #include "modifier_ng/appearance/rs_foreground_filter_render_modifier.h"
 #include "modifier_ng/appearance/rs_depth_space_render_modifier.h"
@@ -48,10 +48,10 @@
 #include "modifier_ng/background/rs_background_shader_render_modifier.h"
 #include "modifier_ng/foreground/rs_env_foreground_color_render_modifier.h"
 #include "modifier_ng/foreground/rs_foreground_color_render_modifier.h"
+#include "modifier_ng/foreground/rs_foreground_shader_render_modifier.h"
 #include "modifier_ng/geometry/rs_bounds_clip_render_modifier.h"
 #include "modifier_ng/geometry/rs_bounds_render_modifier.h"
 #include "modifier_ng/geometry/rs_frame_clip_render_modifier.h"
-#include "modifier_ng/foreground/rs_foreground_shader_render_modifier.h"
 #include "modifier_ng/geometry/rs_frame_render_modifier.h"
 #include "modifier_ng/geometry/rs_transform_render_modifier.h"
 #include "pipeline/rs_render_node.h"
@@ -88,11 +88,11 @@ static const std::unordered_map<RSModifierType, RSRenderModifier::ResetFunc> g_r
     { RSModifierType::FOREGROUND_FILTER,        RSForegroundFilterRenderModifier::ResetProperties },
     { RSModifierType::BACKGROUND_NG_SHADER,     RSBackgroundNGShaderRenderModifier::ResetProperties },
     { RSModifierType::FOREGROUND_SHADER,        RSForegroundShaderRenderModifier::ResetProperties },
-    { RSModifierType::BOUNDS,                   RSBoundsRenderModifier::ResetProperties },
-    { RSModifierType::MATERIAL_FILTER,          RSMaterialFilterRenderModifier::ResetProperties },
     { RSModifierType::COLOR_PICKER,             RSColorPickerRenderModifier::ResetProperties },
     { RSModifierType::DEPTH_SPACE,              RSDepthSpaceRenderModifier::ResetProperties },
     { RSModifierType::SPATIAL_EFFECT,           RSSpatialEffectRenderModifier::ResetProperties },
+    { RSModifierType::BOUNDS,                   RSBoundsRenderModifier::ResetProperties },
+    { RSModifierType::MATERIAL_FILTER,          RSMaterialFilterRenderModifier::ResetProperties },
     { RSModifierType::MATERIAL_SHADER,          RSMaterialShaderRenderModifier::ResetProperties },
     { RSModifierType::OVERLAY_NG_SHADER,        RSOverlayNGShaderRenderModifier::ResetProperties },
 };

@@ -67,7 +67,10 @@ public:
         return false;
     }
 
-    virtual bool FlushCachedProperty() { return false; }
+    virtual bool FlushCachedProperty()
+    {
+        return false;
+    }
 
     void ResetRSNodeExtendModifierDirty()
     {
@@ -75,7 +78,7 @@ public:
             node->ResetExtendModifierDirty();
         }
     }
- 
+
     virtual bool IsDeduplicationEnabled() const
     {
         return false;
@@ -163,6 +166,7 @@ protected:
             AttachPropertyInner(type, property, affectsRendering_);
         }
     }
+
     std::map<RSPropertyType, std::shared_ptr<RSPropertyBase>> properties_;
     bool affectsRendering_{true};
 

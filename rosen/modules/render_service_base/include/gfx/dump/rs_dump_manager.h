@@ -193,7 +193,7 @@ public:
         return true;
     }
 #endif
-    
+
 private:
     void MatchAndExecuteCommand(std::unordered_set<std::u16string> &argSets, std::string &out);
     void DoDump(RSDumpID rsDumpId, const std::u16string &cmd, std::unordered_set<std::u16string> &argSets,

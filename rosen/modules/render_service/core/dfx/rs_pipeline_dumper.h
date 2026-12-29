@@ -93,7 +93,6 @@ private:
     void RegisterNodeMemSnapshotFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager);
 
     void ScheduleTask(std::function<void()> task) const;
-
     std::shared_ptr<AppExecFwk::EventHandler> mainHandler_;
     RSRenderPipeline* renderPipeline_ = nullptr;
 };

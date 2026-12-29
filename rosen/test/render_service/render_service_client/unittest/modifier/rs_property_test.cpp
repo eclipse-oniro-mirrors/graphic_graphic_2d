@@ -707,7 +707,7 @@ HWTEST_F(RSPropertyTest, GetRenderProperty010, TestSize.Level1)
  */
 HWTEST_F(RSPropertyTest, GetRenderProperty011, TestSize.Level1)
 {
-    RRect rrect = RRect({ 0, 0, 0, 0 }, 10.f, 10.f);
+    RRect rrect = RRect({0, 0, 0, 0}, 10.f, 10.f);
     RSAnimatableProperty<RRect> property(rrect);
     property.isCustom_ = true;
     property.renderProperty_ = std::make_shared<RSRenderAnimatableProperty<RRect>>();

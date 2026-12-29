@@ -50,7 +50,6 @@ DECLARE_PROPERTY(FILTER_PTR, RS_NG_RENDER_FILTER_BASE);
 DECLARE_PROPERTY(MASK_PTR, RS_NG_RENDER_MASK_BASE);
 DECLARE_PROPERTY(SHADER_PTR, RS_NG_RENDER_SHADER_BASE);
 DECLARE_PROPERTY(SHAPE_PTR, RS_NG_RENDER_SHAPE_BASE);
-DECLARE_PROPERTY(std::vector<Vector2f>, VECTOR_VECTOR2F);
 DECLARE_PROPERTY(BLENDER_PTR, RS_NG_RENDER_BLENDER_BASE);
 DECLARE_PROPERTY(std::vector<Vector4f>, VECTOR_VECTOR4F);
 DECLARE_PROPERTY(DepthCameraPara, DEPTH_CAMERA_PARA);
@@ -70,5 +69,8 @@ DECLARE_ANIMATABLE_PROPERTY(SimpleDrawCmdListPtr, SIMPLE_DRAW_CMD_LIST);
 
 DECLARE_ANIMATABLE_PROPERTY(AtlasInfo, ATLAS_INFO);
 
+// =============================================================================
 // Planning: Remove the following properties after deprecating complex shader
+DECLARE_PROPERTY(std::vector<Vector2f>, VECTOR_VECTOR2F);
 DECLARE_ANIMATABLE_PROPERTY(std::vector<float>, VECTOR_FLOAT);
+// =============================================================================

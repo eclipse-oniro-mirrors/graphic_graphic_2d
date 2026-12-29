@@ -30,10 +30,11 @@
 namespace OHOS::Rosen {
 
 enum DrawableVecStatus : uint8_t {
-    CLIP_TO_BOUNDS    =  1 << 0,
+    CLIP_TO_BOUNDS     = 1 << 0,
     BG_BOUNDS_PROPERTY = 1 << 1,
     FG_BOUNDS_PROPERTY = 1 << 2,
     ENV_CHANGED        = 1 << 3,
+    // Used by skip logic in RSRenderNode::UpdateDisplayList
     FRAME_NOT_EMPTY    = 1 << 4,
     NODE_NOT_EMPTY     = 1 << 5,
     DRAWABLE_VEC_NEED_CLEAR = 1 << 6,
@@ -168,7 +169,7 @@ public:
     // Render helper methods: This func is called in UI thread, but the generated DrawFunc will be called in RT thread,
     // they can only access the RT members, else may cause crash
     virtual void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const = 0;
-
+    
     // Sync methods, then can access all members and do UI->RT sync
     virtual void OnSync() = 0;
 
@@ -181,7 +182,7 @@ public:
     {
         return sizeof(RSDrawable);
     }
-
+ 
     // Memory DFX: total CPU-heap bytes owned by this drawable (GetStructSize() plus
     // owned CPU heap objects). GPU/DMA resources (Drawing::Image/Surface, shader
     // programs, filter caches) MUST be excluded, and objects shared with another
