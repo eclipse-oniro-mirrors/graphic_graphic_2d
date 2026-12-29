@@ -1768,6 +1768,8 @@ HWTEST_F(RSScreenTest, SetScreenColorGamut_003, testing::ext::TestSize.Level1)
             gamuts.resize(modeIdx - 1);
             return GRAPHIC_DISPLAY_SUCCESS;
         });
+    std::vector<GraphicColorGamut> hdiGamuts;
+    rsScreen->hdiScreen_->GetScreenSupportedColorGamuts(hdiGamuts);
 
     EXPECT_CALL(*hdiDeviceMock_, SetScreenColorGamut).Times(1).WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
     rsScreen->supportedPhysicalColorGamuts_.resize(modeIdx - 1);
@@ -2079,6 +2081,7 @@ HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormats_006, testing::ext::TestSize.
 
     std::vector<ScreenHDRFormat> hdrFormats;
     EXPECT_EQ(rsScreen->GetScreenSupportedHDRFormats(hdrFormats), StatusCode::SUCCESS);
+    EXPECT_EQ(hdrFormats.size(), 5);
 }
 
 /*
@@ -2935,16 +2938,15 @@ HWTEST_F(RSScreenTest, PhysicalScreenInit, testing::ext::TestSize.Level1)
     rsScreen = std::make_shared<RSScreen>(id);
     ASSERT_NE(nullptr, rsScreen);
     rsScreen->property_.SetConnectionType(ScreenConnectionType::DISPLAY_CONNECTION_TYPE_EXTERNAL);
+    EXPECT_EQ(rsScreen->property_.GetSkipFrameStrategy(), SKIP_FRAME_BY_ACTIVE_REFRESH_RATE);
 
     id = 0;
-    auto oriVal = MultiScreenParam::IsSkipFrameByActiveRefreshRate();
     MultiScreenParam::SetSkipFrameByActiveRefreshRate(true);
     EXPECT_TRUE(MultiScreenParam::IsSkipFrameByActiveRefreshRate());
     rsScreen = std::make_shared<RSScreen>(id);
     ASSERT_NE(nullptr, rsScreen);
     rsScreen->property_.SetConnectionType(ScreenConnectionType::DISPLAY_CONNECTION_TYPE_INTERNAL);
     EXPECT_EQ(rsScreen->property_.GetSkipFrameStrategy(), SKIP_FRAME_BY_ACTIVE_REFRESH_RATE);
-    MultiScreenParam::SetSkipFrameByActiveRefreshRate(oriVal);
 }
 
 /*
@@ -3092,14 +3094,14 @@ HWTEST_F(RSScreenTest, SetDualScreenStateTest, TestSize.Level1)
         rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
 
         EXPECT_CALL(*hdiDeviceMock_, SetDisplayProperty(_, _, _))
-            .WillRepeatedly(testing::Return(0));
+            .WillOnce(testing::Return(0));
         EXPECT_EQ(rsScreen->SetDualScreenState(DualScreenStatus::DUAL_SCREEN_ENTER),
             StatusCode::SUCCESS);
         EXPECT_EQ(rsScreen->property_.GetDualScreenState(),
             DualScreenStatus::DUAL_SCREEN_ENTER);
 
         EXPECT_CALL(*hdiDeviceMock_, SetDisplayProperty(_, _, _))
-            .WillRepeatedly(testing::Return(0));
+            .WillOnce(testing::Return(0));
         EXPECT_EQ(rsScreen->SetDualScreenState(DualScreenStatus::DUAL_SCREEN_EXIT),
             StatusCode::SUCCESS);
         EXPECT_EQ(rsScreen->property_.GetDualScreenState(),
