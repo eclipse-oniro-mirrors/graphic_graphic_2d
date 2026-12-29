@@ -1765,13 +1765,13 @@ HWTEST_F(RSServiceClientTest, CreateVirtualScreenWithInvalidSize001, TestSize.Le
  */
 HWTEST_F(RSServiceClientTest, EnterLiveDirectMode001, TestSize.Level1)
 {
-    ASSERT_NE(rsRenderServiceClient, nullptr);
+    ASSERT_NE(rsClient, nullptr);
     // consume the call_once flag so Destroy() is not undone by GetInstance() re-initializing the hub
     RSRenderServiceConnectHub::GetInstance();
     RSRenderServiceConnectHub::Destroy();
     RSLiveDirectConfig config;
     sptr<Surface> producerSurface = nullptr;
-    auto ret = rsRenderServiceClient->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    auto ret = rsClient->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
     EXPECT_EQ(ret, RENDER_SERVICE_NULL);
     RSRenderServiceConnectHub::Init();
 }
@@ -1784,10 +1784,10 @@ HWTEST_F(RSServiceClientTest, EnterLiveDirectMode001, TestSize.Level1)
  */
 HWTEST_F(RSServiceClientTest, EnterLiveDirectMode002, TestSize.Level1)
 {
-    ASSERT_NE(rsRenderServiceClient, nullptr);
+    ASSERT_NE(rsClient, nullptr);
     RSLiveDirectConfig config;
     sptr<Surface> producerSurface = nullptr;
-    auto ret = rsRenderServiceClient->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    auto ret = rsClient->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
     EXPECT_NE(ret, RENDER_SERVICE_NULL);
 }
 
@@ -1799,11 +1799,11 @@ HWTEST_F(RSServiceClientTest, EnterLiveDirectMode002, TestSize.Level1)
  */
 HWTEST_F(RSServiceClientTest, ExitLiveDirectMode001, TestSize.Level1)
 {
-    ASSERT_NE(rsRenderServiceClient, nullptr);
+    ASSERT_NE(rsClient, nullptr);
     // consume the call_once flag so Destroy() is not undone by GetInstance() re-initializing the hub
     RSRenderServiceConnectHub::GetInstance();
     RSRenderServiceConnectHub::Destroy();
-    auto ret = rsRenderServiceClient->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    auto ret = rsClient->ExitLiveDirectMode(INVALID_SCREEN_ID);
     EXPECT_EQ(ret, RENDER_SERVICE_NULL);
     RSRenderServiceConnectHub::Init();
 }
@@ -1816,8 +1816,8 @@ HWTEST_F(RSServiceClientTest, ExitLiveDirectMode001, TestSize.Level1)
  */
 HWTEST_F(RSServiceClientTest, ExitLiveDirectMode002, TestSize.Level1)
 {
-    ASSERT_NE(rsRenderServiceClient, nullptr);
-    auto ret = rsRenderServiceClient->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    ASSERT_NE(rsClient, nullptr);
+    auto ret = rsClient->ExitLiveDirectMode(INVALID_SCREEN_ID);
     EXPECT_NE(ret, RENDER_SERVICE_NULL);
 }
 
@@ -1829,11 +1829,11 @@ HWTEST_F(RSServiceClientTest, ExitLiveDirectMode002, TestSize.Level1)
  */
 HWTEST_F(RSServiceClientTest, SetLiveDirectRotation001, TestSize.Level1)
 {
-    ASSERT_NE(rsRenderServiceClient, nullptr);
+    ASSERT_NE(rsClient, nullptr);
     // consume the call_once flag so Destroy() is not undone by GetInstance() re-initializing the hub
     RSRenderServiceConnectHub::GetInstance();
     RSRenderServiceConnectHub::Destroy();
-    auto ret = rsRenderServiceClient->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    auto ret = rsClient->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
     EXPECT_EQ(ret, RENDER_SERVICE_NULL);
     RSRenderServiceConnectHub::Init();
 }
@@ -1846,8 +1846,8 @@ HWTEST_F(RSServiceClientTest, SetLiveDirectRotation001, TestSize.Level1)
  */
 HWTEST_F(RSServiceClientTest, SetLiveDirectRotation002, TestSize.Level1)
 {
-    ASSERT_NE(rsRenderServiceClient, nullptr);
-    auto ret = rsRenderServiceClient->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    ASSERT_NE(rsClient, nullptr);
+    auto ret = rsClient->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
     EXPECT_NE(ret, RENDER_SERVICE_NULL);
 }
 
