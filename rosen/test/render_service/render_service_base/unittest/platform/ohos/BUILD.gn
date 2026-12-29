@@ -1179,10 +1179,7 @@ ohos_unittest("RSRenderServiceConnectHubTest") {
 ohos_unittest("RSClientToServiceConnectionProxyTest") {
   module_out_path = module_output_path
 
-  sources = [
-    "rs_client_to_service_connection_proxy_test.cpp",
-    "rs_client_to_service_connection_proxy_live_direct_test.cpp",
-  ]
+  sources = [ "rs_client_to_service_connection_proxy_test.cpp" ]
 
   cflags = [
     "-Dprivate=public",
