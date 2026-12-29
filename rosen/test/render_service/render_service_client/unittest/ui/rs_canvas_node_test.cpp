@@ -3921,4 +3921,53 @@ HWTEST_F(RSCanvasNodeTest, MarkRealSizeDirtyValidModifier, TestSize.Level0)
     canvasNode->MarkRealSizeDirty(false);
     EXPECT_FALSE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, true));
 }
+
+/**
+ * @tc.name: MarkRealSizeDirtyWithBoundsAnimation
+ * @tc.desc: Test MarkRealSizeDirty sets true when bounds property has animation
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSCanvasNodeTest, MarkRealSizeDirtyWithBoundsAnimation, TestSize.Level0)
+{
+    auto canvasNode = RSCanvasNode::Create();
+    ASSERT_NE(canvasNode, nullptr);
+    canvasNode->SetBounds(0.0f, 0.0f, 10.0f, 10.0f);
+    auto modifier = canvasNode->GetModifierByType(ModifierNG::RSModifierType::BOUNDS);
+    ASSERT_NE(modifier, nullptr);
+    auto boundsModifier = std::static_pointer_cast<ModifierNG::RSBoundsModifier>(modifier);
+    canvasNode->MarkRealSizeDirty(false);
+    EXPECT_FALSE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, true));
+    auto property = modifier->GetProperty(ModifierNG::RSPropertyType::BOUNDS);
+    ASSERT_NE(property, nullptr);
+    canvasNode->animatingPropertyNum_[property->GetId()] = 1;
+    canvasNode->MarkRealSizeDirty(false);
+    EXPECT_TRUE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, false));
+}
+
+/**
+ * @tc.name: MarkRealSizeDirtyWithFrameAnimation
+ * @tc.desc: Test MarkRealSizeDirty sets true when frame property has animation
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSCanvasNodeTest, MarkRealSizeDirtyWithFrameAnimation, TestSize.Level0)
+{
+    auto canvasNode = RSCanvasNode::Create();
+    ASSERT_NE(canvasNode, nullptr);
+    canvasNode->SetBounds(0.0f, 0.0f, 10.0f, 10.0f);
+    canvasNode->SetFrame(0.0f, 0.0f, 20.0f, 20.0f);
+    auto boundsModifier = std::static_pointer_cast<ModifierNG::RSBoundsModifier>(
+        canvasNode->GetModifierByType(ModifierNG::RSModifierType::BOUNDS));
+    ASSERT_NE(boundsModifier, nullptr);
+    canvasNode->MarkRealSizeDirty(false);
+    EXPECT_FALSE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, true));
+    auto frameModifier = canvasNode->GetModifierByType(ModifierNG::RSModifierType::FRAME);
+    ASSERT_NE(frameModifier, nullptr);
+    auto property = frameModifier->GetProperty(ModifierNG::RSPropertyType::FRAME);
+    ASSERT_NE(property, nullptr);
+    canvasNode->animatingPropertyNum_[property->GetId()] = 1;
+    canvasNode->MarkRealSizeDirty(false);
+    EXPECT_TRUE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, false));
+}
 } // namespace OHOS::Rosen

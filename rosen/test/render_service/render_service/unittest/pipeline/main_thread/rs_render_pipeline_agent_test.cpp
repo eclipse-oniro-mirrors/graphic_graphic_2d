@@ -3089,12 +3089,12 @@ HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_LTPO_InvalidEnum, TestSiz
     EXPECT_EQ(ret2, ERR_OK);
 }
 
-+/**
-+ * @tc.name: SetApsConfigParams_OPINCRealDirty
-+ * @tc.desc: Test SetApsConfigParams with OPINC_REAL_DIRTY event enables real dirty
-+ * @tc.type: FUNC
-+ * @tc.require:
-+ */
+/**
+ * @tc.name: SetApsConfigParams_OPINCRealDirty
+ * @tc.desc: Test SetApsConfigParams with OPINC_REAL_DIRTY event enables real dirty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
 HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_OPINCRealDirty, TestSize.Level0)
 {
     // event == ApsEventType::OPINC_REAL_DIRTY
@@ -3112,7 +3112,7 @@ HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_OPINCRealDirty, TestSize.
 
     manager.isRealDirtyEnable_.store(savedRealDirtyEnable);
 }
-
+ 
 /**
  * @tc.name: SetUifirstScale_NullPipeline_ReturnInvalidValue
  * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when pipeline is null.

@@ -42,18 +42,6 @@ enum class RSValueEstimatorType : int16_t {
     PATH_VALUE_ESTIMATOR,
 };
 
-class RSB_EXPORT RSRealDirtyMarker {
-public:
-    RSRealDirtyMarker() = default;
-    ~RSRealDirtyMarker() = default;
-
-    void Init(const std::shared_ptr<RSRenderPropertyBase>& property);
-    void MarkRealDirty();
-
-private:
-    std::shared_ptr<RSRenderProperty<bool>> property_;
-};
-
 class RSB_EXPORT RSValueEstimator {
 public:
     template<typename T>
@@ -100,9 +88,6 @@ public:
     {
         return RSValueEstimatorType::INVALID;
     }
-
-protected:
-    RSRealDirtyMarker dirtyMarker_;
 };
 
 template<typename T>
@@ -130,7 +115,6 @@ public:
             startValue_ = animatableStartValue->Get();
             endValue_ = animatableEndValue->Get();
             lastValue_ = animatableLastValue->Get();
-            dirtyMarker_.Init(property);
         }
     }
 
@@ -139,7 +123,6 @@ public:
         auto animationValue = GetAnimationValue(fraction, isAdditive);
         if (property_ != nullptr) {
             property_->Set(animationValue);
-            dirtyMarker_.MarkRealDirty();
         }
     }
 
@@ -184,14 +167,12 @@ public:
         T baseValue = property_->Get() - static_cast<T>(endValue_ - startValue_);
         auto interpolationValue = RSValueEstimator::Estimate(interpolatedFraction, baseValue, property_->Get());
         property_->Set(interpolationValue);
-        dirtyMarker_.MarkRealDirty();
     }
 
     void ResetLastValue(bool isAdditive) override
     {
         if (isAdditive && property_ != nullptr) {
             property_->Set(property_->Get() + (startValue_ - lastValue_));
-            dirtyMarker_.MarkRealDirty();
         }
         lastValue_ = startValue_;
     }
@@ -267,7 +248,6 @@ public:
         if (animatableProperty && animatableLastValue) {
             property_ = animatableProperty;
             lastValue_ = animatableLastValue->Get();
-            dirtyMarker_.Init(property);
         }
         for (const auto& keyframe : keyframes) {
             auto& keyframeProp = std::get<1>(keyframe);
@@ -290,7 +270,6 @@ public:
         if (animatableProperty && animatableLastValue) {
             property_ = animatableProperty;
             lastValue_ = animatableLastValue->Get();
-            dirtyMarker_.Init(property);
         }
         for (const auto& keyframe : keyframes) {
             auto& keyframeProp = std::get<durationKeyframeValueIndex>(keyframe);
@@ -308,7 +287,6 @@ public:
         auto animationValue = GetAnimationValue(fraction, isAdditive);
         if (property_ != nullptr) {
             property_->Set(animationValue);
-            dirtyMarker_.MarkRealDirty();
         }
     }
 
@@ -412,7 +390,6 @@ public:
         }
         if (isAdditive && property_ != nullptr) {
             property_->Set(property_->Get() + (firstValue - lastValue_));
-            dirtyMarker_.MarkRealDirty();
         }
         lastValue_ = firstValue;
     }
@@ -478,9 +455,6 @@ public:
     virtual void UpdateSpringParameters() {}
     virtual bool IsStartConverging(float time, float convergeProgressThreshold) const { return false; }
     virtual bool WillOverShoot() const { return false; }
-
-protected:
-    RSRealDirtyMarker dirtyMarker_;
 };
 
 template<typename T>
@@ -562,7 +536,6 @@ public:
             if (springModel_) {
                 springModel_->initialOffset_ = startValue_ - endValue_;
             }
-            dirtyMarker_.Init(property);
         }
     }
 
@@ -585,7 +558,6 @@ public:
         auto animationValue = GetAnimationValue(time, isAdditive);
         if (property_ != nullptr) {
             property_->Set(animationValue);
-            dirtyMarker_.MarkRealDirty();
         }
     }
 

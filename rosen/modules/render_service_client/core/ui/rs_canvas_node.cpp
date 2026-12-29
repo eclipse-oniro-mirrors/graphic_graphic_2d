@@ -266,12 +266,18 @@ void RSCanvasNode::SetIsOnTheTree(bool onTheTree)
 
 void RSCanvasNode::MarkRealSizeDirty(bool isRealSizeDirty)
 {
+    bool hasPropertyAnimation = false;
+    {
+        std::unique_lock<std::recursive_mutex> animationLock(animationMutex_);
+        hasPropertyAnimation = !animatingPropertyNum_.empty();
+    }
     std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
     auto modifier = GetModifierByType(ModifierNG::RSModifierType::BOUNDS);
     if (modifier == nullptr) {
         return;
     }
-    std::static_pointer_cast<ModifierNG::RSBoundsModifier>(modifier)->MarkRealSizeDirty(isRealSizeDirty);
+    std::static_pointer_cast<ModifierNG::RSBoundsModifier>(modifier)->MarkRealSizeDirty(
+        isRealSizeDirty || hasPropertyAnimation);
 }
 
 bool RSCanvasNode::FlushCachedModifiers()

@@ -17,10 +17,8 @@
 
 #include "common/rs_common_def.h"
 #include "pipeline/rs_draw_cmd_list.h"
-#include "pipeline/rs_render_node.h"
 #include "platform/common/rs_log.h"
 #include "modifier/rs_render_property.h"
-#include "modifier_ng/rs_render_modifier_ng.h"
 #include "render/rs_material_filter.h"
 
 namespace OHOS {
@@ -35,44 +33,6 @@ namespace Rosen {
 #include "modifier/rs_property_def.in"
 #undef DECLARE_PROPERTY
 #undef DECLARE_ANIMATABLE_PROPERTY
-
-void RSRealDirtyMarker::Init(const std::shared_ptr<RSRenderPropertyBase>& property)
-{
-    property_.reset();
-    if (property == nullptr) {
-        return;
-    }
-    auto modifier = property->GetModifierNG().lock();
-    if (modifier == nullptr) {
-        return;
-    }
-    auto modifierType = modifier->GetType();
-    if (modifierType != ModifierNG::RSModifierType::BOUNDS &&
-        modifierType != ModifierNG::RSModifierType::FRAME) {
-        return;
-    }
-    auto node = property->node_.lock();
-    if (node == nullptr) {
-        return;
-    }
-    auto boundsModifier = node->GetModifierNG(ModifierNG::RSModifierType::BOUNDS);
-    if (boundsModifier == nullptr) {
-        return;
-    }
-    auto dirtyProperty = boundsModifier->GetProperty(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY);
-    if (dirtyProperty == nullptr) {
-        return;
-    }
-    property_ = dirtyProperty->CastToPropertyOf<bool>(__func__);
-}
-
-void RSRealDirtyMarker::MarkRealDirty()
-{
-    if (property_ == nullptr) {
-        return;
-    }
-    property_->Set(true);
-}
 
 Quaternion RSValueEstimator::Estimate(float fraction,
     const Quaternion& startValue, const Quaternion& endValue)
@@ -120,7 +80,6 @@ void RSCurveValueEstimator<SimpleDrawCmdListPtr>::InitCurveAnimationValue(
         endValue->CastToAnimatablePropertyOf<SimpleDrawCmdListPtr>(__func__) : nullptr;
     if (animatableProperty && animatableEndValue) {
         property_ = animatableProperty;
-        dirtyMarker_.Init(property);
         auto rsDrawCmdList = std::make_shared<RSDrawCmdList>(animatableProperty->Get(), animatableEndValue->Get());
         animatableProperty->Set(rsDrawCmdList);
     }
@@ -137,7 +96,6 @@ void RSCurveValueEstimator<SimpleDrawCmdListPtr>::UpdateAnimationValue(const flo
         auto rsDrawCmdList = std::static_pointer_cast<RSDrawCmdList>(animationValue);
         rsDrawCmdList->Estimate(fraction);
         property_->Set(rsDrawCmdList);
-        dirtyMarker_.MarkRealDirty();
     }
 }
 } // namespace Rosen
