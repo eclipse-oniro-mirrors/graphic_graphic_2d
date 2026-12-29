@@ -256,7 +256,7 @@ std::shared_ptr<Drawing::Image> RSPropertyDrawableUtils::GpuScaleImage(
         return nullptr;
     }
 
-    static const auto effect = Drawing::RuntimeEffect::CreateForShader(PASS_THROUGH_PROG);
+    thread_local const auto effect = Drawing::RuntimeEffect::CreateForShader(PASS_THROUGH_PROG);
     if (!effect) {
         ROSEN_LOGE("RSPropertyDrawableUtils::GpuScaleImage effect is null");
         return nullptr;
