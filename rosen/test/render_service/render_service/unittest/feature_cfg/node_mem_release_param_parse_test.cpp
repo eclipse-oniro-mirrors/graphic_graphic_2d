@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include <test_header.h>
+#include <memory>
 
 #include "node_mem_release_param_parse.h"
 
@@ -86,6 +87,85 @@ HWTEST_F(NodeMemReleaseParamParseTest, ParseFeatureParamTest, TestSize.Level1)
     xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
     result = nodeMemReleaseParamParse.ParseFeatureParam(featureParam, node);
     ASSERT_EQ(result, PARSE_INTERNAL_FAIL);
+}
+namespace {
+constexpr const char* MULTI_PARAM_NODE_NAME = "FeatureMultiParam";
+constexpr const char* CANVAS_BUFFER_PARAM_NAME = "CanvasDrawingNodeBufferBlacklist";
+constexpr const char* OTHER_MULTI_PARAM_NAME = "OtherMultiParam";
+constexpr const char* CHILD_NODE_NAME = "item";
+constexpr const char* NAME_PROP = "name";
+constexpr const char* VALUE_PROP = "value";
+constexpr const char* DISABLED_APP_NAME = "com.test.disabled.app";
+constexpr const char* NON_NUMERIC_VALUE_APP_NAME = "com.test.non.numeric.value.app";
+constexpr const char* NOT_PARSED_APP_NAME = "com.test.not.parsed.app";
+constexpr const char* DISABLED_VALUE = "1";
+constexpr const char* NON_NUMERIC_VALUE = "abc";
+constexpr const char* TEXT_NODE_CONTENT = "text";
+
+using XmlNodePtr = std::unique_ptr<xmlNode, decltype(&xmlFreeNode)>;
+
+const xmlChar* ToXmlChar(const char* str)
+{
+    return reinterpret_cast<const xmlChar*>(str);
+}
+
+XmlNodePtr CreateMultiParamNode(const char* paramName)
+{
+    XmlNodePtr node(xmlNewNode(nullptr, ToXmlChar(MULTI_PARAM_NODE_NAME)), xmlFreeNode);
+    if (node != nullptr) {
+        xmlSetProp(node.get(), ToXmlChar(NAME_PROP), ToXmlChar(paramName));
+    }
+    return node;
+}
+
+void AddChildWithProps(const XmlNodePtr& node, const char* childName, const char* childValue)
+{
+    xmlNodePtr child = xmlNewChild(node.get(), nullptr, ToXmlChar(CHILD_NODE_NAME), nullptr);
+    if (child == nullptr) {
+        return;
+    }
+    xmlSetProp(child, ToXmlChar(NAME_PROP), ToXmlChar(childName));
+    xmlSetProp(child, ToXmlChar(VALUE_PROP), ToXmlChar(childValue));
+}
+
+int32_t ParseAsFeatureParam(const XmlNodePtr& paramNode)
+{
+    xmlNode root = {};
+    root.xmlChildrenNode = paramNode.get();
+    FeatureParamMapType featureParam;
+    NodeMemReleaseParamParse nodeMemReleaseParamParse;
+    return nodeMemReleaseParamParse.ParseFeatureParam(featureParam, root);
+}
+} // namespace
+
+/**
+ * @tc.name: ParseCanvasDrawingNodeBufferAppsTest
+ * @tc.desc: ParseFeatureParam parses the CanvasDrawingNodeBuffer multi-param item with mixed children, skipping text
+ *           children and children whose value is not a number, and succeeds without adding entries when the
+ *           FeatureMultiParam name is not the expected one or the multi-param item has no children
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(NodeMemReleaseParamParseTest, ParseCanvasDrawingNodeBufferAppsTest, TestSize.Level1)
+{
+    XmlNodePtr paramNode = CreateMultiParamNode(CANVAS_BUFFER_PARAM_NAME);
+    ASSERT_NE(paramNode, nullptr);
+    ASSERT_NE(xmlAddChild(paramNode.get(), xmlNewText(ToXmlChar(TEXT_NODE_CONTENT))), nullptr);
+    AddChildWithProps(paramNode, NON_NUMERIC_VALUE_APP_NAME, NON_NUMERIC_VALUE);
+    AddChildWithProps(paramNode, DISABLED_APP_NAME, DISABLED_VALUE);
+    EXPECT_EQ(ParseAsFeatureParam(paramNode), PARSE_EXEC_SUCCESS);
+    EXPECT_FALSE(NodeMemReleaseParam::IsCanvasBufferEnabled(DISABLED_APP_NAME));
+    EXPECT_TRUE(NodeMemReleaseParam::IsCanvasBufferEnabled(NON_NUMERIC_VALUE_APP_NAME));
+
+    XmlNodePtr otherNode = CreateMultiParamNode(OTHER_MULTI_PARAM_NAME);
+    ASSERT_NE(otherNode, nullptr);
+    AddChildWithProps(otherNode, NOT_PARSED_APP_NAME, DISABLED_VALUE);
+    EXPECT_EQ(ParseAsFeatureParam(otherNode), PARSE_EXEC_SUCCESS);
+    EXPECT_TRUE(NodeMemReleaseParam::IsCanvasBufferEnabled(NOT_PARSED_APP_NAME));
+
+    XmlNodePtr emptyNode = CreateMultiParamNode(CANVAS_BUFFER_PARAM_NAME);
+    ASSERT_NE(emptyNode, nullptr);
+    EXPECT_EQ(ParseAsFeatureParam(emptyNode), PARSE_EXEC_SUCCESS);
 }
 
 } // namespace Rosen
