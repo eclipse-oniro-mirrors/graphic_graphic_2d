@@ -24,8 +24,6 @@
 #include <system_ability_definition.h>
 #include <unistd.h>
 
-#include "transaction/rs_service_to_render_connection.h"
-#include "transaction/rs_render_service_client_info.h"
 #include "transaction/zidl/rs_service_to_render_connection_proxy.h"
 #include "transfers/rs_on_hwc_event_transfer.h"
 #include "transfers/rs_self_drawing_node_rect_change_callback_transfer.h"
@@ -34,6 +32,7 @@
 #include "memory/rs_memory_graphic.h"
 #include "feature/capture/rs_ui_capture.h"
 #include "render_service_base/src/ipc_callbacks/dfx/rs_dump_callback_stub.h"
+#include "render_service_base/src/ipc_callbacks/rs_self_drawing_node_rect_change_callback_stub.h"
 using namespace testing;
 using namespace testing::ext;
 
@@ -57,18 +56,39 @@ public:
 };
 } // namespace
 
+// Mock Callback Class for SelfDrawingNodeRectChangeCallback
+class MockRSSelfDrawingNodeRectChangeCallback : public RSSelfDrawingNodeRectChangeCallbackStub {
+public:
+    MockRSSelfDrawingNodeRectChangeCallback() {}
+    ~MockRSSelfDrawingNodeRectChangeCallback() override {}
+
+    void OnSelfDrawingNodeRectChange(std::shared_ptr<RSSelfDrawingNodeRectData> rectData) override {}
+};
+
 class IRemoteObjectMock : public IRemoteObject {
 public:
     IRemoteObjectMock() : IRemoteObject(u"IRemoteObjectMock") {}
     ~IRemoteObjectMock() override = default;
 
-    int32_t GetObjectRefCount() override { return 0; }
+    int32_t GetObjectRefCount() override
+    {
+        return 0;
+    }
 
-    bool AddDeathRecipient(const sptr<DeathRecipient>& recipient) override { return true; }
+    bool AddDeathRecipient(const sptr<DeathRecipient>& recipient) override
+    {
+        return true;
+    }
 
-    bool RemoveDeathRecipient(const sptr<DeathRecipient>& recipient) override { return true; }
+    bool RemoveDeathRecipient(const sptr<DeathRecipient>& recipient) override
+    {
+        return true;
+    }
 
-    int Dump(int fd, const std::vector<std::u16string>& args) override { return 0; }
+    int Dump(int fd, const std::vector<std::u16string>& args) override
+    {
+        return 0;
+    }
 
     MOCK_METHOD4(SendRequest, int32_t(uint32_t, MessageParcel&, MessageParcel&, MessageOption&));
 };
@@ -95,6 +115,56 @@ void RSServiceToRenderConnectionProxyTest::TearDownTestCase() {}
 void RSServiceToRenderConnectionProxyTest::SetUp() {}
 
 void RSServiceToRenderConnectionProxyTest::TearDown() {}
+
+/**
+ * @tc.name: DoDumpTest001
+ * @tc.desc: Test DoDump with null argSets
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, DoDumpTest001, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    std::unordered_set<std::u16string> argSets;
+    sptr<MockRSDumpCallback> callback = new MockRSDumpCallback();
+
+    proxy->DoDump(argSets, callback);
+    ASSERT_NE(proxy, nullptr);
+}
+
+/**
+ * @tc.name: DoDumpTest001
+ * @tc.desc: Test DoDump with valid argSets
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, DoDumpTest002, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    std::unordered_set<std::u16string> argSets = { u"screeb", u"surface"};
+    sptr<MockRSDumpCallback> callback = new MockRSDumpCallback();
+
+    proxy->DoDump(argSets, callback);
+    ASSERT_NE(proxy, nullptr);
+}
+
+/**
+ * @tc.name: SetCurtainScreenUsingStatusTest001
+ * @tc.desc: Test SetCurtainScreenUsingStatus
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, SetCurtainScreenUsingStatusTest001, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+
+    proxy->SetCurtainScreenUsingStatus(false);
+    proxy->SetCurtainScreenUsingStatus(true);
+
+    proxy->SetCurtainScreenUsingStatus(true);
+    proxy->SetCurtainScreenUsingStatus(false);
+    ASSERT_NE(proxy, nullptr);
+}
 
 /**
  * @tc.name: GetTotalAppMemSizeTest001
@@ -218,6 +288,25 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetMemoryGraphicsTest003, TestSiz
     memoryGraphics.reserve(100);  // Pre-allocate space
     ErrCode ret = proxy->GetMemoryGraphics(memoryGraphics);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetMemoryGraphicsTest004
+ * @tc.desc: Test GetMemoryGraphics with multiple calls
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetMemoryGraphicsTest004, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+
+    std::vector<MemoryGraphic> memoryGraphics1;
+    ErrCode ret1 = proxy->GetMemoryGraphics(memoryGraphics1);
+    EXPECT_EQ(ret1, ERR_INVALID_VALUE);
+
+    std::vector<MemoryGraphic> memoryGraphics2;
+    ErrCode ret2 = proxy->GetMemoryGraphics(memoryGraphics2);
+    EXPECT_EQ(ret2, ERR_INVALID_VALUE);
 }
 
 /**
@@ -513,8 +602,8 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, CombinedMemoryOperationsTest001, 
 HWTEST_F(RSServiceToRenderConnectionProxyTest, HgmForceUpdateTaskTest, TestSize.Level1)
 {
     ASSERT_TRUE(proxy);
-    proxy->HgmForceUpdateTask(true, "test");
     proxy->HgmForceUpdateTask(false, "test");
+    proxy->HgmForceUpdateTask(true, "test");
 }
 
 /**
@@ -540,8 +629,8 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetShowRefreshRateEnabledTest, Te
  */
 HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRealtimeRefreshRateTest, TestSize.Level1)
 {
-    ASSERT_TRUE(proxy);
     auto result = proxy->GetRealtimeRefreshRate(INVALID_SCREEN_ID);
+    ASSERT_TRUE(proxy);
     EXPECT_EQ(result, 0);
 }
 
@@ -561,6 +650,46 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRealtimeRefreshRateTest002, Te
     proxy->GetRealtimeRefreshRate(screenId1);
     proxy->GetRealtimeRefreshRate(screenId2);
     proxy->GetRealtimeRefreshRate(screenId3);
+}
+
+/**
+ * @tc.name: GetRealtimeRefreshRateTest003
+ * @tc.desc: Test GetRealtimeRefreshRate with IPC error (should return SUCCESS)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRealtimeRefreshRateTest003, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    // Mock SendRequest to return error
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+
+    ScreenId screenId = 0;
+    uint32_t rate = mockProxy->GetRealtimeRefreshRate(screenId);
+    EXPECT_EQ(rate, SUCCESS);
+}
+
+/**
+ * @tc.name: GetRealtimeRefreshRateTest004
+ * @tc.desc: Test GetRealtimeRefreshRate with ReadUint32 failure (should return READ_PARCEL_ERR)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRealtimeRefreshRateTest004, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    // Mock SendRequest to succeed but don't write Uint32 to reply (causing ReadUint32 to fail)
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) { return 0; }));
+
+    ScreenId screenId = 0;
+    uint32_t rate = mockProxy->GetRealtimeRefreshRate(screenId);
+    EXPECT_EQ(rate, READ_PARCEL_ERR);
 }
 
 /**
@@ -595,6 +724,25 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportEventJankFrame, TestSize.Le
 }
 
 /**
+ * @tc.name: ReportEventJankFrame_SendRequestFail
+ * @tc.desc: Test ReportEventJankFrame when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportEventJankFrame_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    DataBaseRs info;
+    ErrCode ret = mockProxy->ReportEventJankFrame(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
  * @tc.name: ReportDataBaseRs Test
  * @tc.desc: ReportDataBaseRs Test
  * @tc.type:FUNC
@@ -618,6 +766,7 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportDataBaseRs, TestSize.Level1
  */
 HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportDataBaseRs_FullParcel, TestSize.Level1)
 {
+    ASSERT_TRUE(proxy);
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
@@ -645,6 +794,25 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportRsSceneJankStart, TestSize.
 }
 
 /**
+ * @tc.name: ReportRsSceneJankStart_SendRequestFail
+ * @tc.desc: Test ReportRsSceneJankStart when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportRsSceneJankStart_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    AppInfo info;
+    ErrCode ret = mockProxy->ReportRsSceneJankStart(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
  * @tc.name: AvcodecVideoStart Test
  * @tc.desc: AvcodecVideoStart Test
  * @tc.type:FUNC
@@ -658,6 +826,28 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoStartTest, TestSize.L
     uint64_t reportTime = 16;
     proxy->AvcodecVideoStart(uniqueIdList, surfaceNameList, fps, reportTime);
     ASSERT_TRUE(proxy);
+}
+
+/**
+ * @tc.name: AvcodecVideoStart_SendRequestFail
+ * @tc.desc: Test AvcodecVideoStart when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoStart_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    std::vector<uint64_t> uniqueIdList = {1};
+    std::vector<std::string> surfaceNameList = {"surface1"};
+    uint32_t fps = 120;
+    uint64_t reportTime = 16;
+    ErrCode ret = mockProxy->AvcodecVideoStart(uniqueIdList, surfaceNameList, fps, reportTime);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
 /**
@@ -676,6 +866,27 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoStopTest, TestSize.Le
 }
 
 /**
+ * @tc.name: AvcodecVideoStop_SendRequestFail
+ * @tc.desc: Test AvcodecVideoStop when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoStop_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    std::vector<uint64_t> uniqueIdList = {1};
+    std::vector<std::string> surfaceNameList = {"surface1"};
+    uint32_t fps = 120;
+    ErrCode ret = mockProxy->AvcodecVideoStop(uniqueIdList, surfaceNameList, fps);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
  * @tc.name: AvcodecVideoGet Test
  * @tc.desc: AvcodecVideoGet Test
  * @tc.type:FUNC
@@ -689,6 +900,25 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoGetTest, TestSize.Lev
 }
 
 /**
+ * @tc.name: AvcodecVideoGet_SendRequestFail
+ * @tc.desc: Test AvcodecVideoGet when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoGet_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    uint64_t uniqueId = 1;
+    ErrCode ret = mockProxy->AvcodecVideoGet(uniqueId);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
  * @tc.name: AvcodecVideoGetRecent Test
  * @tc.desc: AvcodecVideoGetRecent Test
  * @tc.type:FUNC
@@ -698,6 +928,24 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoGetRecentTest, TestSi
 {
     proxy->AvcodecVideoGetRecent();
     ASSERT_TRUE(proxy);
+}
+
+/**
+ * @tc.name: AvcodecVideoGetRecent_SendRequestFail
+ * @tc.desc: Test AvcodecVideoGetRecent when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, AvcodecVideoGetRecent_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    ErrCode ret = mockProxy->AvcodecVideoGetRecent();
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
 /**
@@ -735,7 +983,7 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabledTest,
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabledTest002, TestSize.Level1)
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabled002, TestSize.Level1)
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
@@ -754,7 +1002,7 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabledTest0
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabledTest003, TestSize.Level1)
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabled003, TestSize.Level1)
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
@@ -767,6 +1015,26 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetBehindWindowFilterEnabledTest0
     bool enabled = false;
     ErrCode ret = mockProxy->GetBehindWindowFilterEnabled(enabled);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetPidGpuMemoryInMB_SendRequestFail
+ * @tc.desc: Test GetPidGpuMemoryInMB when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetPidGpuMemoryInMB_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    pid_t pid = 1001;
+    float gpuMemInMB = 0.0f;
+    int32_t res = mockProxy->GetPidGpuMemoryInMB(pid, gpuMemInMB);
+    EXPECT_EQ(res, -1);
 }
 
 /**
@@ -807,6 +1075,21 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, OnGlobalBlacklistChangedTest002, 
     ASSERT_NE(proxy, nullptr);
     std::unordered_set<NodeId> globalBlackList = {100};
     proxy->OnGlobalBlacklistChanged(globalBlackList);
+}
+
+/**
+ * @tc.name: RegiterUIExtensionCallback001
+ * @tc.desc: Test RegiterUIExtensionCallback with empty callback
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, RegiterUIExtensionCallback001, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    pid_t pid = 0;
+    uint64_t userId = 0;
+    sptr<RSIUIExtensionCallback> callback = nullptr;
+    proxy->RegisterUIExtensionCallback(pid, userId, callback, false);
 }
 
 // ==================== SetForceRefresh Tests ====================
@@ -1391,6 +1674,29 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportGameStateData_SendRequestFa
     mockProxy->ReportGameStateData(info);
 }
 
+/**
+ * @tc.name: ReportGameStateData_RemoteNullptr
+ * @tc.desc: Test ReportGameStateData when Remote() returns nullptr
+ *
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportGameStateData_RemoteNullptr, TestSize.Level1)
+{
+    sptr<IRemoteObject> nullRemote = nullptr;
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(nullRemote);
+    ASSERT_NE(mockProxy, nullptr);
+
+    GameStateData info;
+    info.pid = 1001;
+    info.uid = 1001;
+    info.state = 1;
+    info.renderTid = 1002;
+    info.bundleName = "com.test.app";
+    mockProxy->ReportGameStateData(info);
+    EXPECT_NE(mockProxy, nullptr);
+}
+
 // ==================== RegisterTypeface Tests ====================
 
 /**
@@ -1555,57 +1861,6 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetColorFollow_SendRequestFail, T
     bool isColorFollow = true;
     ErrCode ret = mockProxy->SetColorFollow(nodeIdStr, isColorFollow);
     EXPECT_EQ(ret, RS_CONNECTION_ERROR);
-}
-
-/**
- * @tc.name: DoDumpTest001
- * @tc.desc: Test DoDump with null argSets
- * @tc.type: FUNC
- * @tc.require: issueI9KXXE
- */
-
-HWTEST_F(RSServiceToRenderConnectionProxyTest, DoDumpTest001, TestSize.Level1)
-{
-    ASSERT_NE(proxy, nullptr);
-    std::unordered_set<std::u16string> argSets;
-    sptr<MockRSDumpCallback> callback = new MockRSDumpCallback();
-
-    proxy->DoDump(argSets, callback);
-    ASSERT_NE(proxy, nullptr);
-}
-
-/**
- * @tc.name: DoDumpTest001
- * @tc.desc: Test DoDump with valid argSets
- * @tc.type: FUNC
- * @tc.require: issueI9KXXE
- */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, DoDumpTest002, TestSize.Level1)
-{
-    ASSERT_NE(proxy, nullptr);
-    std::unordered_set<std::u16string> argSets = { u"screeb", u"surface"};
-    sptr<MockRSDumpCallback> callback = new MockRSDumpCallback();
-
-    proxy->DoDump(argSets, callback);
-    ASSERT_NE(proxy, nullptr);
-}
-
-/**
- * @tc.name: SetCurtainScreenUsingStatusTest001
- * @tc.desc: Test SetCurtainScreenUsingStatus
- * @tc.type: FUNC
- * @tc.require: issueI9KXXE
- */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, SetCurtainScreenUsingStatusTest001, TestSize.Level1)
-{
-    ASSERT_NE(proxy, nullptr);
-
-    proxy->SetCurtainScreenUsingStatus(false);
-    proxy->SetCurtainScreenUsingStatus(true);
-
-    proxy->SetCurtainScreenUsingStatus(true);
-    proxy->SetCurtainScreenUsingStatus(false);
-    ASSERT_NE(proxy, nullptr);
 }
 
 // ==================== RegisterUIExtensionCallback Tests ====================
@@ -1796,6 +2051,72 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportJankStats_SendRequestFail, 
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
+// ==================== ReportEventResponse Tests ====================
+
+/**
+ * @tc.name: ReportEventResponse_SendRequestFail
+ * @tc.desc: Test ReportEventResponse when SendRequest fails
+ *
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportEventResponse_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+
+    DataBaseRs info;
+    info.appPid = 1001;
+    ErrCode ret = mockProxy->ReportEventResponse(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+// ==================== ReportEventComplete Tests ====================
+
+/**
+ * @tc.name: ReportEventComplete_SendRequestFail
+ * @tc.desc: Test ReportEventComplete when SendRequest fails
+ *
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportEventComplete_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+
+    DataBaseRs info;
+    info.appPid = 1001;
+    ErrCode ret = mockProxy->ReportEventComplete(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+// ==================== ReportRsSceneJankEnd Tests ====================
+
+/**
+ * @tc.name: ReportRsSceneJankEnd_SendRequestFail
+ * @tc.desc: Test ReportRsSceneJankEnd when SendRequest fails
+ *
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportRsSceneJankEnd_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+
+    AppInfo info;
+    info.pid = 1001;
+    ErrCode ret = mockProxy->ReportRsSceneJankEnd(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
 // ==================== GetActiveDirtyRegionInfo Tests ====================
 
 /**
@@ -1910,12 +2231,18 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetGlobalDirtyRegionInfo_Normal_S
                 reply.WriteInt32(100);
                 reply.WriteInt32(10);
                 reply.WriteInt32(1001);
+                reply.WriteInt32(5);
+                reply.WriteInt32(6);
                 return NO_ERROR;
             }));
 
     auto result = mockProxy->GetGlobalDirtyRegionInfo();
-    EXPECT_EQ(result.globalDirtyRegionAreas, 0);
-    EXPECT_EQ(result.globalFramesNumber, 0);
+    EXPECT_EQ(result.globalDirtyRegionAreas, 1000);
+    EXPECT_EQ(result.globalFramesNumber, 100);
+    EXPECT_EQ(result.skipProcessFramesNumber, 10);
+    EXPECT_EQ(result.mostSendingPidWhenDisplayNodeSkip, 1001);
+    EXPECT_EQ(result.updateCacheSurfaceCount, 5);
+    EXPECT_EQ(result.skipCommitFrames, 6);
 }
 
 /**
@@ -1956,6 +2283,33 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetGlobalDirtyRegionInfo_ReadFail
     EXPECT_EQ(result.globalDirtyRegionAreas, 0);
 }
 
+/**
+ * @tc.name: GetGlobalDirtyRegionInfo_NewFieldReadFail
+ * @tc.desc: Test GetGlobalDirtyRegionInfo when the new skipCommitFrames field is missing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetGlobalDirtyRegionInfo_NewFieldReadFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            testing::Invoke([](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                reply.WriteInt64(1000L);
+                reply.WriteInt32(100);
+                reply.WriteInt32(10);
+                reply.WriteInt32(1001);
+                reply.WriteInt32(5);
+                return NO_ERROR;
+            }));
+
+    auto result = mockProxy->GetGlobalDirtyRegionInfo();
+    EXPECT_EQ(result.globalDirtyRegionAreas, 0);
+    EXPECT_EQ(result.updateCacheSurfaceCount, 0);
+}
+
 // ==================== GetLayerComposeInfo Tests ====================
 
 /**
@@ -1976,11 +2330,17 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetLayerComposeInfo_Normal_Succes
                 reply.WriteInt32(100);
                 reply.WriteInt32(50);
                 reply.WriteInt32(10);
+                reply.WriteInt32(20);
+                reply.WriteInt32(30);
                 return NO_ERROR;
             }));
 
     auto result = mockProxy->GetLayerComposeInfo();
-    EXPECT_EQ(result.uniformRenderFrameNumber, 0);
+    EXPECT_EQ(result.uniformRenderFrameNumber, 100);
+    EXPECT_EQ(result.offlineComposeFrameNumber, 50);
+    EXPECT_EQ(result.redrawFrameNumber, 10);
+    EXPECT_EQ(result.drawImageNumber, 20);
+    EXPECT_EQ(result.directCompositionFrameNumber, 30);
 }
 
 /**
@@ -2019,6 +2379,32 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, GetLayerComposeInfo_ReadFail, Tes
 
     auto result = mockProxy->GetLayerComposeInfo();
     EXPECT_EQ(result.uniformRenderFrameNumber, 0);
+}
+
+/**
+ * @tc.name: GetLayerComposeInfo_NewFieldReadFail
+ * @tc.desc: Test GetLayerComposeInfo when the new directCompositionFrameNumber field is missing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetLayerComposeInfo_NewFieldReadFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            testing::Invoke([](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                reply.WriteInt32(100);
+                reply.WriteInt32(50);
+                reply.WriteInt32(10);
+                reply.WriteInt32(20);
+                return NO_ERROR;
+            }));
+
+    auto result = mockProxy->GetLayerComposeInfo();
+    EXPECT_EQ(result.uniformRenderFrameNumber, 0);
+    EXPECT_EQ(result.directCompositionFrameNumber, 0);
 }
 
 // ==================== GetHwcDisabledReasonInfo Tests ====================
@@ -2660,7 +3046,7 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReportGameStateDataTest, TestSize
 
 /**
  * @tc.name: SetRogScreenResolution_SendRequestOk
- * @tc.desc: Test SetRogScreenResolution
+ * @tc.desc: Test SetRogScreenResolution with SendRequest success
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -2668,19 +3054,20 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetRogScreenResolution_SendReques
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
- 
+
     // Mock SendRequest to succeed but don't set up parcel properly
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
         .WillRepeatedly(testing::Invoke(
             [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                reply.WriteInt32(ERR_OK);
                 return NO_ERROR;
             }));
- 
-    constexpr uint32_t width = 1920;
-    constexpr uint32_t height = 1080;
-    constexpr ScreenId screenId = 0;
-    ErrCode ret = mockProxy->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
-    EXPECT_EQ(ret, NO_ERROR);
+
+    ScreenId screenId = 0;
+    constexpr uint32_t WIDTH = 1920;
+    constexpr uint32_t HEIGHT = 1080;
+    ErrCode ret = mockProxy->SetRogScreenResolution(screenId, WIDTH, HEIGHT, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, ERR_OK);
 }
 
 /**
@@ -2693,13 +3080,13 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetRogScreenResolution_SendReques
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
- 
+
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
- 
-    constexpr uint32_t width = 1920;
-    constexpr uint32_t height = 1080;
-    constexpr ScreenId screenId = 0;
-    ErrCode ret = mockProxy->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+
+    ScreenId screenId = 0;
+    constexpr uint32_t WIDTH = 1920;
+    constexpr uint32_t HEIGHT = 1080;
+    ErrCode ret = mockProxy->SetRogScreenResolution(screenId, WIDTH, HEIGHT, ScreenSamplingMode::DEVICE_DSS);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
@@ -2773,6 +3160,328 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, RegisterSharedTypeface_ReadResult
 }
 
 /**
+ * @tc.name: GetHwcDisabledReasonInfo002
+ * @tc.desc: GetHwcDisabledReasonInfo002
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetHwcDisabledReasonInfo002, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(0));
+    mockProxy->GetHwcDisabledReasonInfo();
+}
+
+/**
+ * @tc.name: GetHwcDisabledReasonInfo003
+ * @tc.desc: GetHwcDisabledReasonInfo003
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetHwcDisabledReasonInfo003, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            testing::Invoke([](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                int32_t size = 2;
+                reply.WriteInt32(size);
+                // Write only partial statistics for first entry - ReadInt32 will fail
+                for (int32_t pos = 0; pos < 2; pos++) {
+                    reply.WriteInt32(pos * 10);
+                }
+                return NO_ERROR;
+            }));
+
+    auto result = mockProxy->GetHwcDisabledReasonInfo();
+    EXPECT_EQ(result.size(), 0); // Should return empty due to read failure
+}
+
+/**
+ * @tc.name: GetHwcDisabledReasonInfo004
+ * @tc.desc: GetHwcDisabledReasonInfo004
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetHwcDisabledReasonInfo004, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            testing::Invoke([](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                int32_t size = 1;
+                reply.WriteInt32(size);
+                // Write complete statistics but missing pid
+                for (int32_t pos = 0; pos < HwcDisabledReasons::DISABLED_REASON_LENGTH; pos++) {
+                    reply.WriteInt32(pos * 10);
+                }
+                // Do not write pid, causing ReadInt32 to fail
+                reply.WriteString("test_node");
+                return NO_ERROR;
+            }));
+
+    auto result = mockProxy->GetHwcDisabledReasonInfo();
+    EXPECT_EQ(result.size(), 0); // Should return empty due to read failure
+}
+
+/**
+ * @tc.name: GetHwcDisabledReasonInfo005
+ * @tc.desc: GetHwcDisabledReasonInfo005
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetHwcDisabledReasonInfo005, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(
+            testing::Invoke([](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                int32_t size = 1;
+                reply.WriteInt32(size);
+                // Write complete statistics and pid, but missing nodeName
+                for (int32_t pos = 0; pos < HwcDisabledReasons::DISABLED_REASON_LENGTH; pos++) {
+                    reply.WriteInt32(pos * 10);
+                }
+                reply.WriteInt32(1001);
+                // Do not write nodeName, causing ReadString to fail
+                return NO_ERROR;
+            }));
+
+    auto result = mockProxy->GetHwcDisabledReasonInfo();
+    EXPECT_EQ(result.size(), 0); // Should return empty due to read failure
+}
+
+/**
+ * @tc.name: GetHdrOnDuration002
+ * @tc.desc: GetHdrOnDuration002
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetHdrOnDuration002, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(0));
+    int64_t hdrOnDuration = 0;
+    mockProxy->GetHdrOnDuration(hdrOnDuration);
+}
+/*
+ * @tc.name: NotifyScreenConnectInfoToRender001
+ * @tc.desc: Test NotifyScreenConnectInfoToRender with both connections null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenConnectInfoToRender001, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                reply.WriteBool(true);
+                return NO_ERROR;
+            }));
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    sptr<IRSRenderToComposerConnection> renderToComposerConn = nullptr;
+    sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
+    bool ret = mockProxy->NotifyScreenConnectInfoToRender(screenProperty, renderToComposerConn, composerToRenderConn);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenConnectInfoToRender002
+ * @tc.desc: Test NotifyScreenConnectInfoToRender with renderToComposerConn not null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenConnectInfoToRender002, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                reply.WriteBool(true);
+                return NO_ERROR;
+            }));
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    auto mockConn = sptr<IRemoteObjectMock>::MakeSptr();
+    sptr<IRSRenderToComposerConnection> renderToComposerConn = iface_cast<IRSRenderToComposerConnection>(mockConn);
+    sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
+    bool ret = mockProxy->NotifyScreenConnectInfoToRender(screenProperty, renderToComposerConn, composerToRenderConn);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenConnectInfoToRender003
+ * @tc.desc: Test NotifyScreenConnectInfoToRender with both connections not null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenConnectInfoToRender003, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                reply.WriteBool(true);
+                return NO_ERROR;
+            }));
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    auto mockConn1 = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockConn2 = sptr<IRemoteObjectMock>::MakeSptr();
+    sptr<IRSRenderToComposerConnection> renderToComposerConn = iface_cast<IRSRenderToComposerConnection>(mockConn1);
+    sptr<IRSComposerToRenderConnection> composerToRenderConn = iface_cast<IRSComposerToRenderConnection>(mockConn2);
+    bool ret = mockProxy->NotifyScreenConnectInfoToRender(screenProperty, renderToComposerConn, composerToRenderConn);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenConnectInfoToRender004
+ * @tc.desc: Test NotifyScreenConnectInfoToRender when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenConnectInfoToRender004, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    sptr<IRSRenderToComposerConnection> renderToComposerConn = nullptr;
+    sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
+    bool ret = mockProxy->NotifyScreenConnectInfoToRender(screenProperty, renderToComposerConn, composerToRenderConn);
+    EXPECT_FALSE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenConnectInfoToRender005
+ * @tc.desc: Test NotifyScreenConnectInfoToRender when ReadBool fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenConnectInfoToRender005, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                return NO_ERROR;
+            }));
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    sptr<IRSRenderToComposerConnection> renderToComposerConn = nullptr;
+    sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
+    bool ret = mockProxy->NotifyScreenConnectInfoToRender(screenProperty, renderToComposerConn, composerToRenderConn);
+    EXPECT_FALSE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenDisconnectInfoToRender001
+ * @tc.desc: Test NotifyScreenDisconnectInfoToRender when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenDisconnectInfoToRender001, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    ScreenId screenId = 0;
+    bool ret = mockProxy->NotifyScreenDisconnectInfoToRender(screenId);
+    EXPECT_FALSE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenDisconnectInfoToRender002
+ * @tc.desc: Test NotifyScreenDisconnectInfoToRender when ReadBool fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenDisconnectInfoToRender002, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                return NO_ERROR;
+            }));
+
+    ScreenId screenId = 0;
+    bool ret = mockProxy->NotifyScreenDisconnectInfoToRender(screenId);
+    EXPECT_FALSE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenPropertyChangedInfoToRender001
+ * @tc.desc: Test NotifyScreenPropertyChangedInfoToRender when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenPropertyChangedInfoToRender001, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    ScreenId screenId = 0;
+    ScreenPropertyType type = ScreenPropertyType::RENDER_RESOLUTION;
+    sptr<ScreenPropertyBase> screenProperty = sptr<ScreenProperty<uint32_t>>::MakeSptr();
+    bool ret = mockProxy->NotifyScreenPropertyChangedInfoToRender(screenId, type, screenProperty);
+    EXPECT_FALSE(ret);
+}
+
+/**
+ * @tc.name: NotifyScreenPropertyChangedInfoToRender002
+ * @tc.desc: Test NotifyScreenPropertyChangedInfoToRender when ReadBool fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, NotifyScreenPropertyChangedInfoToRender002, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Invoke(
+            [](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+                return NO_ERROR;
+            }));
+
+    ScreenId screenId = 0;
+    ScreenPropertyType type = ScreenPropertyType::RENDER_RESOLUTION;
+    sptr<ScreenPropertyBase> screenProperty = sptr<ScreenProperty<uint32_t>>::MakeSptr();
+    bool ret = mockProxy->NotifyScreenPropertyChangedInfoToRender(screenId, type, screenProperty);
+    EXPECT_FALSE(ret);
+}
+
+/**
  * @tc.name: SetApsConfigParams_ParamsSizeExceed
  * @tc.desc: Test SetApsConfigParams when paramsSize exceeds MAX_APS_PARAMS_SIZE (129 > 128)
  * @tc.type: FUNC
@@ -2791,7 +3500,6 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetApsConfigParams_ParamsSizeExce
     ErrCode ret = mockProxy->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
-
 
 /**
  * @tc.name: SetApsConfigParams_SendRequestFailed
@@ -2841,14 +3549,14 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_Normal_Success, T
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
- 
+
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(NO_ERROR));
- 
+
     float scaleFactor = 0.5f;
     ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, ERR_OK);
 }
- 
+
 /**
  * @tc.name: SetUifirstScale_SendRequestFail
  * @tc.desc: Test SetUifirstScale when SendRequest fails
@@ -2859,9 +3567,9 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_SendRequestFail, 
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
- 
+
     EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
- 
+
     float scaleFactor = 0.5f;
     ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, RS_CONNECTION_ERROR);
@@ -2933,6 +3641,7 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SendTransfer_ProxyMarshallingFail
     // null inputData_ -> ProxyMarshalling fails before any SendRequest is issued
     auto transfer = std::make_shared<SetShowRefreshRateEnabledTransfer>(
         std::shared_ptr<SetShowRefreshRateEnabledInput>{nullptr});
+    EXPECT_EQ(mockProxy->SendTransfer(transfer), ERR_INVALID_DATA);
 }
 
 /**
@@ -2986,8 +3695,7 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SendTransfer_SyncSuccess, TestSiz
 
 /**
  * @tc.name: SendTransfer_ProxyUnmarshallingFail
- * @tc.desc: SYNC transfer with non-empty reply format: SendRequest ok but empty reply
- *           -> ProxyUnmarshalling fails -> READ_PARCEL_ERR
+ * @tc.desc: SYNC transfer with non-empty reply format: SendRequest ok but empty reply -> ProxyUnmarshalling fails -> READ_PARCEL_ERR
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
