@@ -13,11 +13,11 @@
  * limitations under the License.
  */
 
+#include <cmath>
 #include <memory>
-
 #include "gtest/gtest.h"
-#include "command/rs_ui_director_command.h"
 #include "common/rs_common_def.h"
+#include "command/rs_ui_director_command.h"
 #include "include/command/rs_display_node_command.h"
 #include "params/rs_screen_render_params.h"
 #include "pipeline/rs_logical_display_render_node.h"
@@ -178,7 +178,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeTest002, TestSize.Level1)
     DisplayNodeCommandHelper::Create(context, id, config);
     DisplayNodeCommandHelper::SetDisplayMode(context, id, config);
 
-    config.displayMode = DisplayMode::MIRROR;
+    config.displayMode = DisplayMode::EXPAND;
     DisplayNodeCommandHelper::SetDisplayMode(context, id, config);
 
     NodeId mirrorNodeId = static_cast<NodeId>(2);
@@ -360,6 +360,24 @@ HWTEST_F(RSDisplayNodeCommandTest, SetBootAnimation001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetDisplayContentRectTest
+ * @tc.desc: SetDisplayContentRect test.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDisplayNodeCommandTest, SetDisplayContentRectTest, TestSize.Level1)
+{
+    RSContext context;
+    NodeId id = static_cast<NodeId>(1);
+    Rect contentRect{0, 0, 100, 50};
+    DisplayNodeCommandHelper::SetDisplayContentRect(context, id, contentRect);
+
+    RSDisplayNodeConfig config{0, DisplayMode::EXPAND, 0};
+    DisplayNodeCommandHelper::Create(context, id, config);
+    DisplayNodeCommandHelper::SetDisplayContentRect(context, id, contentRect);
+    EXPECT_NE(context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(id), nullptr);
+}
+
+/**
  * @tc.name: SetScreenRotation001
  * @tc.desc: SetScreenId test.
  * @tc.type: FUNC
@@ -445,7 +463,6 @@ HWTEST_F(RSDisplayNodeCommandTest, SetVirtualScreenMuteStatus001, TestSize.Level
     RSDisplayNodeConfig config { 0, DisplayMode::MIRROR, 0 };
     DisplayNodeCommandHelper::Create(context, id, config);
     EXPECT_NE(context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(id), nullptr);
-
     bool virtualScreenMuteStatus = false;
     DisplayNodeCommandHelper::SetVirtualScreenMuteStatus(context, 5, virtualScreenMuteStatus);
 }
@@ -474,11 +491,11 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeInvalidRotation001, TestSize.Le
 {
     RSContext context;
     NodeId id = static_cast<NodeId>(1);
-    RSDisplayNodeConfig validConfig { 0, DisplayMode::MIRROR, 0 };
+    RSDisplayNodeConfig validConfig { 0, DisplayMode::EXPAND, 0 };
     DisplayNodeCommandHelper::Create(context, id, validConfig);
     ASSERT_NE(context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(id), nullptr);
 
-    RSDisplayNodeConfig badConfig { 0, DisplayMode::MIRROR, 0 };
+    RSDisplayNodeConfig badConfig { 0, DisplayMode::EXPAND, 0 };
     badConfig.mirrorSourceRotation = static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION) + 1;
     DisplayNodeCommandHelper::SetDisplayMode(context, id, badConfig);
     EXPECT_NE(context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(id), nullptr);
