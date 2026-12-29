@@ -1099,17 +1099,19 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
             ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode)) {
         return RectI();
     }
-    auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
-        dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
-        dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
+    // Accumulate in double: float drops the small side stretch when the opposite side is beyond 2^24 magnitude.
+    auto scaledBounds = RectT<double>(
+        static_cast<double>(dirtyRect.left_) - pixelStretch.x_,
+        static_cast<double>(dirtyRect.top_) - pixelStretch.y_,
+        static_cast<double>(dirtyRect.width_) + pixelStretch.x_ + pixelStretch.z_,
+        static_cast<double>(dirtyRect.height_) + pixelStretch.y_ + pixelStretch.w_);
     constexpr double safeIntMin = std::numeric_limits<int>::min();
     constexpr double safeIntMax = std::numeric_limits<int>::max();
     if (!scaledBounds.IsValid()) {
         return dirtyRect;
     }
-    // Compute width/height in double before rounding: float loses the +1 padding beyond 2^24.
-    const double width = std::ceil(static_cast<double>(scaledBounds.width_)) + 1.0;
-    const double height = std::ceil(static_cast<double>(scaledBounds.height_)) + 1.0;
+    const double width = std::ceil(scaledBounds.width_) + 1.0;
+    const double height = std::ceil(scaledBounds.height_) + 1.0;
     if (scaledBounds.left_ < safeIntMin || scaledBounds.left_ > safeIntMax ||
         scaledBounds.top_ < safeIntMin || scaledBounds.top_ > safeIntMax ||
         width < safeIntMin || width > safeIntMax ||
