@@ -1838,7 +1838,7 @@ void HdiOutput::Repaint()
     if (device_ != nullptr) {
         int32_t readBackRet = device_->SetDisplayReadBackSmq(screenId_, readBackDisabled_);
         if (readBackRet != GRAPHIC_DISPLAY_SUCCESS) {
-            HLOGW("%{public}s SetDisplayReadBackSmq failed, screenId:%{public}u, readBackRet=%{public}d",
+            HLOGD("%{public}s SetDisplayReadBackSmq failed, screenId:%{public}u, readBackRet=%{public}d",
                 __func__, screenId_, readBackRet);
         }
     } else {
