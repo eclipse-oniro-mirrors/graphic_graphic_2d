@@ -609,13 +609,23 @@ HWTEST_F(RSUifirstManagerTest2, CheckHwcChildrenType, TestSize.Level1)
 */
 HWTEST_F(RSUifirstManagerTest2, ResetWindowCache, TestSize.Level1)
 {
-    std::shared_ptr<RSSurfaceRenderNode> surfaceNode1;
-    ASSERT_EQ(surfaceNode1, nullptr);
-    uifirstManager_.ResetWindowCache(surfaceNode1);
+    // no drawable for an unknown id
+    uifirstManager_.ResetWindowCache(INVALID_NODEID);
 
     auto surfaceNode2 = RSTestUtil::CreateSurfaceNode();
     ASSERT_NE(surfaceNode2, nullptr);
-    uifirstManager_.ResetWindowCache(surfaceNode2);
+    // a drawable is required, otherwise ResetWindowCache only exercises the early-return path
+    auto adapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode2);
+    ASSERT_NE(adapter, nullptr);
+    auto surfaceDrawable = uifirstManager_.GetSurfaceDrawableByID(surfaceNode2->GetId());
+    ASSERT_NE(surfaceDrawable, nullptr);
+    auto& drawWindowCache = surfaceDrawable->GetRsSubThreadCache().GetRSDrawWindowCache();
+    drawWindowCache.image_ = std::make_shared<Drawing::Image>();
+    ASSERT_TRUE(drawWindowCache.HasCache());
+
+    // the window cache of the drawable found by id is cleared
+    uifirstManager_.ResetWindowCache(surfaceNode2->GetId());
+    EXPECT_FALSE(drawWindowCache.HasCache());
 }
 
 /**
@@ -856,11 +866,22 @@ HWTEST_F(RSUifirstManagerTest2, PurgePendingPostNode, TestSize.Level1)
 {
     auto surfaceNode = RSTestUtil::CreateSurfaceNode();
     auto renderNode = std::make_shared<RSRenderNode>(100);
+    surfaceNode->SetForceUpdateByUifirst(true);
+    // node destroyed before restore: the expired weak ref must be skipped
+    std::weak_ptr<RSRenderNode> expiredNode;
+    {
+        auto tempNode = std::make_shared<RSRenderNode>(101);
+        expiredNode = tempNode;
+    }
+    ASSERT_TRUE(expiredNode.lock() == nullptr);
+    uifirstManager_.markForceUpdateByUifirst_.push_back(expiredNode);
     uifirstManager_.markForceUpdateByUifirst_.push_back(surfaceNode);
     uifirstManager_.markForceUpdateByUifirst_.push_back(renderNode);
     uifirstManager_.pendingForceUpdateNode_.push_back(1);
     uifirstManager_.PurgePendingPostNodes();
     ASSERT_TRUE(uifirstManager_.markForceUpdateByUifirst_.empty());
+    // only the live surface node is restored; the expired node and the non-surface node are skipped
+    EXPECT_FALSE(surfaceNode->GetForceUpdateByUifirst());
     uifirstManager_.markForceUpdateByUifirst_.clear();
     uifirstManager_.pendingForceUpdateNode_.clear();
 }

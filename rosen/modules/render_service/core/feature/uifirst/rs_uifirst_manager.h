@@ -280,7 +280,7 @@ private:
     // reset node status and clear cache when exit uifirst
     void ResetUifirstNode(std::shared_ptr<RSSurfaceRenderNode>& nodePtr);
     // clear main thread cache
-    void ResetWindowCache(std::shared_ptr<RSSurfaceRenderNode>& nodePtr);
+    void ResetWindowCache(NodeId id);
     bool CheckVisibleDirtyRegionIsEmpty(const std::shared_ptr<RSSurfaceRenderNode>& node);
     bool CurSurfaceHasVisibleDirtyRegion(const std::shared_ptr<RSSurfaceRenderNode>& node);
     bool GetDrawableDirtyRect(const std::shared_ptr<RSSurfaceRenderNode>& node, RectI& rect);
@@ -389,7 +389,8 @@ private:
     NodeId negativeScreenNodeId_ = INVALID_NODEID; // negativeScreen surfaceNode ID
     // only use in mainThread & RT onsync
     std::vector<NodeId> pendingForceUpdateNode_;
-    std::vector<std::shared_ptr<RSRenderNode>> markForceUpdateByUifirst_;
+    // Nodes are owned by RSRenderNodeMap; this is a deferred reset list, so weak refs are enough.
+    std::vector<std::weak_ptr<RSRenderNode>> markForceUpdateByUifirst_;
 
     std::map<NodeId, CacheProcessStatus> uifirstCacheState_;
 
@@ -427,7 +428,8 @@ private:
     // record the release time of each pendingnode to control the release frequency
     std::unordered_map<NodeId, NodeDataBehindWindow> pendingNodeBehindWindow_;
     std::list<NodeId> sortedSubThreadNodeIds_;
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> pendingResetWindowCachedNodes_;
+    // Drawable is still found by id after the node is released, so ids are enough for this deferred reset.
+    std::vector<NodeId> pendingResetWindowCachedNodes_;
 
     std::set<NodeId> collectedCardNodes_;
     std::set<ScreenId> hasForceUpdateScreen_;

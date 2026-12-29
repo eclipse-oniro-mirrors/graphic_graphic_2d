@@ -259,15 +259,12 @@ void RSUifirstManager::ResetUifirstNode(std::shared_ptr<RSSurfaceRenderNode>& no
     rsSubThreadCache.ResetCacheReuseCount();
 }
 
-void RSUifirstManager::ResetWindowCache(std::shared_ptr<RSSurfaceRenderNode>& nodePtr)
+void RSUifirstManager::ResetWindowCache(NodeId id)
 {
-    if (!nodePtr) {
-        RS_LOGE("ResetWindowCache nodePtr is null");
-        return;
-    }
-    auto drawable = GetSurfaceDrawableByID(nodePtr->GetId());
+    auto drawable = GetSurfaceDrawableByID(id);
     if (!drawable) {
-        RS_LOGE("ResetWindowCache drawable is null");
+        // node and drawable may both be released before this deferred reset runs
+        RS_LOGE("ResetWindowCache drawable is null, id:%{public}" PRIu64, id);
         return;
     }
     // run in RT thread
@@ -650,8 +647,8 @@ void RSUifirstManager::ProcessDoneNode()
             it++;
         }
     }
-    for (auto& surfaceNode : pendingResetWindowCachedNodes_) {
-        ResetWindowCache(surfaceNode);
+    for (auto id : pendingResetWindowCachedNodes_) {
+        ResetWindowCache(id);
     }
     pendingResetWindowCachedNodes_.clear();
 
@@ -1050,7 +1047,11 @@ void RSUifirstManager::PurgePendingPostNodes()
     DoPurgePendingPostNodes(pendingPostNodes_);
     DoPurgePendingPostNodes(pendingPostCardNodes_);
     ProcessMarkedNodeSubThreadCache();
-    for (auto& node : markForceUpdateByUifirst_) {
+    for (auto& weakNode : markForceUpdateByUifirst_) {
+        auto node = weakNode.lock();
+        if (!node) {
+            continue;
+        }
         if (auto surfaceNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node)) {
             surfaceNode->SetForceUpdateByUifirst(false);
         }
@@ -2465,8 +2466,7 @@ void RSUifirstManager::DisableUifirstNode(RSSurfaceRenderNode& node)
     RS_TRACE_NAME_FMT("DisableUifirstNode node[%lld] %s", node.GetId(), node.GetName().c_str());
     UifirstStateChange(node, MultiThreadCacheType::NONE);
 
-    auto surfaceNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node.shared_from_this());
-    pendingResetWindowCachedNodes_.emplace_back(surfaceNode);
+    pendingResetWindowCachedNodes_.emplace_back(node.GetId());
 }
 
 void RSUifirstManager::AddCapturedNodes(NodeId id)
