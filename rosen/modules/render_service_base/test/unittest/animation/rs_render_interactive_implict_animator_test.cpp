@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 
 #include "animation/rs_render_curve_animation.h"
 #include "animation/rs_render_interactive_implict_animator.h"
@@ -676,12 +677,42 @@ HWTEST_F(RSRenderInteractiveImplictAnimatorTest, TimeDrivenGroupAnimator_AddAnim
     animations.emplace_back(NODE_ID, ANIMATION_ID);
     animator->AddAnimations(animations);
 
-    // groupSpeed(2.0) * childSpeed(1.0) -> 2.0; autoReverse/repeatCount propagated from group.
-    EXPECT_FLOAT_EQ(renderCurveAnimation->GetSpeed(), 2.0f);
+    // groupSpeed(2.0) stored separately; childSpeed(1.0) unchanged; effective = 2.0.
+    EXPECT_FLOAT_EQ(renderCurveAnimation->GetSpeed(), 1.0f);
+    EXPECT_FLOAT_EQ(renderCurveAnimation->GetGroupSpeed(), 2.0f);
     EXPECT_TRUE(renderCurveAnimation->GetGroupAutoReverse());
     EXPECT_EQ(renderCurveAnimation->GetGroupRepeatCount(), 2);
     EXPECT_EQ(animator->cachedAnimations_.size(), 1u);
     GTEST_LOG_(INFO) << "RSRenderInteractiveImplictAnimatorTest TimeDrivenGroupAnimator_AddAnimations001 end";
+}
+
+/**
+ * @tc.name: SetGroupSpeedInvalid001
+ * @tc.desc: Verify SetGroupSpeed defaults to 1.0f when speed is non-finite (NaN/Inf)
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSRenderInteractiveImplictAnimatorTest, SetGroupSpeedInvalid001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSRenderInteractiveImplictAnimatorTest SetGroupSpeedInvalid001 start";
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto animation = std::make_shared<RSRenderCurveAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property, property1, property2);
+
+    animation->SetGroupSpeed(2.0f);
+    EXPECT_FLOAT_EQ(animation->GetGroupSpeed(), 2.0f);
+
+    animation->SetGroupSpeed(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(animation->GetGroupSpeed(), 1.0f);
+
+    animation->SetGroupSpeed(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(animation->GetGroupSpeed(), 1.0f);
+
+    animation->SetGroupSpeed(-std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(animation->GetGroupSpeed(), 1.0f);
+    GTEST_LOG_(INFO) << "RSRenderInteractiveImplictAnimatorTest SetGroupSpeedInvalid001 end";
 }
 
 /**

@@ -287,5 +287,50 @@ HWTEST_F(RSAnimationTraceUtilsTest, ParseRenderPropertyValueAtlasInfoNotAnimatab
     EXPECT_EQ(result, "AtlasInfo:invalid");
 }
 
+/**
+ * @tc.name: IsDebugEnabledAtomicStoreLoad001
+ * @tc.desc: Verify isDebugEnabled_ supports atomic store/load and implicit bool conversion
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationTraceUtilsTest, IsDebugEnabledAtomicStoreLoad001, TestSize.Level1)
+{
+    bool prevDebug = RSAnimationTraceUtils::isDebugEnabled_.load(std::memory_order_relaxed);
+    RSAnimationTraceUtils::isDebugEnabled_.store(true, std::memory_order_relaxed);
+    EXPECT_TRUE(RSAnimationTraceUtils::isDebugEnabled_);
+    RSAnimationTraceUtils::isDebugEnabled_.store(false, std::memory_order_relaxed);
+    EXPECT_FALSE(RSAnimationTraceUtils::isDebugEnabled_);
+    RSAnimationTraceUtils::isDebugEnabled_.store(prevDebug, std::memory_order_relaxed);
+}
+
+/**
+ * @tc.name: AddAnimationNameTraceDebugEnabled001
+ * @tc.desc: Verify AddAnimationNameTrace executes RS_TRACE_NAME when debug is enabled
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationTraceUtilsTest, AddAnimationNameTraceDebugEnabled001, TestSize.Level1)
+{
+    auto& utils = RSAnimationTraceUtils::GetInstance();
+    bool prevDebug = RSAnimationTraceUtils::isDebugEnabled_;
+    RSAnimationTraceUtils::isDebugEnabled_.store(true, std::memory_order_relaxed);
+    utils.AddAnimationNameTrace("test_animation_name");
+    EXPECT_TRUE(RSAnimationTraceUtils::isDebugEnabled_);
+    RSAnimationTraceUtils::isDebugEnabled_.store(prevDebug, std::memory_order_relaxed);
+}
+
+/**
+ * @tc.name: AddAnimationFinishTraceDebugDisabled001
+ * @tc.desc: Verify AddAnimationFinishTrace skips when debug is disabled (atomic load)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationTraceUtilsTest, AddAnimationFinishTraceDebugDisabled001, TestSize.Level1)
+{
+    auto& utils = RSAnimationTraceUtils::GetInstance();
+    bool prevDebug = RSAnimationTraceUtils::isDebugEnabled_;
+    RSAnimationTraceUtils::isDebugEnabled_.store(false, std::memory_order_relaxed);
+    utils.AddAnimationFinishTrace("info", 1, 2, true);
+    EXPECT_FALSE(RSAnimationTraceUtils::isDebugEnabled_);
+    RSAnimationTraceUtils::isDebugEnabled_.store(prevDebug, std::memory_order_relaxed);
+}
+
 } // namespace Rosen
 } // namespace OHOS

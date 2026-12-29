@@ -7452,6 +7452,10 @@ HWTEST_F(RSMainThreadTest, DoDirectCompositionWithAIBar, TestSize.Level1)
     // INIT DISPLAY
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
+    // DoDirectComposition requires renderEngine; set locally to avoid depending on prior test cases.
+    auto& uniRenderThread = RSUniRenderThread::Instance();
+    auto preRenderEngine = uniRenderThread.uniRenderEngine_;
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
     NodeId rootId = 0;
     auto rootNode = std::make_shared<RSBaseRenderNode>(rootId);
     NodeId displayId = 1;
@@ -7492,6 +7496,8 @@ HWTEST_F(RSMainThreadTest, DoDirectCompositionWithAIBar, TestSize.Level1)
     auto node = std::make_shared<RSRenderNode>(100, mainThread->context_);
     mainThread->aibarNodes_[childNode->GetScreenId()].insert(node);
     EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
+
+    uniRenderThread.uniRenderEngine_ = preRenderEngine;
 }
 
 /**

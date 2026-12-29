@@ -27,6 +27,12 @@ public:
     explicit RSUniHwcVisitor(RSUniRenderVisitor& visitor);
     ~RSUniHwcVisitor();
 
+    // Collect
+    void CollectHwcAndFilterNodesInSkippedSubTree(RSRenderNode& node);
+    void CollectHwcAndFilterNodesToParent(RSRenderNode& node, bool isParentPrepareInReverseOrder = false,
+        bool isBlendNeedFilter = false);
+    void CollectHwcAndFilterNodesForCrossNode(RSSurfaceRenderNode& node, bool isParentPrepareInReverseOrder = false);
+
     // Compute
     void UpdateSrcRect(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix);
     void UpdateDstRect(RSSurfaceRenderNode& node, const RectI& absRect, const RectI& clipRect);
@@ -70,11 +76,6 @@ public:
     void UpdateHwcNodeEnableByColorPicker();
     void UpdateHwcNodeEnableByFilterIntersection();
     void UpdateHwcNodeRectInSkippedSubTree(const RSRenderNode& rootNode);
-    void CollectHwcAndFilterNodesInSkippedSubTree(RSRenderNode& node);
-    void CollectHwcAndFilterNodesToParent(RSRenderNode& node, bool isParentPrepareInReverseOrder = false,
-        bool isBlendNeedFilter = false);
-    // Propagate the cross-node subtree's selfDrawing/filter nodes to the parent when its traversal is skipped.
-    void CollectHwcAndFilterNodesForCrossNode(RSSurfaceRenderNode& node, bool isParentPrepareInReverseOrder = false);
     void UpdatePrepareClip(RSRenderNode& node);
     void UpdateTopSurfaceSrcRect(RSSurfaceRenderNode& node,
         const Drawing::Matrix& absMatrix, const RectI& absRect);
@@ -120,6 +121,9 @@ private:
     void UpdateHwcNodeClipRectAndMatrix(const std::shared_ptr<RSSurfaceRenderNode>& hwcNodePtr,
         const RSRenderNode& rootNode, RectI& clipRect, Drawing::Matrix& matrix);
 
+    // Send rect change to aps
+    void SendSurfaceNodeBoundChange(RSSurfaceRenderNode& node);
+
     // Solid Layer
     bool IsSurfaceOpaque(RSSurfaceRenderNode& node);
     bool IsTargetSolidLayer(RSSurfaceRenderNode& node);
@@ -127,13 +131,13 @@ private:
     bool IsSolidLayerEnabledNoBuffer(RSSurfaceRenderNode& node, bool hasBuffer);
     bool GetHwcNodeHdrEnabled() const;
 
-    // Sourcetuning
-    bool IsTargetSourceTuning(RSSurfaceRenderNode& node);
-
     // DelegateMode
     void UpdateRectInfoForDelegateMode(RSSurfaceRenderNode& node, int32_t& bufferWidth, int32_t& bufferHeight,
         float& boundsWidth, float& boundsHeight);
     void UpdateLeftAndTopForDelegateMode(RSSurfaceRenderNode& node, Drawing::Rect& srcRect);
+
+    // Sourcetuning
+    bool IsTargetSourceTuning(RSSurfaceRenderNode& node);
 
     // indicates if hardware composer is totally disabled
     bool isHardwareForcedDisabled_ = false;

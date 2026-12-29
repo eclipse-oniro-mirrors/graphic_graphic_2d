@@ -645,9 +645,9 @@ HWTEST_F(RSRenderAnimationTest, Finish004, TestSize.Level1)
 }
 
 /**
- * @tc.name: FinishOnPosition001
+ * @tc.name: FinishOnPositionNotRunning
  * @tc.desc: Cover branch: all states false, return early (pos = START)
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnPositionNotRunning, TestSize.Level1)
 {
@@ -1457,6 +1457,39 @@ HWTEST_F(RSRenderAnimationTest, ParseParamPidSkip001, TestSize.Level1)
     parcel.WriteUint64(0);
     bool result = renderAnimation->ParseParam(parcel);
     EXPECT_TRUE(result);
+}
+
+/**
+ * @tc.name: SetFractionNaN001
+ * @tc.desc: Verify SetFraction rejects NaN and infinity without fraction change
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderAnimationTest, SetFractionNaN001, TestSize.Level1)
+{
+    auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
+    renderAnimation->state_ = AnimationState::RUNNING;
+    renderAnimation->Pause();
+    float before = renderAnimation->GetCurrentFraction();
+    renderAnimation->SetFraction(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(renderAnimation->GetCurrentFraction(), before);
+    renderAnimation->SetFraction(std::numeric_limits<float>::infinity());
+    EXPECT_FLOAT_EQ(renderAnimation->GetCurrentFraction(), before);
+}
+
+/**
+ * @tc.name: SetFractionValid001
+ * @tc.desc: Verify SetFraction accepts finite fraction without crash
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderAnimationTest, SetFractionValid001, TestSize.Level1)
+{
+    auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
+    renderAnimation->state_ = AnimationState::RUNNING;
+    renderAnimation->Pause();
+    renderAnimation->SetFraction(0.5f);
+    renderAnimation->SetFraction(-0.1f);
+    renderAnimation->SetFraction(1.1f);
+    EXPECT_NO_FATAL_FAILURE(renderAnimation->GetCurrentFraction());
 }
 
 } // namespace Rosen

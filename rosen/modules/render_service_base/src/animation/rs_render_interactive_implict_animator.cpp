@@ -194,7 +194,7 @@ void RSRenderTimeDrivenGroupAnimator::AddAnimations(std::vector<std::pair<NodeId
         if (animation == nullptr) {
             continue;
         }
-        animation->SetSpeed(groupSpeed * animation->GetSpeed());
+        animation->SetGroupSpeed(groupSpeed);
         animation->SetGroupAutoReverse(groupAutoReverse);
         animation->SetGroupRepeatCount(groupRepeatCount);
     }

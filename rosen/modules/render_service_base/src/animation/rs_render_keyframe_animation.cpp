@@ -15,6 +15,8 @@
 
 #include "animation/rs_render_keyframe_animation.h"
 
+#include <cmath>
+
 #include "animation/rs_interpolator.h"
 #include "animation/rs_value_estimator.h"
 #include "platform/common/rs_log.h"
@@ -46,7 +48,7 @@ void RSRenderKeyframeAnimation::DumpAnimationInfo(std::string& out) const
 void RSRenderKeyframeAnimation::AddKeyframe(float fraction, const std::shared_ptr<RSRenderPropertyBase>& value,
     const std::shared_ptr<RSInterpolator>& interpolator)
 {
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX) {
         ROSEN_LOGE("Failed to add key frame, fraction is invalid!");
         return;
     }

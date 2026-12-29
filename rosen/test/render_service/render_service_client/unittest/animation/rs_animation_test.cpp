@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 #include "animation/rs_animation.h"
 #include "ui/rs_node.h"
 #include <unistd.h>
@@ -271,5 +272,21 @@ HWTEST_F(RSAnimationTest, CreateDummyAnimation, Level1)
     EXPECT_NE(nextDummyAnimation, nullptr);
     auto idStep = nextDummyAnimation->GetId() - dummyAnimation->GetId();
     EXPECT_EQ(idStep, 1);
+}
+
+/**
+ * @tc.name: SetFractionNaNTest
+ * @tc.desc: Verify SetFraction rejects NaN and infinity without crash or state change
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationTest, SetFractionNaNTest, Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSAnimationMock rsAnimation(rsUIContext);
+    EXPECT_NO_FATAL_FAILURE(rsAnimation.SetFraction(std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_NO_FATAL_FAILURE(rsAnimation.SetFraction(std::numeric_limits<float>::infinity()));
+    EXPECT_NO_FATAL_FAILURE(rsAnimation.SetFraction(-0.1f));
+    EXPECT_NO_FATAL_FAILURE(rsAnimation.SetFraction(1.1f));
+    EXPECT_FALSE(rsAnimation.IsPaused());
 }
 }

@@ -105,4 +105,33 @@ HWTEST_F(RSSyncTransactionControllerTest, CloseSyncTransaction002, TestSize.Leve
     instance->OpenSyncTransaction();
     EXPECT_TRUE(instance->needCloseSync_);
 }
+
+/**
+ * @tc.name: GetRSTransaction002
+ * @tc.desc: Verify GetRSTransaction returns nullptr when needCloseSync_ is true but rsTransaction_ is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSyncTransactionControllerTest, GetRSTransaction002, TestSize.Level1)
+{
+    RSSyncTransactionController* instance = RSSyncTransactionController::GetInstance();
+    instance->rsTransaction_ = nullptr;
+    instance->needCloseSync_ = true;
+    std::shared_ptr<RSTransaction> ptr = instance->GetRSTransaction();
+    EXPECT_TRUE(ptr == nullptr);
+    EXPECT_TRUE(instance->needCloseSync_);
+}
+
+/**
+ * @tc.name: CloseSyncTransaction003
+ * @tc.desc: Verify CloseSyncTransaction handles null rsTransaction_ with needCloseSync_ true
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSyncTransactionControllerTest, CloseSyncTransaction003, TestSize.Level1)
+{
+    RSSyncTransactionController* instance = RSSyncTransactionController::GetInstance();
+    instance->rsTransaction_ = nullptr;
+    instance->needCloseSync_ = true;
+    instance->CloseSyncTransaction();
+    EXPECT_FALSE(instance->needCloseSync_);
+}
 } // namespace OHOS::Rosen

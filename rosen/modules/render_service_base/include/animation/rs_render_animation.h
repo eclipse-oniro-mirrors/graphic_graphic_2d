@@ -129,6 +129,8 @@ public:
     bool GetGroupAutoReverse() const { return animationFraction_.GetGroupAutoReverse(); }
     void SetGroupRepeatCount(int repeatCount) { animationFraction_.SetGroupRepeatCount(repeatCount); }
     int GetGroupRepeatCount() const { return animationFraction_.GetGroupRepeatCount(); }
+    void SetGroupSpeed(float speed) { animationFraction_.SetGroupSpeed(speed); }
+    float GetGroupSpeed() const { return animationFraction_.GetGroupSpeed(); }
 
     bool GetCurrentIsReverseCycle() const { return animationFraction_.GetCurrentIsReverseCycle(); }
 

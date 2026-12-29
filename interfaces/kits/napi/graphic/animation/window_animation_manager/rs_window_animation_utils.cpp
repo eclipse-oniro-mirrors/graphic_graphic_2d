@@ -27,6 +27,10 @@ namespace OHOS {
 namespace Rosen {
 using namespace AbilityRuntime;
 
+namespace {
+napi_type_tag NAPI_TYPE_TAG_FINISHED_CALLBACK = { 0x1a2b3c4d5e6f7890, 0x9a8b7c6d5e4f3021 };
+}
+
 napi_value RSWindowAnimationUtils::CreateJsWindowAnimationTarget(napi_env env,
     const sptr<RSWindowAnimationTarget>& target)
 {
@@ -50,7 +54,12 @@ napi_value RSWindowAnimationUtils::CreateJsWindowAnimationTarget(napi_env env,
         }
     };
     target.GetRefPtr()->IncStrongRef(target.GetRefPtr());
-    napi_wrap(env, objValue, &(target->surfaceNode_), finalizeCallback, target.GetRefPtr(), nullptr);
+    napi_status status = napi_wrap(env, objValue, &(target->surfaceNode_), finalizeCallback,
+        target.GetRefPtr(), nullptr);
+    if (status != napi_ok) {
+        WALOGE("CreateJsWindowAnimationTarget failed to wrap object!");
+        target.GetRefPtr()->DecStrongRef(target.GetRefPtr());
+    }
     if (auto proxyNode = RSNode::ReinterpretCast<RSProxyNode>(target->surfaceNode_)) {
         // force proxy node to flush correct context alpha on next visit
         proxyNode->ResetContextVariableCache();
@@ -108,17 +117,24 @@ napi_value RSWindowAnimationUtils::CreateJsWindowAnimationFinishedCallback(
         }
     };
     finishedCallback.GetRefPtr()->IncStrongRef(finishedCallback.GetRefPtr());
-    napi_wrap(env, object, finishedCallback.GetRefPtr(), finalizeCallback, nullptr, nullptr);
+    napi_status status = napi_wrap_s(env, object, finishedCallback.GetRefPtr(), finalizeCallback, nullptr,
+        &NAPI_TYPE_TAG_FINISHED_CALLBACK, nullptr);
+    if (status != napi_ok) {
+        WALOGE("CreateJsWindowAnimationFinishedCallback failed to wrap object!");
+        finishedCallback.GetRefPtr()->DecStrongRef(finishedCallback.GetRefPtr());
+    }
 
     napi_callback jsFinishedCallback = [](napi_env env, napi_callback_info info) -> napi_value {
         WALOGD("Native finished callback is called!");
-        auto nativeFinishedCallback = CheckParamsAndGetThis<RSIWindowAnimationFinishedCallback>(env, info);
-        if (nativeFinishedCallback == nullptr) {
-            WALOGE("Finished callback is null!");
+        napi_value thisVar = nullptr;
+        napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
+        void* native = nullptr;
+        if (napi_unwrap_s(env, thisVar, &NAPI_TYPE_TAG_FINISHED_CALLBACK, &native) != napi_ok || native == nullptr) {
+            WALOGE("Finished callback is null or type tag mismatch!");
             return CreateUndefined(env);
         }
 
-        nativeFinishedCallback->OnAnimationFinished();
+        static_cast<RSIWindowAnimationFinishedCallback*>(native)->OnAnimationFinished();
         return CreateUndefined(env);
     };
     const char *moduleName = "RSWindowAnimationUtils";

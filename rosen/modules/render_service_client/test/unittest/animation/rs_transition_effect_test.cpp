@@ -170,5 +170,38 @@ HWTEST_F(RSTransitionEffectTest, AsymmetricBothValid001, TestSize.Level1)
     GTEST_LOG_(INFO) << "RSTransitionEffectTest AsymmetricBothValid001 end";
 }
 
+/**
+ * @tc.name: Opacity001
+ * @tc.desc: Verify Opacity(1.0f) skips empty transition effect and returns self
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionEffectTest, Opacity001, TestSize.Level1)
+{
+    auto effect = RSTransitionEffect::Create();
+    ASSERT_TRUE(effect);
+    size_t beforeIn = effect->transitionInEffects_.size();
+    size_t beforeOut = effect->transitionOutEffects_.size();
+    auto ret = effect->Opacity(1.0f);
+    EXPECT_EQ(ret.get(), effect.get());
+    EXPECT_EQ(effect->transitionInEffects_.size(), beforeIn);
+    EXPECT_EQ(effect->transitionOutEffects_.size(), beforeOut);
+}
+
+/**
+ * @tc.name: Opacity002
+ * @tc.desc: Verify Opacity(0.5f) creates fade effect and appends to both in/out effects
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionEffectTest, Opacity002, TestSize.Level1)
+{
+    auto effect = RSTransitionEffect::Create();
+    ASSERT_TRUE(effect);
+    size_t beforeIn = effect->transitionInEffects_.size();
+    size_t beforeOut = effect->transitionOutEffects_.size();
+    auto ret = effect->Opacity(0.5f);
+    EXPECT_EQ(ret.get(), effect.get());
+    EXPECT_EQ(effect->transitionInEffects_.size(), beforeIn + 1);
+    EXPECT_EQ(effect->transitionOutEffects_.size(), beforeOut + 1);
+}
 } // namespace Rosen
 } // namespace OHOS

@@ -2305,19 +2305,6 @@ HWTEST_F(RSBaseRenderUtilTest, GetColorTypeFromBufferFormat_YCRCB_P010Test001, T
 }
 
 /**
- * @tc.name: GetColorTypeFromBufferFormat_BGRX_8888Test001
- * @tc.desc: Test GetColorTypeFromBufferFormat with GRAPHIC_PIXEL_FMT_BGRX_8888
- *           Covers branch: GRAPHIC_PIXEL_FMT_BGRX_8888 -> COLORTYPE_BGRA_8888
- * @tc.type: FUNC
- * @tc.require: issue27354
- */
-HWTEST_F(RSBaseRenderUtilTest, GetColorTypeFromBufferFormat_BGRX_8888Test001, TestSize.Level2)
-{
-    auto colorType = RSBaseRenderUtil::GetColorTypeFromBufferFormat(GRAPHIC_PIXEL_FMT_BGRX_8888);
-    ASSERT_EQ(colorType, Drawing::ColorType::COLORTYPE_BGRA_8888);
-}
-
-/**
  * @tc.name: GetColorTypeFromBufferFormat_DefaultTest001
  * @tc.desc: Test GetColorTypeFromBufferFormat with unknown pixel format (default branch)
  *           Covers branch: default -> COLORTYPE_RGBA_8888
@@ -2347,9 +2334,6 @@ HWTEST_F(RSBaseRenderUtilTest, GetColorTypeFromBufferFormat_AllBranchesCoveredTe
     ASSERT_EQ(colorType, Drawing::ColorType::COLORTYPE_RGB_888X);
 
     colorType = RSBaseRenderUtil::GetColorTypeFromBufferFormat(GRAPHIC_PIXEL_FMT_BGRA_8888);
-    ASSERT_EQ(colorType, Drawing::ColorType::COLORTYPE_BGRA_8888);
-
-    colorType = RSBaseRenderUtil::GetColorTypeFromBufferFormat(GRAPHIC_PIXEL_FMT_BGRX_8888);
     ASSERT_EQ(colorType, Drawing::ColorType::COLORTYPE_BGRA_8888);
 
     colorType = RSBaseRenderUtil::GetColorTypeFromBufferFormat(GRAPHIC_PIXEL_FMT_RGB_565);

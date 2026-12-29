@@ -15,6 +15,8 @@
 
 #include "animation/rs_animation_fraction.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -32,6 +34,7 @@ static constexpr int INFINITE = -1;
 static constexpr int REVERSE_COUNT = 2;
 static constexpr int MAX_SPEED = 1000000;
 constexpr const char* ANIMATION_SCALE_NAME = "persist.sys.graphic.animationscale";
+static constexpr int64_t MAX_SAFE_DELTA_TIME = INT64_MAX / MAX_SPEED;
 
 class RSAnimationFractionCleanup {
 public:
@@ -119,20 +122,30 @@ int64_t RSAnimationFraction::GetLastFrameTime() const
     return lastFrameTime_;
 }
 
+float RSAnimationFraction::GetEffectiveSpeed() const
+{
+    float speed = speed_ * groupSpeed_;
+    if (!std::isfinite(speed)) {
+        speed = std::isfinite(speed_) ? speed_ : 1.0f;
+    }
+    return std::min(speed, static_cast<float>(MAX_SPEED));
+}
+
 bool RSAnimationFraction::IsStartRunning(const int64_t deltaTime, const int64_t startDelayNs, bool isCustom)
 {
+    const int64_t boundedDeltaTime = std::clamp<int64_t>(deltaTime, 0, MAX_SAFE_DELTA_TIME);
     const float animationScale = isCustom ? 1.0f : GetAnimationScale();
     if (GetEffectiveDirection() == ForwardDirection::NORMAL) {
         if (ROSEN_EQ(animationScale, 0.0f)) {
-            runningTime_ += static_cast<int64_t>(deltaTime * MAX_SPEED);
+            runningTime_ += static_cast<int64_t>(boundedDeltaTime * MAX_SPEED);
         } else {
-            runningTime_ += static_cast<int64_t>(deltaTime * speed_ / animationScale);
+            runningTime_ += static_cast<int64_t>(boundedDeltaTime * GetEffectiveSpeed() / animationScale);
         }
     } else {
         if (ROSEN_EQ(animationScale, 0.0f)) {
-            runningTime_ -= static_cast<int64_t>(deltaTime * MAX_SPEED);
+            runningTime_ -= static_cast<int64_t>(boundedDeltaTime * MAX_SPEED);
         } else {
-            runningTime_ -= static_cast<int64_t>(deltaTime * speed_ / animationScale);
+            runningTime_ -= static_cast<int64_t>(boundedDeltaTime * GetEffectiveSpeed() / animationScale);
         }
     }
     return runningTime_ > startDelayNs;
@@ -146,9 +159,10 @@ bool RSAnimationFraction::UpdateGroupWaitingTime(int64_t deltaTime, bool isCusto
         return true;
     }
 
+    const int64_t boundedDeltaTime = std::clamp<int64_t>(deltaTime, 0, MAX_SAFE_DELTA_TIME);
     const float animationScale = isCustom ? 1.0f : GetAnimationScale();
-    int64_t deltaWithSpeed = ROSEN_EQ(animationScale, 0.0f) ? static_cast<int64_t>(deltaTime * MAX_SPEED)
-        : static_cast<int64_t>(deltaTime * speed_ / animationScale);
+    int64_t deltaWithSpeed = ROSEN_EQ(animationScale, 0.0f) ? static_cast<int64_t>(boundedDeltaTime * MAX_SPEED)
+        : static_cast<int64_t>(boundedDeltaTime * GetEffectiveSpeed() / animationScale);
 
     if (GetEffectiveDirection() == ForwardDirection::NORMAL) {
         // Prevent overflow: check if addition would exceed INT64_MAX
@@ -175,7 +189,7 @@ bool RSAnimationFraction::UpdateGroupWaitingTime(int64_t deltaTime, bool isCusto
 
 int64_t RSAnimationFraction::CalculateLeftDelayTime(const int64_t startDelayNs, bool isCustom)
 {
-    if (ROSEN_LE(speed_, 0.0f)) {
+    if (ROSEN_LE(GetEffectiveSpeed(), 0.0f)) {
         return 0;
     }
     if (runningTime_ > startDelayNs) {
@@ -184,12 +198,16 @@ int64_t RSAnimationFraction::CalculateLeftDelayTime(const int64_t startDelayNs, 
     const float animationScale = isCustom ? 1.0f : GetAnimationScale();
     int64_t leftDelayTimeOrigin;
     if (direction_ == ForwardDirection::NORMAL) {
-        leftDelayTimeOrigin = startDelayNs - runningTime_;
+        if (runningTime_ < 0 && startDelayNs > INT64_MAX + runningTime_) {
+            leftDelayTimeOrigin = INT64_MAX;
+        } else {
+            leftDelayTimeOrigin = startDelayNs - runningTime_;
+        }
     } else {
         leftDelayTimeOrigin = runningTime_;
     }
 
-    double ret = static_cast<double>(leftDelayTimeOrigin) / MS_TO_NS / speed_ * animationScale;
+    double ret = static_cast<double>(leftDelayTimeOrigin) / MS_TO_NS / GetEffectiveSpeed() * animationScale;
     if (ret > static_cast<double>(INT64_MAX) || ret < static_cast<double>(INT64_MIN)) {
         return 0;
     }
@@ -380,7 +398,7 @@ void RSAnimationFraction::ResetFraction()
 
 void RSAnimationFraction::SetRebuildFraction(float fraction, int64_t time, bool isReverseCycle)
 {
-    fraction = std::clamp(fraction, 0.0f, 1.0f);
+    fraction = std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.0f;
     int64_t durationNs = duration_ * MS_TO_NS;
     int64_t startDelayNs = startDelay_ * MS_TO_NS;
     currentIsReverseCycle_ = isReverseCycle;

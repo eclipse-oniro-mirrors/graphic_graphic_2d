@@ -15,6 +15,8 @@
 
 #include "animation/rs_animation.h"
 
+#include <cmath>
+
 #include "sandbox_utils.h"
 
 #include "animation/rs_animation_callback.h"
@@ -447,7 +449,7 @@ void RSAnimation::OnReverse()
 
 void RSAnimation::SetFraction(float fraction)
 {
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX) {
         ROSEN_LOGE("Fraction[%{public}f] is invalid!", fraction);
         return;
     }

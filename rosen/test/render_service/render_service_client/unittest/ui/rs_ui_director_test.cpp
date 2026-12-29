@@ -2148,4 +2148,75 @@ HWTEST_F(RSUIDirectorTest, MarkAsSceneBoard002, TestSize.Level1)
     EXPECT_TRUE(context->IsSceneBoard());
 }
 
+/**
+ * @tc.name: RequestVsyncCallback001
+ * @tc.desc: Verify RequestVsyncCallback returns false when no callbacks registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback001, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    bool result = RSUIDirector::RequestVsyncCallback(0);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: RequestVsyncCallback002
+ * @tc.desc: Verify RequestVsyncCallback invokes only the matching callback when instanceId is found
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback002, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    auto director = std::make_shared<RSUIDirector>();
+    director->instanceId_ = 100;
+    bool targetCalled = false;
+    RSUIDirector::requestVsyncCallbacks_[director.get()] = [&targetCalled]() { targetCalled = true; };
+    bool result = RSUIDirector::RequestVsyncCallback(100);
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(targetCalled);
+    RSUIDirector::requestVsyncCallbacks_.clear();
+}
+
+/**
+ * @tc.name: RequestVsyncCallback003
+ * @tc.desc: Verify RequestVsyncCallback invokes all callbacks when instanceId not found
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback003, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    auto director1 = std::make_shared<RSUIDirector>();
+    director1->instanceId_ = 200;
+    auto director2 = std::make_shared<RSUIDirector>();
+    director2->instanceId_ = 201;
+    bool cb1Called = false;
+    bool cb2Called = false;
+    RSUIDirector::requestVsyncCallbacks_[director1.get()] = [&cb1Called]() { cb1Called = true; };
+    RSUIDirector::requestVsyncCallbacks_[director2.get()] = [&cb2Called]() { cb2Called = true; };
+    bool result = RSUIDirector::RequestVsyncCallback(999);
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(cb1Called);
+    EXPECT_TRUE(cb2Called);
+    RSUIDirector::requestVsyncCallbacks_.clear();
+}
+
+/**
+ * @tc.name: RequestVsyncCallback004
+ * @tc.desc: Verify RequestVsyncCallback with INSTANCE_ID_UNDEFINED not found invokes all without warning
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIDirectorTest, RequestVsyncCallback004, TestSize.Level1)
+{
+    RSUIDirector::requestVsyncCallbacks_.clear();
+    auto director1 = std::make_shared<RSUIDirector>();
+    director1->instanceId_ = 200;
+    bool cb1Called = false;
+    RSUIDirector::requestVsyncCallbacks_[director1.get()] = [&cb1Called]() { cb1Called = true; };
+    bool result = RSUIDirector::RequestVsyncCallback(INSTANCE_ID_UNDEFINED);
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(cb1Called);
+    RSUIDirector::requestVsyncCallbacks_.clear();
+}
+
 } // namespace OHOS::Rosen
