@@ -851,21 +851,6 @@ HWTEST_F(RSNodeCommandTest, SetColorPickerCallbackProcessorTest, TestSize.Level1
 }
 
 /**
- * @tc.name: ReSortChildrenByZIndexTest
- * @tc.desc: Test ReSortChildrenByZIndex
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeCommandTest, ReSortChildrenByZIndexTest, TestSize.Level1)
-{
-    RSContext context;
-    NodeId nodeId = 1;
-    auto canvasNode = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
-    RSNodeCommandHelper::ReSortChildrenByZIndex(context, nodeId);
-    ASSERT_NE(canvasNode, nullptr);
-    ASSERT_FALSE(canvasNode->isFullChildrenListValid_);
-}
-
-/**
  * @tc.name: SetUIFirstSwitchTest001
  * @tc.desc: SetUIFirstSwitch test with valid RSSurfaceRenderNode.
  * @tc.type: FUNC

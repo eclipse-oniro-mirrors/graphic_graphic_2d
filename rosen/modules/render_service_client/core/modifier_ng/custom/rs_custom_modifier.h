@@ -84,8 +84,8 @@ public:
     }
 
     void SetContentTransitionParam(const ContentTransitionType type,
-        const RSAnimationTimingProtocol& timingProtocol = RSAnimationTimingProtocol(CONTENT_TRANSITION_DURATION_MS),
-        const RSAnimationTimingCurve& timingCurve = RSAnimationTimingCurve::SHARP)
+        const RSAnimationTimingProtocol &timingProtocol = RSAnimationTimingProtocol(CONTENT_TRANSITION_DURATION_MS),
+        const RSAnimationTimingCurve &timingCurve = RSAnimationTimingCurve::SHARP)
     {
         contentTransitionType_ = type;
         timingProtocol_ = timingProtocol;
@@ -101,7 +101,7 @@ protected:
     void UpdateDrawCmdList();
 
     void ClearDrawCmdList();
-
+    
     void UpdateToRender() override;
 
     void OnDetachProperty(PropertyId id) override;
@@ -114,7 +114,6 @@ protected:
 private:
     void UpdateProperty(
         std::shared_ptr<RSNode> node, std::shared_ptr<Drawing::DrawCmdList> drawCmdList, PropertyId propertyId);
-
     bool lastDrawCmdListEmpty_ = false;
     bool noNeedUICaptured_ = false;
 

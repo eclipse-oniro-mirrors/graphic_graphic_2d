@@ -793,6 +793,47 @@ HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: HasDisappearingTransitionParentBranch001
+ * @tc.desc: Cover parent->isOnTheTree_ false, parent->disappearingTransitionCount_ > 0, depth limit
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionParentBranch001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(id, context);
+    node->isOnTheTree_ = true;
+    node->disappearingTransitionCount_ = 0;
+
+    // parent->isOnTheTree_ == false → return false (line 4334)
+    auto parentOff = std::make_shared<RSRenderNode>(id + 1, context);
+    parentOff->isOnTheTree_ = false;
+    node->SetParent(parentOff->weak_from_this());
+    EXPECT_FALSE(node->HasDisappearingTransition(true));
+
+    // parent->isOnTheTree_ == true, parent->disappearingTransitionCount_ > 0 → return true (line 4337)
+    auto parentWithTransition = std::make_shared<RSRenderNode>(id + 2, context);
+    parentWithTransition->isOnTheTree_ = true;
+    parentWithTransition->disappearingTransitionCount_ = 1;
+    node->SetParent(parentWithTransition->weak_from_this());
+    EXPECT_TRUE(node->HasDisappearingTransition(true));
+
+    // depth >= MAX_DISAPPEARING_TRANSITION_DEPTH → return false (line 4329)
+    // Build a chain of 4001 nodes
+    auto deepNode = std::make_shared<RSRenderNode>(id + 3, context);
+    deepNode->isOnTheTree_ = true;
+    deepNode->disappearingTransitionCount_ = 0;
+    auto current = deepNode;
+    constexpr int32_t maxDepth = 8192;
+    for (int32_t i = 0; i <= maxDepth; i++) {
+        auto parent = std::make_shared<RSRenderNode>(id + 4 + i, context);
+        parent->isOnTheTree_ = true;
+        parent->disappearingTransitionCount_ = 0;
+        current->SetParent(parent->weak_from_this());
+        current = parent;
+    }
+    EXPECT_FALSE(deepNode->HasDisappearingTransition(true));
+}
+
+/**
  * @tc.name: GenerateFullChildrenListTest
  * @tc.desc:
  * @tc.type: FUNC
@@ -3399,12 +3440,12 @@ HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard005, TestSize.Level1)
 }
 
 /**
- * @tc.name: AddCrossScreenChild
+ * @tc.name: AddCrossScreenChildTest001
  * @tc.desc: AddCrossScreenChild test
  * @tc.type: FUNC
  * @tc.require: issueIBF3VR
  */
-HWTEST_F(RSRenderNodeTest, AddCrossScreenChild, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, AddCrossScreenChildTest001, TestSize.Level1)
 {
     NodeId id = 1;
     auto context = std::make_shared<RSContext>();
@@ -3418,27 +3459,59 @@ HWTEST_F(RSRenderNodeTest, AddCrossScreenChild, TestSize.Level1)
     ASSERT_EQ(childTest2->cloneCrossNodeVec_.size(), 0);
     displayRenderNode->AddCrossScreenChild(childTest2, 2, -1);
     ASSERT_EQ(childTest2->cloneCrossNodeVec_.size(), 1);
-    auto cloneNode = childTest2->cloneCrossNodeVec_[0];
+    auto cloneNode = childTest2->cloneCrossNodeVec_[0].lock();
+    ASSERT_NE(cloneNode, nullptr);
     ASSERT_EQ(cloneNode->GetParent().lock(), displayRenderNode);
 }
 
 /**
- * @tc.name: AddCrossScreenChild
- * @tc.desc: AddCrossScreenChild test
+ * @tc.name: RemoveCrossScreenChildTest001
+ * @tc.desc: Cover all RemoveCrossScreenChild branches
  * @tc.type: FUNC
  * @tc.require: issueIBF3VR
  */
-HWTEST_F(RSRenderNodeTest, RemoveCrossScreenChild, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, RemoveCrossScreenChildTest001, TestSize.Level1)
 {
-    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
-    EXPECT_NE(nodeTest, nullptr);
-    std::shared_ptr<RSSurfaceRenderNode> childTest1 = nullptr;
-    nodeTest->RemoveCrossScreenChild(childTest1);
+    auto context = std::make_shared<RSContext>();
+    auto nodeTest = std::make_shared<RSRenderNode>(0, context);
+    auto childTest = std::make_shared<RSSurfaceRenderNode>(1);
 
-    auto childTest2 = std::make_shared<RSSurfaceRenderNode>(1);
-    nodeTest->RemoveCrossScreenChild(childTest2);
-    ASSERT_EQ(childTest2->cloneCrossNodeVec_.size(), 0);
+    // Handle null input and an empty clone list safely.
+    nodeTest->RemoveCrossScreenChild(nullptr);
+    nodeTest->RemoveCrossScreenChild(childTest);
+    EXPECT_TRUE(childTest->cloneCrossNodeVec_.empty());
+
+    // The source node tracks clones with weak pointers, so these entries do not transfer clone ownership.
+    // Default construction inserts an empty weak pointer; lock() returns nullptr and removal skips it.
+    childTest->cloneCrossNodeVec_.emplace_back();
+    auto cloneWithoutParent = std::make_shared<RSSurfaceRenderNode>(2);
+    // This weak pointer refers to a clone without a parent, which must also be skipped.
+    childTest->cloneCrossNodeVec_.push_back(cloneWithoutParent);
+    auto otherParent = std::make_shared<RSRenderNode>(3);
+    auto cloneWithOtherParent = std::make_shared<RSSurfaceRenderNode>(4);
+    otherParent->AddChild(cloneWithOtherParent);
+    // This weak pointer refers to another parent's clone, not the clone to remove from nodeTest.
+    childTest->cloneCrossNodeVec_.push_back(cloneWithOtherParent);
+    auto cloneNode = std::make_shared<RSSurfaceRenderNode>(5);
+    nodeTest->AddChild(cloneNode);
+    // This weak pointer identifies the clone parented by nodeTest, which is the expected removal target.
+    childTest->cloneCrossNodeVec_.push_back(cloneNode);
+    ASSERT_TRUE(context->GetMutableNodeMap().RegisterRenderNode(cloneNode));
+    // Remove only the clone belonging to the current node.
+    nodeTest->RemoveCrossScreenChild(childTest);
+    EXPECT_EQ(childTest->cloneCrossNodeVec_.size(), 3);
+
+    // Remove the matching clone when the current node has no context.
+    auto nodeWithoutContext = std::make_shared<RSRenderNode>(6);
+    auto sourceNode = std::make_shared<RSSurfaceRenderNode>(7);
+    auto cloneWithoutContext = std::make_shared<RSSurfaceRenderNode>(8);
+    nodeWithoutContext->AddChild(cloneWithoutContext);
+    // Track the matching clone with a weak pointer; no context is available for unregistration.
+    sourceNode->cloneCrossNodeVec_.push_back(cloneWithoutContext);
+    nodeWithoutContext->RemoveCrossScreenChild(sourceNode);
+    EXPECT_TRUE(sourceNode->cloneCrossNodeVec_.empty());
 }
+
 /**
  * @tc.name: RemoveFromTreeTest010
  * @tc.desc: RemoveFromTree test

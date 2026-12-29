@@ -46,6 +46,7 @@ public:
     bool UpdateMirrorInfo(float mirrorAdaptiveCoefficient);
 
     RSLayerPtr CreateLayer(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable);
+    RSLayerPtr CreateLiveDirectLayer(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable);
     void CommitLayers();
     void SetMetaDataInfoToLayer(const RSLayerPtr& layer, const sptr<SurfaceBuffer>& buffer,
         const sptr<IConsumerSurface>& surface) const;

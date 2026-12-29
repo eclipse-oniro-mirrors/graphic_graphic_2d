@@ -16,6 +16,7 @@
 #ifndef RENDER_SERVICE_BASE_PROPERTY_RS_SPATIAL_EFFECT_DEF_H
 #define RENDER_SERVICE_BASE_PROPERTY_RS_SPATIAL_EFFECT_DEF_H
 
+#include <array>
 #include <variant>
 
 #include "common/rs_vector2.h"
@@ -82,40 +83,54 @@ struct SpatialEffectPara {
 
     using CornerPositions = std::array<Vector3f, CORNER_NUMBER>;
 
-    union {
-        struct {
-            Vector3f leftTop;
-            Vector3f rightTop;
-            Vector3f leftBottom;
-            Vector3f rightBottom;
-        };
-        CornerPositions corners;
-    };
-
+    CornerPositions corners = {};
     float occlusionWeight = 0.0f;
-    CornerPositions xyzCorners;
+    CornerPositions xyzCorners = {};
     SpatialEffectMode spatialEffectMode = SpatialEffectMode::WORLD_XYZ_MODE;
 
-    SpatialEffectPara() {};
-    ~SpatialEffectPara() {};
-
-    SpatialEffectPara& operator=(const SpatialEffectPara& other)
+    Vector3f& LeftTop()
     {
-        leftTop = other.leftTop;
-        rightTop = other.rightTop;
-        leftBottom = other.leftBottom;
-        rightBottom = other.rightBottom;
-        occlusionWeight = other.occlusionWeight;
-        spatialEffectMode = other.spatialEffectMode;
-        xyzCorners = other.xyzCorners;
-        return *this;
+        return corners[LEFT_TOP_INDEX];
+    }
+
+    const Vector3f& LeftTop() const
+    {
+        return corners[LEFT_TOP_INDEX];
+    }
+
+    Vector3f& RightTop()
+    {
+        return corners[RIGHT_TOP_INDEX];
+    }
+
+    const Vector3f& RightTop() const
+    {
+        return corners[RIGHT_TOP_INDEX];
+    }
+
+    Vector3f& LeftBottom()
+    {
+        return corners[LEFT_BOTTOM_INDEX];
+    }
+
+    const Vector3f& LeftBottom() const
+    {
+        return corners[LEFT_BOTTOM_INDEX];
+    }
+
+    Vector3f& RightBottom()
+    {
+        return corners[RIGHT_BOTTOM_INDEX];
+    }
+
+    const Vector3f& RightBottom() const
+    {
+        return corners[RIGHT_BOTTOM_INDEX];
     }
 
     bool operator==(const SpatialEffectPara& other) const
     {
-        return leftTop == other.leftTop && rightTop == other.rightTop &&
-            leftBottom == other.leftBottom && rightBottom == other.rightBottom &&
-            ROSEN_EQ(occlusionWeight, other.occlusionWeight) &&
+        return corners == other.corners && ROSEN_EQ(occlusionWeight, other.occlusionWeight) &&
             spatialEffectMode == other.spatialEffectMode;
     }
 };
@@ -144,24 +159,13 @@ struct SpatialEffectVariantPara {
 
     bool operator==(const SpatialEffectVariantPara& other) const
     {
-        if (std::holds_alternative<float>(position) && std::holds_alternative<float>(other.position)) {
-            return ROSEN_EQ(position, other.position) && ROSEN_EQ(occlusionWeight, other.occlusionWeight)
-                && ROSEN_EQ(spatialEffectMode, other.spatialEffectMode);
+        if (!ROSEN_EQ(occlusionWeight, other.occlusionWeight) || position.index() != other.position.index()) {
+            return false;
         }
-
-        if (std::holds_alternative<SpatialEffectPara::CornerPositions>(position) &&
-            std::holds_alternative<SpatialEffectPara::CornerPositions>(other.position)) {
-            const auto& corners = std::get<SpatialEffectPara::CornerPositions>(position);
-            const auto& otherCorners = std::get<SpatialEffectPara::CornerPositions>(other.position);
-            for (uint32_t i = 0; i < SpatialEffectPara::CORNER_NUMBER; i++) {
-                if (!ROSEN_EQ(corners[i], otherCorners[i])) {
-                    return false;
-                }
-            }
-            return ROSEN_EQ(occlusionWeight, other.occlusionWeight);
+        if (const auto* depth = std::get_if<float>(&position)) {
+            return ROSEN_EQ(*depth, std::get<float>(other.position));
         }
-
-        return false;
+        return spatialEffectMode == other.spatialEffectMode && position == other.position;
     }
 
     bool PerspectiveEnabled() const

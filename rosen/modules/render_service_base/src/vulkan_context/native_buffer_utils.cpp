@@ -673,9 +673,7 @@ Drawing::BackendTexture SetBackendTexture(std::shared_ptr<RsVulkanInterface>& vk
         return {};
     }
 
-    if (!vkInterface->vkBindImageMemory(device, image, memory, 0)) {
-        return {};
-    }
+    vkInterface->vkBindImageMemory(device, image, memory, 0);
 
     OHOS::Rosen::Drawing::BackendTexture backendTexture(true);
     OHOS::Rosen::Drawing::TextureInfo textureInfo;

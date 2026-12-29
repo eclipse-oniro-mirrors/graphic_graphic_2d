@@ -15,6 +15,7 @@
 
 #include "command/rs_animation_command.h"
 
+#include <cmath>
 #include <memory>
 
 #include "animation/rs_render_interactive_implict_animator.h"
@@ -118,6 +119,7 @@ void AnimationCommandHelper::RebuildAnimation(RSContext& context, NodeId targetI
         RS_LOGE("AnimationCommandHelper::RebuildAnimation, animation is nullptr");
         return;
     }
+    fraction = std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.0f;
     auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(targetId);
     if (node == nullptr) {
         RS_LOGE("AnimationCommandHelper::RebuildAnimation, node[%{public}" PRIu64 "] is nullptr,"

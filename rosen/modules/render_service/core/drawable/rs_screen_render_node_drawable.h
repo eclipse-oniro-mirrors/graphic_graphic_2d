@@ -33,6 +33,7 @@
 inline const std::string RENDER_NODE_NAME = "ScreenNode";
 
 namespace OHOS::Rosen {
+class RSLiveDirectScreenHelper;
 class RSScreenRenderParams;
 namespace DrawableV2 {
 class RSMultiScreenUtil;
@@ -195,6 +196,11 @@ private:
     void CheckHpaeBlurRun(bool isHdrOn);
 
     bool CheckScreenFreezeSkip(RSScreenRenderParams& params);
+#ifndef ROSEN_CROSS_PLATFORM
+    // Force-release the surface and consumer. Only RSLiveDirectScreenHelper should call this,
+    // when switching the screen drawable into live direct mode.
+    void ForceReleaseSurface();
+#endif
 
     bool PrepareForDraw(std::shared_ptr<RSProcessor>& processor, RSScreenRenderParams*& params,
         bool isVirtualExpandSkip, ScreenId& paramScreenId,
@@ -256,6 +262,8 @@ private:
     bool lastIsRegionClipped_ = false;
 #endif
     friend class RSMultiScreenUtil;
+    friend class OHOS::Rosen::RSLiveDirectScreenHelper;
+
 #ifdef RS_MULTI_DISPLAY_FEATURES
     bool isCrossDomainChecked_ = false;
     bool isInCrossDomain_ = false;

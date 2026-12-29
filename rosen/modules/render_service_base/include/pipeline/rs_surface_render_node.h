@@ -53,9 +53,7 @@
 #include "sync_fence.h"
 #endif
 #include "ipc_security/rs_ipc_interface_code_access_verifier_base.h"
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
 #include "monitor/aps_monitor_impl.h"
-#endif
 #include "transaction/rs_render_pipeline_client.h"
 #include "feature/vcld/rs_vcld_param.h"
 
@@ -2050,6 +2048,10 @@ public:
         return appWindowZOrder_;
     }
 
+    // APS Monitor
+    // if surface node bound change, send change to aps
+    void SendSurfaceNodeBoundChange();
+
     void SetTopLayerZOrder(uint32_t zOrder);
 
     uint32_t GetTopLayerZOrder() const
@@ -2164,10 +2166,7 @@ private:
 
     bool isForcedClipHole() const;
 
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
     void UpdateSurfaceNodeTreeStatusForAps(bool onTree);
-    void SendSurfaceNodeBoundChange();
-#endif
 #ifndef ROSEN_CROSS_PLATFORM
     void UpdatePropertyFromConsumer();
 #endif
@@ -2303,7 +2302,7 @@ private:
     bool autoClearCloneNode_ = false;
     bool hasVisitedCrossNode_ = false;
     std::weak_ptr<RSSurfaceRenderNode> sourceCrossNode_;
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
+    std::vector<std::weak_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
 
     // app filter rate
     int apsFilterRate_ = INVALID_FILTER_RATE;
@@ -2466,10 +2465,8 @@ private:
     RSHwcSurfaceRecorder hwcSurfaceRecorder_;
 
     // previous self-Drawing Node Bound
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
     float prevSelfDrawHeight_ = 0.0f;
     float prevSelfDrawWidth_ = 0.0f;
-#endif
 
     /*
         ContainerWindow configs acquired from arkui, including container window state, screen density, container border

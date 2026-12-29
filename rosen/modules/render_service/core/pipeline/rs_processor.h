@@ -71,6 +71,7 @@ public:
     virtual void CreateLayerForRenderThread(DrawableV2::RSSurfaceRenderNodeDrawable& surfaceDrawable,
         const std::shared_ptr<ProcessOfflineResult>& offlineResult = nullptr) {}
     virtual void ProcessScreenSurfaceForRenderThread(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable) {}
+    virtual void ProcessLiveDirectScreen(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable) {}
     virtual void ProcessSurfaceForRenderThread(DrawableV2::RSSurfaceRenderNodeDrawable& surfaceDrawable) {}
 
     void SetSecurityDisplay(bool isSecurityDisplay);

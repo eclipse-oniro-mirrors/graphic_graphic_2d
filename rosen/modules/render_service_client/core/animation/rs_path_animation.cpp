@@ -15,6 +15,8 @@
 
 #include "animation/rs_path_animation.h"
 
+#include <cmath>
+
 #include "animation/rs_animation_common.h"
 #include "animation/rs_motion_path_option.h"
 #include "animation/rs_render_path_animation.h"
@@ -77,7 +79,7 @@ void RSPathAnimation::SetBeginFraction(float fraction)
         return;
     }
 
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction > endFraction_) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction > endFraction_) {
         ROSEN_LOGE("Failed to set begin fraction, invalid value:%{public}f", fraction);
         return;
     }
@@ -97,7 +99,7 @@ void RSPathAnimation::SetEndFraction(float fraction)
         return;
     }
 
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction < beginFraction_) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction < beginFraction_) {
         ROSEN_LOGE("Failed to set end fraction, invalid value:%{public}f", fraction);
         return;
     }

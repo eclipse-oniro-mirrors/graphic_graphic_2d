@@ -17,6 +17,7 @@
 #include <cstring>
 #include <memory>
 #include <sys/mman.h>
+#include <unistd.h>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -28,6 +29,7 @@
 #include "rs_profiler_cache.h"
 #include "rs_profiler_pixelmap.h"
 #include "surface_buffer.h"
+#include "platform/common/rs_system_properties.h"
 
 using OHOS::sptr;
 using OHOS::SurfaceBuffer;
@@ -163,6 +165,180 @@ HWTEST(RSProfilerPixelMapTest, MarshalUnmarshalPixelMap, TestSize.Level1)
     auto pixelMap = RSProfiler::UnmarshalPixelMap(parcel, nullptr);
 
     EXPECT_NE(pixelMap, nullptr);
+}
+
+namespace {
+// Flag bits written by RSProfiler::MarshalPixelMap, keep in sync with rs_profiler_pixelmap.cpp.
+constexpr uint8_t PIXELMAP_FLAG_PROFILER = 1 << 0;
+constexpr uint8_t PIXELMAP_FLAG_PIXEL_CHECK = 1 << 1;
+constexpr const char* PROFILER_ENABLED_PARAM = "persist.graphic.profiler.enabled";
+// The profiler switches are read through cached system parameters that are updated asynchronously.
+constexpr int32_t MAX_SWITCH_WAIT_TIMES = 200;
+constexpr int32_t SWITCH_WAIT_TIME_US = 10000; // 10 ms
+
+// Restores the pixel check switch when the test leaves, even if an assertion fails.
+class PixelCheckSwitchGuard {
+public:
+    explicit PixelCheckSwitchGuard(bool enabled)
+    {
+        OHOS::system::SetParameter(PROFILER_ENABLED_PARAM, "1");
+        RSSystemProperties::SetProfilerPixelCheckMode(enabled);
+    }
+    ~PixelCheckSwitchGuard()
+    {
+        RSSystemProperties::SetProfilerPixelCheckMode(false);
+    }
+    PixelCheckSwitchGuard(const PixelCheckSwitchGuard&) = delete;
+    PixelCheckSwitchGuard& operator=(const PixelCheckSwitchGuard&) = delete;
+};
+
+bool WaitForProfilerSwitches(bool pixelCheckEnabled)
+{
+    for (int32_t i = 0; i < MAX_SWITCH_WAIT_TIMES; ++i) {
+        if (RSSystemProperties::GetProfilerEnabled() &&
+            RSSystemProperties::GetProfilerPixelCheckMode() == pixelCheckEnabled) {
+            return true;
+        }
+        usleep(SWITCH_WAIT_TIME_US);
+    }
+    return false;
+}
+
+// Creates a heap pixel map whose bytes do not depend on the pixel format, so that the bytes of a
+// replayed pixel map can be compared with the recorded ones.
+std::shared_ptr<PixelMap> CreatePixelMapWithPattern(Media::PixelFormat format)
+{
+    Media::InitializationOptions options;
+    options.size.width = TEN;
+    options.size.height = TEN;
+    options.srcRowStride = 0;
+    options.pixelFormat = format;
+    options.allocatorType = AllocatorType::HEAP_ALLOC;
+    options.editable = true;
+    auto pixelMap = PixelMap::Create(options);
+    auto* pixels = pixelMap ? static_cast<uint8_t*>(pixelMap->GetWritablePixels()) : nullptr;
+    if (pixels == nullptr) {
+        return nullptr;
+    }
+    const int32_t rowBytes = TEN * pixelMap->GetPixelBytes();
+    for (int32_t row = 0; row < TEN; ++row) {
+        for (int32_t i = 0; i < rowBytes; ++i) {
+            pixels[row * pixelMap->GetRowStride() + i] = static_cast<uint8_t>(row * rowBytes + i);
+        }
+    }
+    return pixelMap;
+}
+
+// Reads the flag byte at the start of the parcel without consuming it.
+bool ReadMarshalFlags(Parcel& parcel, uint8_t& flags)
+{
+    const size_t readPosition = parcel.GetReadPosition();
+    if (!parcel.RewindRead(0) || !parcel.ReadUint8(flags)) {
+        return false;
+    }
+    return parcel.RewindRead(readPosition);
+}
+
+// Compares the pixel rows of two pixel maps. The padding at the end of a row is not compared.
+bool IsSamePixels(PixelMap* recorded, PixelMap* replayed)
+{
+    if (recorded == nullptr || replayed == nullptr || recorded->GetPixelFormat() != replayed->GetPixelFormat() ||
+        recorded->GetWidth() != replayed->GetWidth() || recorded->GetHeight() != replayed->GetHeight()) {
+        return false;
+    }
+    const int32_t rowBytes = recorded->GetWidth() * recorded->GetPixelBytes();
+    for (int32_t row = 0; row < recorded->GetHeight(); ++row) {
+        if (std::memcmp(recorded->GetPixels() + row * recorded->GetRowStride(),
+            replayed->GetPixels() + row * replayed->GetRowStride(), static_cast<size_t>(rowBytes)) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+/*
+ * @tc.name: MarshalUnmarshalF16PixelMapWithPixelCheck
+ * @tc.desc: In pixel check mode an RGBA_F16 pixel map is recorded with the regular pixel map layout
+ *           instead of the record layout, and the replay side rebuilds it with the same pixels.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerPixelMapTest, MarshalUnmarshalF16PixelMapWithPixelCheck, TestSize.Level1)
+{
+    PixelCheckSwitchGuard switchGuard(true);
+    ASSERT_TRUE(WaitForProfilerSwitches(true));
+    RSProfiler::testing_ = true;
+    auto pixelMap = CreatePixelMapWithPattern(Media::PixelFormat::RGBA_F16);
+    ASSERT_NE(pixelMap, nullptr);
+
+    Parcel parcel;
+    ASSERT_TRUE(RSProfiler::MarshalPixelMap(parcel, pixelMap));
+
+    uint8_t flags = 0;
+    ASSERT_TRUE(ReadMarshalFlags(parcel, flags));
+    EXPECT_NE(flags & PIXELMAP_FLAG_PROFILER, 0);
+    EXPECT_EQ(flags & PIXELMAP_FLAG_PIXEL_CHECK, 0);
+
+    std::unique_ptr<PixelMap> replayed(RSProfiler::UnmarshalPixelMap(parcel, nullptr));
+    ASSERT_NE(replayed, nullptr);
+    EXPECT_EQ(replayed->GetPixelFormat(), Media::PixelFormat::RGBA_F16);
+    EXPECT_TRUE(IsSamePixels(pixelMap.get(), replayed.get()));
+}
+
+/*
+ * @tc.name: MarshalPixelMapWithPixelCheckKeepsRecordLayout
+ * @tc.desc: In pixel check mode a pixel map that the record layout supports is still recorded with
+ *           that layout.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerPixelMapTest, MarshalPixelMapWithPixelCheckKeepsRecordLayout, TestSize.Level1)
+{
+    PixelCheckSwitchGuard switchGuard(true);
+    ASSERT_TRUE(WaitForProfilerSwitches(true));
+    RSProfiler::testing_ = true;
+    auto pixelMap = CreatePixelMapWithPattern(Media::PixelFormat::RGBA_8888);
+    ASSERT_NE(pixelMap, nullptr);
+
+    Parcel parcel;
+    ASSERT_TRUE(RSProfiler::MarshalPixelMap(parcel, pixelMap));
+
+    uint8_t flags = 0;
+    ASSERT_TRUE(ReadMarshalFlags(parcel, flags));
+    EXPECT_NE(flags & PIXELMAP_FLAG_PROFILER, 0);
+    EXPECT_NE(flags & PIXELMAP_FLAG_PIXEL_CHECK, 0);
+
+    std::unique_ptr<PixelMap> replayed(RSProfiler::UnmarshalPixelMap(parcel, nullptr));
+    ASSERT_NE(replayed, nullptr);
+    EXPECT_EQ(replayed->GetPixelFormat(), Media::PixelFormat::RGBA_8888);
+    EXPECT_TRUE(IsSamePixels(pixelMap.get(), replayed.get()));
+}
+
+/*
+ * @tc.name: MarshalUnmarshalF16PixelMapWithoutPixelCheck
+ * @tc.desc: With pixel check mode switched off an RGBA_F16 pixel map is recorded and replayed
+ *           through the regular pixel map layout.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerPixelMapTest, MarshalUnmarshalF16PixelMapWithoutPixelCheck, TestSize.Level1)
+{
+    PixelCheckSwitchGuard switchGuard(false);
+    ASSERT_TRUE(WaitForProfilerSwitches(false));
+    RSProfiler::testing_ = true;
+    auto pixelMap = CreatePixelMapWithPattern(Media::PixelFormat::RGBA_F16);
+    ASSERT_NE(pixelMap, nullptr);
+
+    Parcel parcel;
+    ASSERT_TRUE(RSProfiler::MarshalPixelMap(parcel, pixelMap));
+
+    uint8_t flags = 0;
+    ASSERT_TRUE(ReadMarshalFlags(parcel, flags));
+    EXPECT_NE(flags & PIXELMAP_FLAG_PROFILER, 0);
+    EXPECT_EQ(flags & PIXELMAP_FLAG_PIXEL_CHECK, 0);
+
+    std::unique_ptr<PixelMap> replayed(RSProfiler::UnmarshalPixelMap(parcel, nullptr));
+    ASSERT_NE(replayed, nullptr);
+    EXPECT_EQ(replayed->GetPixelFormat(), Media::PixelFormat::RGBA_F16);
+    EXPECT_TRUE(IsSamePixels(pixelMap.get(), replayed.get()));
 }
 
 class RSProfilerPixelMapStorageTest : public testing::Test {

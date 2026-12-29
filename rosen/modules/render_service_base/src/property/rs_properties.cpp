@@ -438,7 +438,7 @@ RSProperties::SpatialEffectPerspectiveResults RSProperties::CalculateSpatialEffe
     if (!succ) {
         ROSEN_LOGE("CalculateSpatialEffectMatrix: SetPolyToPoly failed");
     }
-    
+
     return ret;
 }
 
@@ -612,8 +612,11 @@ void RSProperties::ApplySpatialEffectMatrix()
     extrinsics.position[2] = cameraPara->position.z_;
     extrinsics.rotation = cameraPara->quaternion;
 
-    auto para = GetSpatialEffectPara().value();
-    SpatialEffectPara::CornerPositions cornerPoints = {para.leftTop, para.rightTop, para.rightBottom, para.leftBottom};
+    const auto para = GetSpatialEffectPara().value();
+    // Don't change the points order here
+    SpatialEffectPara::CornerPositions cornerPoints = {
+        para.LeftTop(), para.RightTop(), para.RightBottom(), para.LeftBottom()
+    };
 
     RectF depNodeRect(
         propertiesDep.GetBoundsPositionX(),
@@ -630,7 +633,7 @@ void RSProperties::ApplySpatialEffectMatrix()
     };
 
     auto perspectiveResults = CalculateSpatialEffectMatrix(matrixParams, intrinsics, extrinsics);
-    
+
     if (para.spatialEffectMode == SpatialEffectMode::NDC_XY_WORLD_Z_MODE) {
         auto xyzResult = CalculateWorldXYZ(cornerPoints, intrinsics, extrinsics);
         GetEffectProperties().SetSpatialEffectXyzCornerPoints(

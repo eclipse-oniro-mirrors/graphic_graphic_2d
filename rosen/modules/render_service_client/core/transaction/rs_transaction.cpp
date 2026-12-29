@@ -193,11 +193,8 @@ void RSTransaction::AddSubSyncTransaction(
             "currentSyncId:%{public}" PRIu64 "", syncId, syncId_);
         return;
     }
-    RS_TRACE_NAME_FMT("AddSubSyncTransaction syncId:%" PRIu64 ", token:%" PRIu64 ", transactionHandler:%zu", syncId,
-        token, std::hash<RSTransactionHandler*>()(rsTransactionHandler_.get()));
-    ROSEN_LOGI("AddSubSyncTransaction syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 ", "
-        "transactionHandler:%{public}zu", syncId, token,
-        std::hash<RSTransactionHandler*>()(rsTransactionHandler_.get()));
+    RS_TRACE_NAME_FMT("AddSubSyncTransaction syncId:%" PRIu64 ", token:%" PRIu64 "", syncId, token);
+    ROSEN_LOGI("AddSubSyncTransaction syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 "", syncId, token);
     subRSTransaction->StartSubTransaction(syncId);
     subSyncTransactions_[token]++;
 }
@@ -212,13 +209,15 @@ void RSTransaction::RemoveSubSyncTransaction(const uint64_t token, const uint64_
             "currentSyncId:%{public}" PRIu64 "", syncId, syncId_);
         return;
     }
-    RS_TRACE_NAME_FMT("RemoveSubSyncTransaction syncId:%" PRIu64 ", token:%" PRIu64 ", transactionHandler:%zu", syncId,
-        token, std::hash<RSTransactionHandler*>()(rsTransactionHandler_.get()));
-    ROSEN_LOGI("RemoveSubSyncTransaction syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 ", "
-        "transactionHandler:%{public}zu", syncId, token,
-        std::hash<RSTransactionHandler*>()(rsTransactionHandler_.get()));
+    RS_TRACE_NAME_FMT("RemoveSubSyncTransaction syncId:%" PRIu64 ", token:%" PRIu64 "", syncId, token);
+    ROSEN_LOGI("RemoveSubSyncTransaction syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 "", syncId, token);
     bool isAllSyncFinished = true;
-    subSyncTransactions_[token]--;
+    auto it = subSyncTransactions_.find(token);
+    if (it == subSyncTransactions_.end() || it->second <= 0) {
+        ROSEN_LOGE("RemoveSubSyncTransaction: invalid token or count, token:%{public}" PRIu64 "", token);
+        return;
+    }
+    it->second--;
     for (const auto& pair : subSyncTransactions_) {
         if (pair.second != 0) {
             isAllSyncFinished = false;
@@ -327,6 +326,7 @@ bool RSTransaction::UnmarshallingParam(Parcel& parcel)
     }
     if (!parcel.ReadBool(isOpenSyncTransaction_)) {
         ROSEN_LOGE("RSTransaction unmarshalling parameter of whether synchronous transaction is open failed");
+        return false;
     }
     return true;
 }

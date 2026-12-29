@@ -61,6 +61,12 @@ std::shared_ptr<RSInteractiveImplictAnimator> RSInteractiveImplictAnimator::Crea
         new RSInteractiveImplictAnimator(rsUIContext, timingProtocol, timingCurve));
 }
 
+std::vector<std::pair<std::weak_ptr<RSAnimation>, NodeId>> RSInteractiveImplictAnimator::GetAnimations() const
+{
+    std::lock_guard<std::mutex> lock(animationsMutex_);
+    return animations_;
+}
+
 bool RSInteractiveImplictAnimator::ValidateTimingProtocol(RSAnimationTimingProtocol& timingProtocol)
 {
     int duration = timingProtocol.GetDuration();
@@ -203,15 +209,18 @@ size_t RSInteractiveImplictAnimator::AddImplictAnimation(std::function<void()> c
     callback();
     auto animations = implicitAnimator->CloseInterActiveImplicitAnimation(true);
 
-    for (auto& [animation, nodeId] : animations) {
-        if (fractionAnimationId_ == 0 && animation->IsSupportInteractiveAnimator()) {
-            fractionAnimationId_ = animation->GetId();
-            fractionNodeId_ = nodeId;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        for (auto& [animation, nodeId] : animations) {
+            if (fractionAnimationId_ == 0 && animation->IsSupportInteractiveAnimator()) {
+                fractionAnimationId_ = animation->GetId();
+                fractionNodeId_ = nodeId;
+            }
+            std::weak_ptr<RSAnimation> weakAnimation = animation;
+            animation->SetInteractiveFinishCallback(GetAnimatorFinishCallback());
+            animation->InvertStagingValue(isGroupAnimator_, timingProtocol_);
+            animations_.emplace_back(weakAnimation, nodeId);
         }
-        std::weak_ptr<RSAnimation> weakAnimation = animation;
-        animation->SetInteractiveFinishCallback(GetAnimatorFinishCallback());
-        animation->InvertStagingValue(isGroupAnimator_, timingProtocol_);
-        animations_.emplace_back(weakAnimation, nodeId);
     }
     state_ = RSInteractiveAnimationState::ACTIVE;
     return animations.size();
@@ -240,15 +249,18 @@ size_t RSInteractiveImplictAnimator::AddAnimation(std::function<void()> callback
     callback();
     auto animations = implicitAnimator->CloseInterActiveImplicitAnimation(false);
 
-    for (auto& [animation, nodeId] : animations) {
-        if (fractionAnimationId_ == 0 && animation->IsSupportInteractiveAnimator()) {
-            fractionAnimationId_ = animation->GetId();
-            fractionNodeId_ = nodeId;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        for (auto& [animation, nodeId] : animations) {
+            if (fractionAnimationId_ == 0 && animation->IsSupportInteractiveAnimator()) {
+                fractionAnimationId_ = animation->GetId();
+                fractionNodeId_ = nodeId;
+            }
+            std::weak_ptr<RSAnimation> weakAnimation = animation;
+            animation->SetInteractiveFinishCallback(GetAnimatorFinishCallback());
+            animation->InvertStagingValue(isGroupAnimator_, timingProtocol_);
+            animations_.emplace_back(weakAnimation, nodeId);
         }
-        std::weak_ptr<RSAnimation> weakAnimation = animation;
-        animation->SetInteractiveFinishCallback(GetAnimatorFinishCallback());
-        animation->InvertStagingValue(isGroupAnimator_, timingProtocol_);
-        animations_.emplace_back(weakAnimation, nodeId);
     }
     state_ = RSInteractiveAnimationState::ACTIVE;
     return animations.size();
@@ -261,36 +273,34 @@ int32_t RSInteractiveImplictAnimator::StartAnimation()
         ROSEN_LOGE("StartAnimation failed, state_ is error");
         return static_cast<int32_t>(StartAnimationErrorCode::INVALID_STATUS);
     }
-
-    if (animations_.empty()) {
-        ROSEN_LOGE("StartAnimation failed, animations size is error");
-        return static_cast<int32_t>(StartAnimationErrorCode::INVALID_ANIMATIONS);
-    }
-
     auto rsUIContext = rsUIContext_.lock();
     if (rsUIContext == nullptr) {
         ROSEN_LOGE("StartAnimation failed, rsUIContext is null!");
         return static_cast<int32_t>(StartAnimationErrorCode::INVALID_CONTEXT);
     }
+    if (RSTransactionProxy::GetInstance() == nullptr) {
+        ROSEN_LOGE("Failed to start interactive animation, transaction proxy is null!");
+        return static_cast<int32_t>(StartAnimationErrorCode::INVALID_PROXY);
+    }
     std::vector<std::pair<NodeId, AnimationId>> renderAnimations;
-    for (auto& [item, nodeId] : animations_) {
-        auto animation = item.lock();
-        auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
-        if (target != nullptr && animation != nullptr) {
-            animation->InteractiveContinue();
-            if (!animation->IsUiAnimation()) {
-                renderAnimations.emplace_back(nodeId, animation->GetId());
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        if (animations_.empty()) {
+            ROSEN_LOGE("StartAnimation failed, animations size is error");
+            return static_cast<int32_t>(StartAnimationErrorCode::INVALID_ANIMATIONS);
+        }
+        for (auto& [item, nodeId] : animations_) {
+            auto animation = item.lock();
+            auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
+            if (target != nullptr && animation != nullptr) {
+                animation->InteractiveContinue();
+                if (!animation->IsUiAnimation()) {
+                    renderAnimations.emplace_back(nodeId, animation->GetId());
+                }
             }
         }
     }
     state_ = RSInteractiveAnimationState::RUNNING;
-
-    auto transactionProxy = RSTransactionProxy::GetInstance();
-    if (transactionProxy == nullptr) {
-        ROSEN_LOGE("Failed to start interactive animation, transaction proxy is null!");
-        return static_cast<int32_t>(StartAnimationErrorCode::INVALID_PROXY);
-    }
-
     SendCreateAnimatorCommand(renderAnimations);
     return static_cast<int32_t>(StartAnimationErrorCode::SUCCESS);
 }
@@ -325,18 +335,20 @@ void RSInteractiveImplictAnimator::PauseAnimation()
         ROSEN_LOGE("PauseAnimation failed, state_ is error");
         return;
     }
-    state_ = RSInteractiveAnimationState::PAUSED;
-
     auto rsUIContext = rsUIContext_.lock();
     if (rsUIContext == nullptr) {
         ROSEN_LOGE("PauseAnimation failed, rsUIContext is null!");
         return;
     }
-    for (auto& [item, nodeId] : animations_) {
-        auto animation = item.lock();
-        auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
-        if (target != nullptr && animation != nullptr) {
-            animation->InteractivePause();
+    state_ = RSInteractiveAnimationState::PAUSED;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        for (auto& [item, nodeId] : animations_) {
+            auto animation = item.lock();
+            auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
+            if (target != nullptr && animation != nullptr) {
+                animation->InteractivePause();
+            }
         }
     }
     std::unique_ptr<RSCommand> command = std::make_unique<RSInteractiveAnimatorPause>(id_);
@@ -355,18 +367,20 @@ void RSInteractiveImplictAnimator::ContinueAnimation()
         return;
     }
 
-    state_ = RSInteractiveAnimationState::RUNNING;
-
     auto rsUIContext = rsUIContext_.lock();
     if (rsUIContext == nullptr) {
         ROSEN_LOGE("ContinueAnimation failed, rsUIContext is null!");
         return;
     }
-    for (auto& [item, nodeId] : animations_) {
-        auto animation = item.lock();
-        auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
-        if (target != nullptr && animation != nullptr) {
-            animation->InteractiveContinue();
+    state_ = RSInteractiveAnimationState::RUNNING;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        for (auto& [item, nodeId] : animations_) {
+            auto animation = item.lock();
+            auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
+            if (target != nullptr && animation != nullptr) {
+                animation->InteractiveContinue();
+            }
         }
     }
 
@@ -385,22 +399,24 @@ void RSInteractiveImplictAnimator::FinishAnimation(RSInteractiveAnimationPositio
         ROSEN_LOGE("FinishAnimation failed, state_ is error");
         return;
     }
-    state_ = RSInteractiveAnimationState::INACTIVE;
-
     auto rsUIContext = rsUIContext_.lock();
     if (rsUIContext == nullptr) {
         ROSEN_LOGE("FinishAnimation failed, rsUIContext is null!");
         return;
     }
+    state_ = RSInteractiveAnimationState::INACTIVE;
     if (position == RSInteractiveAnimationPosition::START || position == RSInteractiveAnimationPosition::END) {
         auto clientPosition = GetClientFinishPosition(position);
-        for (auto& [item, nodeId] : animations_) {
-            auto animation = item.lock();
-            auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
-            if (target == nullptr || animation == nullptr) {
-                continue;
+        {
+            std::lock_guard<std::mutex> lock(animationsMutex_);
+            for (auto& [item, nodeId] : animations_) {
+                auto animation = item.lock();
+                auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
+                if (target == nullptr || animation == nullptr) {
+                    continue;
+                }
+                animation->InteractiveFinish(clientPosition);
             }
-            animation->InteractiveFinish(clientPosition);
         }
         std::unique_ptr<RSCommand> command = std::make_unique<RSInteractiveAnimatorFinish>(id_, position);
         AddCommand(command, IsUniRenderEnabled());
@@ -441,6 +457,7 @@ void RSInteractiveImplictAnimator::CollectCancelableAnimations(
     const std::shared_ptr<RSUIContext>& rsUIContext,
     RSNodeGetShowingPropertiesAndCancelAnimation::PropertiesMap& propertiesMap)
 {
+    std::lock_guard<std::mutex> lock(animationsMutex_);
     for (auto& [item, nodeId] : animations_) {
         auto animation = item.lock();
         auto node = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
@@ -503,18 +520,20 @@ void RSInteractiveImplictAnimator::ReverseAnimation()
         return;
     }
 
-    state_ = RSInteractiveAnimationState::RUNNING;
-
     auto rsUIContext = rsUIContext_.lock();
     if (rsUIContext == nullptr) {
         ROSEN_LOGE("ReverseAnimation failed, rsUIContext is null!");
         return;
     }
-    for (auto& [item, nodeId] : animations_) {
-        auto animation = item.lock();
-        auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
-        if (target != nullptr && animation != nullptr) {
-            animation->InteractiveReverse();
+    state_ = RSInteractiveAnimationState::RUNNING;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        for (auto& [item, nodeId] : animations_) {
+            auto animation = item.lock();
+            auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
+            if (target != nullptr && animation != nullptr) {
+                animation->InteractiveReverse();
+            }
         }
     }
 
@@ -538,11 +557,14 @@ void RSInteractiveImplictAnimator::SetFraction(float fraction)
         ROSEN_LOGE("SetFraction failed, rsUIContext is null!");
         return;
     }
-    for (auto& [item, nodeId] : animations_) {
-        auto animation = item.lock();
-        auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
-        if (target != nullptr && animation != nullptr) {
-            animation->InteractiveSetFraction(fraction);
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        for (auto& [item, nodeId] : animations_) {
+            auto animation = item.lock();
+            auto target = rsUIContext->GetNodeMap().GetNode<RSNode>(nodeId);
+            if (target != nullptr && animation != nullptr) {
+                animation->InteractiveSetFraction(fraction);
+            }
         }
     }
 
@@ -561,11 +583,18 @@ float RSInteractiveImplictAnimator::GetFraction()
         ROSEN_LOGE("GetFraction failed, state_ is error");
         return 0.0f;
     }
-    if (fractionAnimationId_ == 0 || fractionNodeId_ == 0) {
+    AnimationId fractionAnimationId = 0;
+    NodeId fractionNodeId = 0;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        fractionAnimationId = fractionAnimationId_;
+        fractionNodeId = fractionNodeId_;
+    }
+    if (fractionAnimationId == 0 || fractionNodeId == 0) {
         ROSEN_LOGE("GetFraction failed, id is error");
         return 0.0f;
     }
-    auto task = std::make_shared<RSNodeGetAnimationsValueFraction>(1e8, fractionNodeId_, fractionAnimationId_);
+    auto task = std::make_shared<RSNodeGetAnimationsValueFraction>(1e8, fractionNodeId, fractionAnimationId);
     RSTransactionProxy::GetInstance()->ExecuteSynchronousTask(task, IsUniRenderEnabled());
 
     if (!task || !task->IsSuccess()) {
@@ -594,9 +623,12 @@ RSInteractiveAnimationPosition RSInteractiveImplictAnimator::GetClientFinishPosi
 
 void RSInteractiveImplictAnimator::CallFinishCallback()
 {
-    animations_.clear();
-    fractionAnimationId_ = 0;
-    fractionNodeId_ = 0;
+    {
+        std::lock_guard<std::mutex> lock(animationsMutex_);
+        animations_.clear();
+        fractionAnimationId_ = 0;
+        fractionNodeId_ = 0;
+    }
 
     if (isGroupAnimator_) {
         state_ = RSInteractiveAnimationState::INACTIVE;

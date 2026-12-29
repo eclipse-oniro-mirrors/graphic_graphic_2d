@@ -30,6 +30,7 @@
 #include "pipeline/rs_surface_render_node.h"
 
 namespace OHOS::Rosen {
+class RSLiveDirectChannel;
 class RSVirtualScreenParallelManager;
 
 class RSB_EXPORT RSScreenRenderParams : public RSRenderParams {
@@ -286,6 +287,38 @@ public:
 
     void SetScreenRotationForDelegate(ScreenRotation rotation);
     ScreenRotation GetScreenRotationForDelegate() const;
+    void SetLiveDirectMode(bool isLiveDirectMode)
+    {
+        isLiveDirectMode_ = isLiveDirectMode;
+        SetNeedSync(true);
+    }
+
+    bool IsLiveDirectMode() const
+    {
+        return isLiveDirectMode_;
+    }
+
+    void SetLiveDirectChannel(std::shared_ptr<RSLiveDirectChannel> channel)
+    {
+        liveDirectChannel_ = std::move(channel);
+        SetNeedSync(true);
+    }
+
+    std::shared_ptr<RSLiveDirectChannel> GetLiveDirectChannel() const
+    {
+        return liveDirectChannel_;
+    }
+
+    void SetNeedRotationRestore(bool need)
+    {
+        needRotationRestore_ = need;
+        SetNeedSync(true);
+    }
+
+    bool NeedRotationRestore() const
+    {
+        return needRotationRestore_;
+    }
     void SetVirtualScreenParallelManager(std::shared_ptr<RSVirtualScreenParallelManager> manager)
     {
         virtualScreenParallelManager_ = manager;
@@ -353,6 +386,9 @@ private:
     ScreenRotation logicalCameraRotationCorrection_ = ScreenRotation::ROTATION_0;
     bool hasForceHwcHdrSurface_ = false;
     ScreenRotation rotation_ = ScreenRotation::ROTATION_0;
+    bool isLiveDirectMode_ = false;
+    std::shared_ptr<RSLiveDirectChannel> liveDirectChannel_;
+    bool needRotationRestore_ = false;
     std::shared_ptr<RSVirtualScreenParallelManager> virtualScreenParallelManager_;
 };
 } // namespace OHOS::Rosen

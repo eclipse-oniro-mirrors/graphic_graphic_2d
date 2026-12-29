@@ -1915,153 +1915,6 @@ HWTEST_F(RSSpecialLayerUtilsTest, GetMergeBlackListInRenderThread_SkipWindowDisa
 }
 
 /**
- * @tc.name: GetSpecialLayerStateInVisibleRectEffectiveWhiteList
- * @tc.desc: Verify the visible-rect query derives the effective white list: a record screen reads only the
- *           display snapshot and any other screen reads only the screen property white list
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSSpecialLayerUtilsTest, GetSpecialLayerStateInVisibleRectEffectiveWhiteList, TestSize.Level2)
-{
-    constexpr ScreenId screenId = 8101;
-    constexpr NodeId displayId = 8102;
-    constexpr NodeId propertyWhiteListId = 8103;
-    constexpr NodeId recordWhiteListId = 8104;
-    RSLogicalDisplayRenderParams displayParams(displayId);
-    displayParams.SetScreenId(screenId);
-    RSScreenRenderParams screenParams(screenId);
-
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-
-    // A record screen ignores the screen property white list until the display snapshot is non-empty.
-    screenParams.hasWindowRecordDisplay_ = true;
-    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(
-        std::unordered_set<NodeId>{ propertyWhiteListId });
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-
-    displayParams.recordWhiteListIds_ = { recordWhiteListId };
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
-
-    // Without a record display the screen property white list applies and the snapshot is ignored.
-    displayParams.recordWhiteListIds_.clear();
-    screenParams.hasWindowRecordDisplay_ = false;
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
-
-    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(std::unordered_set<NodeId>{});
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-
-    displayParams.specialLayerManager_.SetHasSlInVisibleRect(screenId, true);
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
-
-    displayParams.specialLayerManager_.SetHasSlInVisibleRect(screenId, false);
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-}
-
-/**
- * @tc.name: GetSpecialLayerStateInSubTreeEffectiveWhiteList
- * @tc.desc: Verify the subtree query consumes the effective white list outside snapshot capture
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSSpecialLayerUtilsTest, GetSpecialLayerStateInSubTreeEffectiveWhiteList, TestSize.Level2)
-{
-    constexpr ScreenId screenId = 8201;
-    constexpr NodeId displayId = 8202;
-    constexpr NodeId recordWhiteListId = 8203;
-    // Fresh, non-snapshot render-thread state; the fixture teardown clears the capture param again.
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
-    RSUniRenderThread::ResetCaptureParam();
-    CaptureParam normalCaptureParam;
-
-    RSLogicalDisplayRenderParams displayParams(displayId);
-    displayParams.SetScreenId(screenId);
-    RSScreenRenderParams screenParams(screenId);
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-
-    screenParams.hasWindowRecordDisplay_ = true;
-    displayParams.recordWhiteListIds_ = { recordWhiteListId };
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
-        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
-
-    CaptureParam snapshotCaptureParam;
-    snapshotCaptureParam.isSnapshot_ = true;
-    RSUniRenderThread::SetCaptureParam(snapshotCaptureParam);
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-
-    displayParams.hasCaptureWindow_ = true;
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
-        DisplaySpecialLayerState::CAPTURE_WINDOW);
-
-    displayParams.hasCaptureWindow_ = false;
-    displayParams.recordWhiteListIds_.clear();
-    RSUniRenderThread::SetCaptureParam(normalCaptureParam);
-    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
-        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
-}
-
-/**
- * @tc.name: CheckSurfaceSkipSecurityDisplayGate001
- * @tc.desc: A window-record capture enables id filtering while the real output security state stays false;
- *           without the record capture the same state keeps filtering disabled
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSSpecialLayerUtilsTest, CheckSurfaceSkipSecurityDisplayGate001, TestSize.Level1)
-{
-    constexpr NodeId surfaceId = 8403;
-    constexpr NodeId otherId = 8404;
-
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
-    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
-    ASSERT_NE(params, nullptr);
-    auto& state = params->GetMutableSpecialLayerRenderParam();
-    // The real output is neither a security mirror nor a virtual screen, so ordinary filtering is off.
-    params->SetIsMirrorScreen(false);
-    params->SetSecurityDisplay(false);
-    state.securityDisplay = false;
-
-    RSSurfaceRenderParams surfaceParams(surfaceId);
-    surfaceParams.rsSurfaceNodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
-    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    WhiteListRootIdStack::ClearWhiteListRootIds();
-    RSUniRenderThread::SetCaptureParam(CaptureParam());
-
-    // Control: without a record capture the same state filters nothing.
-    state.whiteList = { otherId };
-    EXPECT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
-
-    // The record capture is the only extra switch: it turns the id filtering on for the capture.
-    CaptureParam recordCaptureParam;
-    recordCaptureParam.isWindowRecord_ = true;
-    RSUniRenderThread::SetCaptureParam(recordCaptureParam);
-    EXPECT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
-
-    // A recorded whitelist root draws under the record capture even though securityDisplay is false.
-    WhiteListRootIdStack::SetWhiteListRootId(surfaceParams.GetId());
-    EXPECT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
-
-    // The black list still outranks the record whitelist root.
-    state.blackList = { surfaceId };
-    EXPECT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
-
-    // Clearing the record capture restores the ordinary disabled state.
-    state.blackList.clear();
-    WhiteListRootIdStack::ClearWhiteListRootIds();
-    RSUniRenderThread::SetCaptureParam(CaptureParam());
-    EXPECT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
-}
-
-/**
  * @tc.name: IsWhiteListNode001
  * @tc.desc: test IsWhiteListNode for empty whiteList, non-empty whiteList without and with a recorded root id
  * @tc.type: FUNC
@@ -2695,4 +2548,152 @@ HWTEST_F(RSSpecialLayerUtilsTest, SpecialLayerRenderParamNullParams001, TestSize
     ASSERT_TRUE(RSUniRenderThread::Instance().GetWhiteList().empty());
     ASSERT_EQ(RSUniRenderThread::Instance().GetCursorMode(), RSVirtualScreenCursorMode::DEFAULT);
 }
+
+/**
+ * @tc.name: GetSpecialLayerStateInVisibleRectEffectiveWhiteList
+ * @tc.desc: Verify the visible-rect query derives the effective white list: a record screen reads only the
+ *           display snapshot and any other screen reads only the screen property white list
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, GetSpecialLayerStateInVisibleRectEffectiveWhiteList, TestSize.Level2)
+{
+    constexpr ScreenId screenId = 8101;
+    constexpr NodeId displayId = 8102;
+    constexpr NodeId propertyWhiteListId = 8103;
+    constexpr NodeId recordWhiteListId = 8104;
+    RSLogicalDisplayRenderParams displayParams(displayId);
+    displayParams.SetScreenId(screenId);
+    RSScreenRenderParams screenParams(screenId);
+
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+
+    // A record screen ignores the screen property white list until the display snapshot is non-empty.
+    screenParams.hasWindowRecordDisplay_ = true;
+    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(
+        std::unordered_set<NodeId>{ propertyWhiteListId });
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+
+    displayParams.recordWhiteListIds_ = { recordWhiteListId };
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
+
+    // Without a record display the screen property white list applies and the snapshot is ignored.
+    displayParams.recordWhiteListIds_.clear();
+    screenParams.hasWindowRecordDisplay_ = false;
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
+
+    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(std::unordered_set<NodeId>{});
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+
+    displayParams.specialLayerManager_.SetHasSlInVisibleRect(screenId, true);
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
+
+    displayParams.specialLayerManager_.SetHasSlInVisibleRect(screenId, false);
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(&displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+}
+
+/**
+ * @tc.name: GetSpecialLayerStateInSubTreeEffectiveWhiteList
+ * @tc.desc: Verify the subtree query consumes the effective white list outside snapshot capture
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, GetSpecialLayerStateInSubTreeEffectiveWhiteList, TestSize.Level2)
+{
+    constexpr ScreenId screenId = 8201;
+    constexpr NodeId displayId = 8202;
+    constexpr NodeId recordWhiteListId = 8203;
+    // Fresh, non-snapshot render-thread state; the fixture teardown clears the capture param again.
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+    RSUniRenderThread::ResetCaptureParam();
+    CaptureParam normalCaptureParam;
+
+    RSLogicalDisplayRenderParams displayParams(displayId);
+    displayParams.SetScreenId(screenId);
+    RSScreenRenderParams screenParams(screenId);
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+
+    screenParams.hasWindowRecordDisplay_ = true;
+    displayParams.recordWhiteListIds_ = { recordWhiteListId };
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
+        DisplaySpecialLayerState::HAS_SPECIAL_LAYER);
+
+    CaptureParam snapshotCaptureParam;
+    snapshotCaptureParam.isSnapshot_ = true;
+    RSUniRenderThread::SetCaptureParam(snapshotCaptureParam);
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+
+    displayParams.hasCaptureWindow_ = true;
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
+        DisplaySpecialLayerState::CAPTURE_WINDOW);
+
+    displayParams.hasCaptureWindow_ = false;
+    displayParams.recordWhiteListIds_.clear();
+    RSUniRenderThread::SetCaptureParam(normalCaptureParam);
+    EXPECT_EQ(RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(displayParams, &screenParams),
+        DisplaySpecialLayerState::NO_SPECIAL_LAYER);
+}
+
+/**
+ * @tc.name: CheckSurfaceSkipSecurityDisplayGate001
+ * @tc.desc: A window-record capture enables id filtering while the real output security state stays false;
+ *           without the record capture the same state keeps filtering disabled
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, CheckSurfaceSkipSecurityDisplayGate001, TestSize.Level1)
+{
+    constexpr NodeId surfaceId = 8403;
+    constexpr NodeId otherId = 8404;
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    ASSERT_NE(params, nullptr);
+    auto& state = params->GetMutableSpecialLayerRenderParam();
+    // The real output is neither a security mirror nor a virtual screen, so ordinary filtering is off.
+    params->SetIsMirrorScreen(false);
+    params->SetSecurityDisplay(false);
+    state.securityDisplay = false;
+
+    RSSurfaceRenderParams surfaceParams(surfaceId);
+    surfaceParams.rsSurfaceNodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    WhiteListRootIdStack::ClearWhiteListRootIds();
+    RSUniRenderThread::SetCaptureParam(CaptureParam());
+
+    // Control: without a record capture the same state filters nothing.
+    state.whiteList = { otherId };
+    EXPECT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
+
+    // The record capture is the only extra switch: it turns the id filtering on for the capture.
+    CaptureParam recordCaptureParam;
+    recordCaptureParam.isWindowRecord_ = true;
+    RSUniRenderThread::SetCaptureParam(recordCaptureParam);
+    EXPECT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
+
+    // A recorded whitelist root draws under the record capture even though securityDisplay is false.
+    WhiteListRootIdStack::SetWhiteListRootId(surfaceParams.GetId());
+    EXPECT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
+
+    // The black list still outranks the record whitelist root.
+    state.blackList = { surfaceId };
+    EXPECT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
+
+    // Clearing the record capture restores the ordinary disabled state.
+    state.blackList.clear();
+    WhiteListRootIdStack::ClearWhiteListRootIds();
+    RSUniRenderThread::SetCaptureParam(CaptureParam());
+    EXPECT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(surfaceParams, canvas));
+}
+
 } // namespace Rosen

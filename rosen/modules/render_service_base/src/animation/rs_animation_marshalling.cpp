@@ -346,11 +346,16 @@ bool RSRenderCurveAnimation::ParseParam(Parcel& parcel)
         return false;
     }
 
-    if (startValue_ && startValue_->IsDrawCmdListProperty()) {
+    if (!startValue_ || !endValue_) {
+        ROSEN_LOGE("RSRenderCurveAnimation::ParseParam, startValue or endValue is null");
+        return false;
+    }
+
+    if (startValue_->IsDrawCmdListProperty()) {
         startValue_ = startValue_->CreateSimpleProperty();
     }
 
-    if (endValue_ && endValue_->IsDrawCmdListProperty()) {
+    if (endValue_->IsDrawCmdListProperty()) {
         endValue_ = endValue_->CreateSimpleProperty();
     }
 
@@ -420,11 +425,11 @@ bool RSRenderInterpolatingSpringAnimation::ParseParam(Parcel& parcel)
         return false;
     }
 
-    if (startValue_ && startValue_->IsDrawCmdListProperty()) {
+    if (startValue_->IsDrawCmdListProperty()) {
         startValue_ = startValue_->CreateSimpleProperty();
     }
 
-    if (endValue_ && endValue_->IsDrawCmdListProperty()) {
+    if (endValue_->IsDrawCmdListProperty()) {
         endValue_ = endValue_->CreateSimpleProperty();
     }
 
@@ -463,6 +468,14 @@ bool RSRenderInterpolatingSpringAnimation::ValidateSpringParams() const
             "zeroThreshold:%{public}f response:%{public}f dampingRatio:%{public}f "
             "velocity:%{public}f amplitude:%{public}f",
             zeroThreshold_, response_, dampingRatio_, normalizedInitialVelocity_, minimumAmplitudeRatio_);
+        return false;
+    }
+    if (convergeParams_.has_value() && (!std::isfinite(convergeParams_->convergeProgressThreshold_) ||
+        convergeParams_->convergeProgressThreshold_ < 0.0f || convergeParams_->convergeProgressThreshold_ > 1.0f ||
+        !std::isfinite(convergeParams_->convergeResponseFactor_) || convergeParams_->convergeResponseFactor_ < 0.0f)) {
+        ROSEN_LOGE("RSRenderInterpolatingSpringAnimation::ParseParam, invalid convergeParams "
+            "threshold:%{public}f factor:%{public}f",
+            convergeParams_->convergeProgressThreshold_, convergeParams_->convergeResponseFactor_);
         return false;
     }
     return true;
@@ -550,6 +563,10 @@ bool RSRenderKeyframeAnimation::ParseParam(Parcel& parcel)
     for (uint32_t i = 0; i < size; i++) {
         if (!(parcel.ReadFloat(tupValue0))) {
             ROSEN_LOGE("RSRenderKeyframeAnimation::ParseParam, Unmarshalling value failed");
+            return false;
+        }
+        if (std::isnan(tupValue0) || tupValue0 < FRACTION_MIN || tupValue0 > FRACTION_MAX) {
+            ROSEN_LOGE("RSRenderKeyframeAnimation::ParseParam, invalid fraction:%{public}f", tupValue0);
             return false;
         }
         std::shared_ptr<RSRenderPropertyBase> tupValue1;
@@ -650,6 +667,12 @@ bool RSRenderPathAnimation::ParseParam(Parcel& parcel)
         ROSEN_LOGE("RSRenderPathAnimation::ParseParam, Parse PathAnimation Failed");
         return false;
     }
+    if (std::isnan(beginFraction_) || std::isnan(endFraction_) ||
+        beginFraction_ < FRACTION_MIN || endFraction_ > FRACTION_MAX || beginFraction_ > endFraction_) {
+        ROSEN_LOGE("RSRenderPathAnimation::ParseParam, invalid fraction "
+            "beginFraction:%{public}f endFraction:%{public}f", beginFraction_, endFraction_);
+        return false;
+    }
 
     std::shared_ptr<RSInterpolator> interpolator(RSInterpolator::Unmarshalling(parcel));
     if (interpolator == nullptr) {
@@ -661,6 +684,10 @@ bool RSRenderPathAnimation::ParseParam(Parcel& parcel)
             RSMarshallingHelper::Unmarshalling(parcel, endValue_) &&
             RSMarshallingHelper::UnmarshallingPidPlusId(parcel, rotationId_))) {
         ROSEN_LOGE("RSRenderPathAnimation::ParseParam, Parse values failed");
+        return false;
+    }
+    if (!startValue_ || !endValue_) {
+        ROSEN_LOGE("RSRenderPathAnimation::ParseParam, startValue or endValue is null");
         return false;
     }
     SetInterpolator(interpolator);
@@ -803,6 +830,14 @@ bool RSRenderSpringAnimation::ValidateSpringParams() const
         ROSEN_LOGE("RSRenderSpringAnimation::ParseParam, invalid parameters "
             "zeroThreshold:%{public}f response:%{public}f dampingRatio:%{public}f amplitude:%{public}f",
             zeroThreshold_, response_, dampingRatio_, minimumAmplitudeRatio_);
+        return false;
+    }
+    if (convergeParams_.has_value() && (!std::isfinite(convergeParams_->convergeProgressThreshold_) ||
+        convergeParams_->convergeProgressThreshold_ < 0.0f || convergeParams_->convergeProgressThreshold_ > 1.0f ||
+        !std::isfinite(convergeParams_->convergeResponseFactor_) || convergeParams_->convergeResponseFactor_ < 0.0f)) {
+        ROSEN_LOGE("RSRenderSpringAnimation::ParseParam, invalid convergeParams "
+            "threshold:%{public}f factor:%{public}f",
+            convergeParams_->convergeProgressThreshold_, convergeParams_->convergeResponseFactor_);
         return false;
     }
     return true;

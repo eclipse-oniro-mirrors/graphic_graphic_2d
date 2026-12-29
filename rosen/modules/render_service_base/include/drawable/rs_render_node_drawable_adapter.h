@@ -147,6 +147,7 @@ enum class DrawSkipType : uint8_t {
     BACKFACE_SKIP = 37,
     MEMORYOVER_SKIP = 38,
     REBUILDING_SKIP = 39,
+    LIVE_DIRECT_MODE = 40,
 };
 
 class RSB_EXPORT RSRenderNodeDrawableAdapter : public std::enable_shared_from_this<RSRenderNodeDrawableAdapter> {

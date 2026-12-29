@@ -511,6 +511,18 @@ void RSSurfaceOhosVulkan::CancelBufferForCurrentFrame()
     mSurfaceMap.erase(buffer);
 }
 
+void RSSurfaceOhosVulkan::ClearCachedBuffers()
+{
+    flushState_.Reset();
+    if (mNativeWindow != nullptr) {
+        for (auto* buffer : mSurfaceList) {
+            NativeWindowCancelBuffer(mNativeWindow, buffer);
+        }
+    }
+    mSurfaceMap.clear();
+    mSurfaceList.clear();
+}
+
 void RSSurfaceOhosVulkan::CancelActiveFlush()
 {
     if (!flushState_.valid) {

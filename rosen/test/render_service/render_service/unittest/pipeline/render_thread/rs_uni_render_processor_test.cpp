@@ -23,6 +23,8 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/hwc/hpae_offline/rs_hpae_offline_device.h"
 #include "feature/hwc/hpae_offline/rs_offline_processor.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 #include "feature/round_corner_display/rs_rcd_surface_render_node.h"
 #include "feature/protective_solid/rs_protective_solid_render_node.h"
 #include "limit_number.h"
@@ -4085,6 +4087,133 @@ HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirectForRenderThread_La
         auto layerSizeBefore = renderProcessor->layers_.size();
         renderProcessor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
         EXPECT_EQ(renderProcessor->layers_.size(), layerSizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen001
+ * @tc.desc: Test ProcessLiveDirectScreen when CreateLiveDirectLayer returns nullptr (no channel)
+ *           covers branch: layer == nullptr → log + return, no layer appended
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen001, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+        // No live direct channel set → CreateLiveDirectLayer returns nullptr
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen002
+ * @tc.desc: Test ProcessLiveDirectScreen when renderParams is nullptr (params null early-return)
+ *           covers CreateLiveDirectLayer branch: params == nullptr → return nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen002, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 2;
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = nullptr;
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen003
+ * @tc.desc: Test ProcessLiveDirectScreen when channel set but consumer null (consumer null early-return)
+ *           covers CreateLiveDirectLayer branch: consumer == nullptr → return nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen003, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 3;
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+        auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+        // Construct a channel without Init() → GetConsumerSurface() returns nullptr
+        RSLiveDirectConfig config;
+        config.width = 100;
+        config.height = 100;
+        auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+        params->liveDirectChannel_ = channel;
+        ASSERT_NE(params->GetLiveDirectChannel(), nullptr);
+
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen004
+ * @tc.desc: Test ProcessLiveDirectScreen success path: valid channel + buffer → layer appended, uniLayer_ set
+ *           covers branch: layer != nullptr → set uniLayer_, SetLayerMaskInfo, emplace to layers_
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen004, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 4;
+        RSScreenRenderNode initNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+        renderProcessor->Init(initNode, renderEngine);
+        // Build a real channel with a consumer surface and queue a buffer.
+        RSLiveDirectConfig config;
+        config.width = 100;
+        config.height = 100;
+        config.queueSize = 1;
+        auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+        ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+        auto consumer = channel->GetConsumerSurface();
+        ASSERT_NE(consumer, nullptr);
+        auto producer = channel->GetProducerSurface();
+        ASSERT_NE(producer, nullptr);
+        producer->SetQueueSize(1);
+
+        sptr<SurfaceBuffer> buffer;
+        sptr<SyncFence> requestFence = SyncFence::INVALID_FENCE;
+        BufferRequestConfig cfg = requestConfig;
+        ASSERT_EQ(producer->RequestBuffer(buffer, requestFence, cfg), GSERROR_OK);
+        ASSERT_NE(buffer, nullptr);
+        sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+        BufferFlushConfig flushCfg = { .damage = { .w = 100, .h = 100 } };
+        ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+        auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+        params->liveDirectChannel_ = channel;
+
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore + 1);
+        EXPECT_NE(renderProcessor->uniLayer_, nullptr);
+
+        channel->Destroy();
     }
 }
 

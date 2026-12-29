@@ -23,12 +23,15 @@
 #include "platform/drawing/rs_surface.h"
 #include "platform/ohos/backend/rs_surface_ohos_vulkan.h"
 #include "external_window.h"
+#include "ibuffer_consumer_listener.h"
 #include "iconsumer_surface.h"
+#include "window.h"
 #include "render_context/render_context.h"
 #include "transaction/rs_render_interface.h"
 #include "vulkan_context/rs_vulkan_context.h"
 #include <memory>
 #include <future>
+#include <unistd.h>
 
 using namespace testing;
 using namespace testing::ext;
@@ -96,10 +99,10 @@ public:
 // Minimal RSSurfaceOhosVulkan subclass: deriving from RSSurfaceOhosVulkan (not RSSurface)
 // makes the std::static_pointer_cast<RSSurfaceOhosVulkan> downcast inside DetachDrawable a
 // legal derived-to-base conversion instead of undefined behavior on a plain RSSurface stub.
-// CancelBufferForCurrentFrame is safe on a never-RequestFrame'd instance: it only does
-// flushState_.Reset() and then early-returns on the empty surface list, without touching
-// any NativeWindow buffer. Intentionally a distinct class from TestRSSurfaceOhosVulkan in
-// rs_canvas_modifiers_draw_test.cpp so the two TUs hold no diverging same-name definitions.
+// ClearCachedBuffers runs unconditionally in DetachDrawable and is safe on a never-RequestFrame'd
+// instance: mNativeWindow is null, so no buffer is touched. Intentionally a distinct class from
+// TestRSSurfaceOhosVulkan in rs_canvas_modifiers_draw_test.cpp so the two TUs hold no diverging
+// same-name definitions.
 class TestSurfaceOhosVulkanForDetach : public RSSurfaceOhosVulkan {
 public:
     explicit TestSurfaceOhosVulkanForDetach(const sptr<Surface>& producer) : RSSurfaceOhosVulkan(producer) {}
@@ -161,6 +164,52 @@ std::shared_ptr<TestSurfaceOhosVulkanForDetach> CreateDetachTestProducerSurface(
     sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("DetachTestSurface");
     sptr<IBufferProducer> bp = cSurface->GetProducer();
     return std::make_shared<TestSurfaceOhosVulkanForDetach>(Surface::CreateSurfaceAsProducer(bp));
+}
+
+constexpr uint32_t SINGLE_BUFFER_QUEUE_SIZE = 1;
+constexpr int32_t DETACH_TEST_REQUEST_TIMEOUT_MS = 2;
+
+// Empty consumer listener. Named distinctly from BufferConsumerListener in
+// rs_canvas_modifiers_draw_test.cpp, which is linked into the same test binary.
+class DetachTestConsumerListener : public IBufferConsumerListener {
+public:
+    void OnBufferAvailable() override {}
+};
+
+// Producer surface whose queue holds a single buffer, so a buffer can only be requested again after the
+// earlier one was cancelled. Configured like the consumer the render service creates. The consumer and its
+// listener are handed back to the caller, which must keep them alive while buffers are requested.
+// Returns the error of SetQueueSize; GSERROR_OK means the producer surface was created.
+GSError CreateSingleBufferTestProducerSurface(sptr<IConsumerSurface>& consumer,
+    sptr<IBufferConsumerListener>& listener, std::shared_ptr<TestSurfaceOhosVulkanForDetach>& producerSurface)
+{
+    consumer = IConsumerSurface::Create("DetachClearTestSurface");
+    consumer->SetDefaultUsage(BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA | BUFFER_USAGE_MEM_FB);
+    listener = new DetachTestConsumerListener();
+    consumer->RegisterConsumerListener(listener);
+    sptr<IBufferProducer> bp = consumer->GetProducer();
+    auto ret = bp->SetQueueSize(SINGLE_BUFFER_QUEUE_SIZE);
+    if (ret != GSERROR_OK) {
+        return ret;
+    }
+    producerSurface = std::make_shared<TestSurfaceOhosVulkanForDetach>(Surface::CreateSurfaceAsProducer(bp));
+    producerSurface->SetTimeOut(DETACH_TEST_REQUEST_TIMEOUT_MS);
+    return GSERROR_OK;
+}
+
+// Requests a buffer through the surface's own native window; the fence fd is closed right away.
+// ret receives the value returned by RequestNativeWindowBuffer for diagnostics.
+bool RequestBufferFromSurface(const std::shared_ptr<TestSurfaceOhosVulkanForDetach>& surface,
+    NativeWindowBuffer*& buffer, int32_t& ret)
+{
+    buffer = nullptr;
+    int32_t fenceFd = -1;
+    ret = surface->RequestNativeWindowBuffer(&buffer, MIGRATION_TEST_SURFACE_SIZE, MIGRATION_TEST_SURFACE_SIZE,
+        fenceFd, false);
+    if (fenceFd >= 0) {
+        close(fenceFd);
+    }
+    return ret == GSERROR_OK && buffer != nullptr;
 }
 } // namespace
 
@@ -356,7 +405,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutGpuContext001, T
     drawable.bufferDirty_ = false;
     drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
     drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
-    drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
     drawable.bufferRequested_ = true;
 
     auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
@@ -386,7 +436,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutDrawingSurface00
     drawable.bufferDirty_ = false;
     drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
     drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
-    drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
     drawable.bufferRequested_ = true;
 
     auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
@@ -400,15 +451,15 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutDrawingSurface00
 
 /**
  * @tc.name: DetachDrawable_SnapshotCarriedOver001
- * @tc.desc: DetachDrawable takes the carried snapshot on the drawn path (GetImage snapshot short-circuit)
+ * @tc.desc: DetachDrawable carries the pre-attached snapshot over to the detached drawable on the drawn path
  * @tc.type: FUNC
  */
 HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
-    // inert GPUContext so the drawn path reaches GetImage; the snapshot short-circuit
-    // returns before any real GPU use
+    // inert GPUContext so the drawn path reaches GetImage; GetImage returns the carried snapshot
+    // before any real GPU use, and the current implementation then reads it back and rebuilds it
     canvasModifiersDraw->canvasModifiersContext_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
     auto snapshot = CreateMigrationSnapshotImage();
     ASSERT_NE(snapshot, nullptr);
@@ -418,7 +469,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, Test
     drawable.bufferDirty_ = false;
     drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
     drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
-    drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
     drawable.bufferRequested_ = true;
     drawable.snapshotImage_ = snapshot;
 
@@ -426,8 +478,11 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, Test
 
     ASSERT_NE(detached, nullptr);
     EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
-    // the snapshot travels with the detached drawable (GetImage snapshot short-circuit)
-    EXPECT_EQ(detached->snapshotImage_, snapshot);
+    // the snapshot carried before detach is carried over to the detached drawable; the current
+    // implementation reads it back and rebuilds the image, so object identity is not asserted
+    ASSERT_NE(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached->snapshotImage_->GetWidth(), snapshot->GetWidth());
+    EXPECT_EQ(detached->snapshotImage_->GetHeight(), snapshot->GetHeight());
     // thread-bound state is stripped
     EXPECT_EQ(detached->drawingSurface_, nullptr);
     EXPECT_FALSE(detached->bufferRequested_);
@@ -437,7 +492,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, Test
 
 /**
  * @tc.name: DetachDrawable_BufferDirtySubmitsAndCancels001
- * @tc.desc: DetachDrawable submits pending buffers and cancels the current frame when bufferDirty_
+ * @tc.desc: DetachDrawable submits pending buffers and cancels the current frame when bufferDirty_, and
+ *           carries the pre-attached snapshot over to the detached drawable
  * @tc.type: FUNC
  */
 HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySubmitsAndCancels001, TestSize.Level1)
@@ -469,7 +525,11 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySubmitsAndCancels
     // the bufferDirty_ branch ran: pending submit + frame cancel executed without crash,
     // then bufferDirty_ was reset
     EXPECT_FALSE(detached->bufferDirty_);
-    EXPECT_EQ(detached->snapshotImage_, snapshot);
+    // the snapshot carried before detach is carried over to the detached drawable; the current
+    // implementation reads it back and rebuilds the image, so object identity is not asserted
+    ASSERT_NE(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached->snapshotImage_->GetWidth(), snapshot->GetWidth());
+    EXPECT_EQ(detached->snapshotImage_->GetHeight(), snapshot->GetHeight());
     EXPECT_EQ(detached->drawingSurface_, nullptr);
     EXPECT_FALSE(detached->bufferRequested_);
     EXPECT_GT(canvasModifiersDraw->lastGpuContextActiveTime_, 0);
@@ -550,7 +610,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnZeroSizeSkipsSnapshot00
     drawable.bufferDirty_ = false;
     drawable.width_ = 0;
     drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
-    drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
     // zero height: the size guard fails at height
     auto& drawable2 = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID + 1];
     drawable2.nodeId_ = MIGRATION_TEST_NODE_ID + 1;
@@ -558,7 +619,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnZeroSizeSkipsSnapshot00
     drawable2.bufferDirty_ = false;
     drawable2.width_ = MIGRATION_TEST_SURFACE_SIZE;
     drawable2.height_ = 0;
-    drawable2.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+    drawable2.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable2.producerSurface_, nullptr);
 
     auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
     auto detached2 = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID + 1);
@@ -602,6 +664,55 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySkipsSubmitOnNull
     EXPECT_FALSE(detached->bufferDirty_);
     EXPECT_EQ(detached->drawingSurface_, nullptr);
     EXPECT_GT(canvasModifiersDraw->lastGpuContextActiveTime_, 0);
+}
+
+/**
+ * @tc.name: DetachDrawable_ClearsCachedBuffers001
+ * @tc.desc: DetachDrawable drops the drawing surfaces cached in the producer surface and cancels the
+ *           unsubmitted buffer even when bufferDirty_ is false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_ClearsCachedBuffers001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    // the consumer and its listener must outlive every buffer request through the producer surface
+    sptr<IConsumerSurface> consumer;
+    sptr<IBufferConsumerListener> listener;
+    std::shared_ptr<TestSurfaceOhosVulkanForDetach> producerSurface;
+    auto queueRet = CreateSingleBufferTestProducerSurface(consumer, listener, producerSurface);
+    ASSERT_EQ(queueRet, GSERROR_OK) << "set queue size of the single-buffer surface failed, ret=" << queueRet;
+    ASSERT_NE(producerSurface, nullptr);
+    // Same state RequestFrame leaves without a GPU: one requested, unsubmitted buffer and a drawing
+    // surface (raster, not GPU-backed) cached for it.
+    producerSurface->mNativeWindow = CreateNativeWindowFromSurface(&producerSurface->producer_);
+    NativeWindowBuffer* buffer = nullptr;
+    int32_t requestRet = 0;
+    ASSERT_TRUE(RequestBufferFromSurface(producerSurface, buffer, requestRet))
+        << "request buffer in prepare stage failed, ret=" << requestRet;
+    producerSurface->mSurfaceMap[buffer].drawingSurface = Drawing::Surface::MakeRasterN32Premul(
+        MIGRATION_TEST_SURFACE_SIZE, MIGRATION_TEST_SURFACE_SIZE);
+    producerSurface->mSurfaceList.emplace_back(buffer);
+    ASSERT_EQ(producerSurface->mSurfaceMap.size(), 1u);
+    ASSERT_EQ(producerSurface->mSurfaceList.size(), 1u);
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = false;
+    // bufferDirty_ stays false: the clearing must not depend on it
+    drawable.bufferDirty_ = false;
+    drawable.producerSurface_ = producerSurface;
+
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+
+    ASSERT_NE(detached, nullptr);
+    // the producer surface travels with the drawable, now without cached drawing surfaces
+    EXPECT_EQ(detached->producerSurface_, producerSurface);
+    EXPECT_TRUE(producerSurface->mSurfaceMap.empty());
+    EXPECT_TRUE(producerSurface->mSurfaceList.empty());
+    // the unsubmitted buffer was cancelled back to the single-buffer queue, so it can be requested again
+    ASSERT_TRUE(RequestBufferFromSurface(producerSurface, buffer, requestRet))
+        << "request buffer after DetachDrawable failed, ret=" << requestRet;
+    NativeWindowCancelBuffer(producerSurface->mNativeWindow, buffer);
 }
 
 /**
@@ -702,6 +813,43 @@ HWTEST_F(RSCanvasModifiersDrawTest2, AttachDrawable_StoresAndRebinds001, TestSiz
     EXPECT_EQ(stub2->setRenderContextCount_, 1);
     // stop the worker thread started by the clean-free-buffers repost inside AttachDrawable
     canvasModifiersDraw->Destroy();
+}
+
+/**
+ * @tc.name: DetachDrawable_GetBitmapFails001
+ * @tc.desc: DetachDrawable carries no snapshot image and still strips thread-bound state when GetBitmap
+ *           fails because the gpuContext is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_GetBitmapFails001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = true;
+    drawable.bufferDirty_ = false;
+    drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
+    // OhosVulkan-derived surface; bufferDirty_=false, so the frame-cancel downcast is never reached
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
+    drawable.drawingSurface_ = Drawing::Surface::MakeRasterN32Premul(MIGRATION_TEST_SURFACE_SIZE,
+        MIGRATION_TEST_SURFACE_SIZE);
+    ASSERT_NE(drawable.drawingSurface_, nullptr);
+    // gpuContext_ is never set: GetImage returns null on its gpuContext guard, so GetBitmap fails
+    ASSERT_NE(canvasModifiersDraw->canvasModifiersContext_, nullptr);
+    ASSERT_EQ(canvasModifiersDraw->canvasModifiersContext_->gpuContext_, nullptr);
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+    ASSERT_NE(detached, nullptr);
+    // the node was removed from drawableMap_
+    EXPECT_EQ(canvasModifiersDraw->drawableMap_.count(MIGRATION_TEST_NODE_ID), 0);
+    // GetBitmap failed, so the moved drawable carries no snapshot image
+    EXPECT_EQ(detached->snapshotImage_, nullptr);
+    // thread-bound state is still stripped although the snapshot failed
+    EXPECT_EQ(detached->drawingSurface_, nullptr);
+    EXPECT_FALSE(detached->bufferRequested_);
+    EXPECT_FALSE(detached->bufferDirty_);
 }
 } // namespace Rosen
 } // namespace OHOS

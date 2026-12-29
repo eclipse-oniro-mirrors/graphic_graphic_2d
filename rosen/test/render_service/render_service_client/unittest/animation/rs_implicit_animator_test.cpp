@@ -14,6 +14,8 @@
  */
 
 #include "gtest/gtest.h"
+#include <cmath>
+#include <limits>
 #include "animation/rs_animation.h"
 #include "animation/rs_implicit_animator.h"
 #include <sys/types.h>
@@ -310,6 +312,39 @@ HWTEST_F(RSImplicitAnimatorTest, CloseImplicitAnimation006, TestSize.Level1)
     auto result = rsImplicitAnimator.CloseImplicitAnimation();
 
     GTEST_LOG_(INFO) << "RSImplicitAnimatorTest CloseImplicitAnimation006 end";
+}
+
+HWTEST_F(RSImplicitAnimatorTest, ApplyAnimationSpeedMultiplierNaNTest, Level1)
+{
+    RSImplicitAnimator rsImplicitAnimator;
+    rsImplicitAnimator.ApplyAnimationSpeedMultiplier(std::numeric_limits<float>::quiet_NaN());
+    ASSERT_TRUE(std::fabs(rsImplicitAnimator.speedMultiplier_ - 1.0f) < 1e-6f);
+    rsImplicitAnimator.ApplyAnimationSpeedMultiplier(std::numeric_limits<float>::infinity());
+    ASSERT_TRUE(std::fabs(rsImplicitAnimator.speedMultiplier_ - 1.0f) < 1e-6f);
+}
+
+HWTEST_F(RSImplicitAnimatorTest, EstimateAnimationDurationClamped001, Level1)
+{
+    RSImplicitAnimator rsImplicitAnimator;
+    RSAnimationTimingProtocol protocol;
+    protocol.SetDuration(100000000);
+    protocol.SetRepeatCount(1);
+    protocol.SetSpeed(1.0f);
+    RSAnimationTimingCurve curve = RSAnimationTimingCurve::LINEAR;
+    float result = rsImplicitAnimator.EstimateAnimationDuration(protocol, curve);
+    EXPECT_FLOAT_EQ(result, 86400000.0f);
+}
+
+HWTEST_F(RSImplicitAnimatorTest, EstimateAnimationDurationNonFinite001, Level1)
+{
+    RSImplicitAnimator rsImplicitAnimator;
+    RSAnimationTimingProtocol protocol;
+    protocol.SetDuration(std::numeric_limits<int32_t>::max());
+    protocol.SetRepeatCount(std::numeric_limits<int32_t>::max());
+    protocol.SetSpeed(1e-30f);
+    RSAnimationTimingCurve curve = RSAnimationTimingCurve::LINEAR;
+    float result = rsImplicitAnimator.EstimateAnimationDuration(protocol, curve);
+    EXPECT_FLOAT_EQ(result, 0.0f);
 }
 
 }

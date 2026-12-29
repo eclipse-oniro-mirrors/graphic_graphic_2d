@@ -311,7 +311,13 @@ void RSScreenRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
     targetScreenParams->layerSkipContext_ = layerSkipContext_;
     targetScreenParams->hasForceHwcHdrSurface_ = hasForceHwcHdrSurface_;
     targetScreenParams->rotation_ = rotation_;
+    targetScreenParams->isLiveDirectMode_ = isLiveDirectMode_;
+    targetScreenParams->liveDirectChannel_ = liveDirectChannel_;
     targetScreenParams->hasPrivacyLayer_ = hasPrivacyLayer_;
+    if (needRotationRestore_) {
+        targetScreenParams->needRotationRestore_ = true;
+        needRotationRestore_ = false;
+    }
 
     RSRenderParams::OnSync(target);
 }
