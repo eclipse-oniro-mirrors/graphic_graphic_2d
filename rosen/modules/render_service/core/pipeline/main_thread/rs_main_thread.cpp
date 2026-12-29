@@ -82,6 +82,7 @@
 #endif
 #include "feature/hpae/rs_hpae_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "feature/livedirect/rs_live_direct_service.h"
 #include "frame_report.h"
 #include "gfx/performance/rs_perfmonitor_reporter.h"
 #include "gpuComposition/rs_gpu_cache_manager.h"
@@ -6514,6 +6515,9 @@ void RSMainThread::DestroyScreenNode(ScreenId screenId)
     });
     if (screenNode == nullptr) {
         return;
+    }
+    if (UNLIKELY(screenNode->GetLiveDirectChannel() != nullptr)) {
+        RSLiveDirectService::Instance().OnScreenDestroyed(screenNode);
     }
     ScreenSpecialLayerInfo::ClearByScreenId(screenId);
     screenNode->ResetMirrorSource();
