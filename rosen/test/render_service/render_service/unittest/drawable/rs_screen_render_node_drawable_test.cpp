@@ -17,6 +17,9 @@
 
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
+#include "feature/livedirect/rs_live_direct_screen_helper.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "graphic_feature_param_manager.h"
 #include "gtest/gtest.h"
@@ -40,6 +43,7 @@
 #include "platform/drawing/rs_surface_converter.h"
 #include "render/rs_pixel_map_util.h"
 #include "pipeline/rs_test_util.h"
+#include "platform/drawing/rs_surface.h"
 #include "screen_manager/rs_screen.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
@@ -59,6 +63,26 @@ constexpr NodeId DEFAULT_ID = 0xFFFF;
 constexpr ScreenId DEFAULT_SCREEN_ID = 0xFFFF;
 constexpr NodeId DEFAULT_SURFACE_NODE_ID = 10;
 constexpr NodeId DEFAULT_RENDER_NODE_ID = 11;
+
+class MockRSSurface : public RSSurface {
+public:
+    bool IsValid() const override { return false; }
+    void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+    std::unique_ptr<RSSurfaceFrame> RequestFrame(
+        int32_t width, int32_t height, uint64_t uiTimestamp, bool useAFBC, bool isProtected) override
+    {
+        return nullptr;
+    }
+    bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
+    std::shared_ptr<RenderContext> GetRenderContext() override { return nullptr; }
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override {}
+    GraphicColorGamut GetColorSpace() const override { return GRAPHIC_COLOR_GAMUT_SRGB; }
+    void SetColorSpace(GraphicColorGamut colorSpace) override {}
+    uint32_t GetQueueSize() const override { return 0; }
+    void ClearBuffer() override {}
+    void ClearAllBuffer() override {}
+    void ResetBufferAge() override {}
+};
 } // namespace
 class RSScreenRenderNodeDrawableTest : public testing::Test {
 public:
@@ -2784,6 +2808,193 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameWithInterpolationEnabled, T
 
     ASSERT_TRUE(WriteAndLoadInterpUtConfig(false));
     CleanUpUniRenderEngine();
+}
+
+/**
+ * @tc.name: ForceReleaseSurface001
+ * @tc.desc: Test ForceReleaseSurface when surfaceCreated_ is false (early return, no-op)
+ *           covers branch: !surfaceCreated_ → return at line 1263
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, ForceReleaseSurface001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    screenDrawable_->surfaceCreated_ = false;
+    screenDrawable_->surface_ = nullptr;
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->isLiveDirectMode_ = true;
+    EXPECT_NO_FATAL_FAILURE(RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+}
+
+/**
+ * @tc.name: ForceReleaseSurface002
+ * @tc.desc: Test ForceReleaseSurface when surfaceCreated_ is true and surfaceHandler_ is nullptr
+ *           covers branch: surfaceCreated_ true, surfaceHandler_ nullptr (skip SetConsumer)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, ForceReleaseSurface002, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+    screenDrawable_->surfaceHandler_ = nullptr;
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->isLiveDirectMode_ = true;
+    EXPECT_NO_FATAL_FAILURE(RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+    EXPECT_EQ(screenDrawable_->surface_, nullptr);
+    EXPECT_EQ(screenDrawable_->consumerListener_, nullptr);
+}
+
+/**
+ * @tc.name: ForceReleaseSurface003
+ * @tc.desc: Test ForceReleaseSurface when surfaceCreated_ is true and surfaceHandler_ is non-null
+ *           covers success path: release surface, SetConsumer(nullptr), clear listener, reset flag
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, ForceReleaseSurface003, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+    screenDrawable_->surfaceHandler_ = std::make_shared<RSSurfaceHandler>(DEFAULT_ID);
+    ASSERT_NE(screenDrawable_->surfaceHandler_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->isLiveDirectMode_ = true;
+    EXPECT_NO_FATAL_FAILURE(RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+    EXPECT_EQ(screenDrawable_->surface_, nullptr);
+    EXPECT_EQ(screenDrawable_->consumerListener_, nullptr);
+}
+
+/**
+ * @tc.name: OnDraw_LiveDirectMode001
+ * @tc.desc: Test OnDraw when IsLiveDirectMode() is true (commit field)
+ *           covers new branch: params->IsLiveDirectMode() → SetDrawSkipType(LIVE_DIRECT_MODE) + return false
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_LiveDirectMode001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    // Set commit-side field directly (bypass staging/OnSync)
+    params->isLiveDirectMode_ = true;
+    params->childDisplayCount_ = 1;
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+
+    Drawing::Canvas canvas;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->OnDraw(canvas));
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::LIVE_DIRECT_MODE);
+
+    // restore
+    params->isLiveDirectMode_ = false;
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: OnDraw_LiveDirectMode002
+ * @tc.desc: Test OnDraw when IsLiveDirectMode() is false but childDisplayCount > 0
+ *           covers branch NOT taken: live direct early-return skipped, proceeds to child display check
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_LiveDirectMode002, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = false;
+    params->childDisplayCount_ = 1;
+    // Set surfaceCreated_ so HandleBufferLifecycle is a no-op, ensuring line 603 false branch is reached
+    screenDrawable_->surfaceCreated_ = true;
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+
+    Drawing::Canvas canvas;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->OnDraw(canvas));
+    EXPECT_NE(screenDrawable_->GetDrawSkipType(), DrawSkipType::LIVE_DIRECT_MODE);
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: OnDraw_LiveDirectMode003
+ * @tc.desc: Test OnDraw when IsLiveDirectMode() is true and surface is created
+ *           covers: HandleBufferLifecycle releases surface then PrepareForDraw returns LIVE_DIRECT_MODE
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_LiveDirectMode003, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = true;
+    params->childDisplayCount_ = 1;
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+
+    Drawing::Canvas canvas;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->OnDraw(canvas));
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::LIVE_DIRECT_MODE);
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+
+    // restore
+    params->isLiveDirectMode_ = false;
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: HandleBufferLifecycle_ReleasePath001
+ * @tc.desc: Test HandleBufferLifecycle when IsLiveDirectMode true and surface created → releases surface
+ *           covers branch: isLiveDirectCommit && isSurfaceCreated → ForceReleaseSurface
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, HandleBufferLifecycle_ReleasePath001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = true;
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+
+    EXPECT_NO_FATAL_FAILURE(
+        RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+
+    params->isLiveDirectMode_ = false;
+}
+
+/**
+ * @tc.name: HandleBufferLifecycle_NoOp001
+ * @tc.desc: Test HandleBufferLifecycle when IsLiveDirectMode false and surface not created (no-op).
+ *           Exiting live direct no longer rebuilds the surface here, so the state stays untouched.
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, HandleBufferLifecycle_NoOp001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = false;
+    screenDrawable_->surfaceCreated_ = false;
+    screenDrawable_->surface_ = nullptr;
+
+    EXPECT_NO_FATAL_FAILURE(
+        RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+    EXPECT_EQ(screenDrawable_->surface_, nullptr);
 }
 
 namespace {
