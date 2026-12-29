@@ -94,7 +94,7 @@ private:
     std::string GetAnimationTypeString(ImplicitAnimationParamType type) const;
     std::string GetNodeTypeString(RSUINodeType type) const;
 
-    static bool isDebugEnabled_;
+    static std::atomic<bool> isDebugEnabled_;
     static std::atomic<bool> isTestModeEnabled_;
 };
 } // namespace Rosen

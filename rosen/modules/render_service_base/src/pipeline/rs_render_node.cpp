@@ -4284,7 +4284,7 @@ void RSRenderNode::OnTreeStateChanged()
         ClearNeverOnTree();
     }
     if (!isOnTheTree_) {
-        startingWindowFlag_ = false;
+        SetStartingWindowFlag(false);
         HandleStagingUECChildren();
     }
     if (isOnTheTree_) {
@@ -4345,11 +4345,25 @@ bool RSRenderNode::HasDisappearingTransition(bool recursive) const
     if (recursive == false) {
         return false;
     }
+    constexpr int32_t MAX_DISAPPEARING_TRANSITION_DEPTH = 8192;
+    int32_t depth = 0;
     auto parent = GetParent().lock();
-    if (parent == nullptr) {
-        return false;
+    while (parent != nullptr) {
+        if (depth >= MAX_DISAPPEARING_TRANSITION_DEPTH) {
+            RS_LOGE_LIMIT(__func__, __line__, "parent chain depth exceeds limit(%{public}d), "
+                "stop searching, nodeId:%{public}" PRIu64, MAX_DISAPPEARING_TRANSITION_DEPTH, GetId());
+            return false;
+        }
+        if (!parent->isOnTheTree_) {
+            return false;
+        }
+        if (parent->disappearingTransitionCount_ > 0) {
+            return true;
+        }
+        parent = parent->GetParent().lock();
+        ++depth;
     }
-    return parent->HasDisappearingTransition(true);
+    return false;
 }
 
 RSRenderNode::ChildrenListSharedPtr RSRenderNode::GetChildren() const

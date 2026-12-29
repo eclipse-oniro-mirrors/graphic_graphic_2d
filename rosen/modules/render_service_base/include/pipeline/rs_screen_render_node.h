@@ -45,6 +45,7 @@ namespace Rosen {
 class RSSurfaceRenderNode;
 class RSLogicalDisplayRenderNode;
 class RSDynamicLayerSkipController;
+class RSLiveDirectChannel;
 typedef void (*ReleaseDmaBufferTask)(uint64_t);
 
 class RSB_EXPORT RSScreenRenderNode : public RSRenderNode {
@@ -612,6 +613,16 @@ public:
     void SetBootAnimation(bool isBootAnimation) override;
     bool GetBootAnimation() const override;
 
+    void SetLiveDirectChannel(const std::shared_ptr<RSLiveDirectChannel>& channel)
+    {
+        liveDirectChannel_ = channel;
+    }
+
+    std::shared_ptr<RSLiveDirectChannel> GetLiveDirectChannel() const
+    {
+        return liveDirectChannel_;
+    }
+
 protected:
     void OnSync() override;
 private:
@@ -714,6 +725,9 @@ private:
 
     std::unordered_map<NodeId, uint32_t> displayHDRStatusMap_ = {};
     std::unordered_map<NodeId, std::weak_ptr<RSSurfaceRenderNode>> hdrForceHwcNodes_ = {};
+
+    // Live direct channel for bypass rendering
+    std::shared_ptr<RSLiveDirectChannel> liveDirectChannel_ = nullptr;
 };
 } // namespace Rosen
 } // namespace OHOS

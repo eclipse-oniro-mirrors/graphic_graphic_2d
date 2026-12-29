@@ -97,8 +97,8 @@ private:
     std::vector<std::shared_ptr<Media::PixelMap>> editablePixelMapCacheToRelease_;
     std::mutex uniqueIdListMutex_;
     std::list<uint64_t> uniqueIdList_;
-    std::unordered_map<NodeId, ImageContent> rsImageInfoMap;
     std::mutex rsImageInfoMapMutex_;
+    std::unordered_map<NodeId, ImageContent> rsImageInfoMap;
 };
 } // namespace Rosen
 } // namespace OHOS

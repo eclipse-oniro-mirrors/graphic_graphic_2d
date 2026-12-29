@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_FRACTION_H
 
 #include "atomic"
+#include <cmath>
 
 #include "animation/rs_animation_timing_protocol.h"
 #include "common/rs_macros.h"
@@ -79,9 +80,12 @@ public:
     bool GetGroupAutoReverse() const { return groupAutoReverse_; }
     void SetGroupRepeatCount(int repeatCount) { groupRepeatCount_ = repeatCount; }
     int GetGroupRepeatCount() const { return groupRepeatCount_; }
+    void SetGroupSpeed(float speed) { groupSpeed_ = std::isfinite(speed) ? speed : 1.0f; }
+    float GetGroupSpeed() const { return groupSpeed_; }
     void SetGroupAnimationChild(bool isChild) { isGroupAnimationChild_ = isChild; }
 
 private:
+    float GetEffectiveSpeed() const;
     bool IsInRepeat() const;
     bool IsFinished(bool isCustom) const;
     void UpdateReverseState(bool finish);
@@ -110,6 +114,9 @@ private:
     bool groupAutoReverse_ { false };
     // Group animator's repeatCount, used to determine final position
     int groupRepeatCount_ { 0 };
+    // Group animator's speed, multiplied with child's own speed_ for effective playback speed.
+    // Stored separately to avoid compounding on repeated AddAnimations calls.
+    float groupSpeed_ { 1.0f };
     bool isGroupAnimationChild_ { false };
 };
 } // namespace Rosen

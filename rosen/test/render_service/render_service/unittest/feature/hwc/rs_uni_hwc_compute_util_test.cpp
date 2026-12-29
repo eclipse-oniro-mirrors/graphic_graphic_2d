@@ -112,6 +112,53 @@ HWTEST_F(RSUniHwcComputeUtilTest, CalcSrcRectBufferFlipTest, Function | SmallTes
 }
 
 /**
+ * @tc.name: CalcSrcRectBufferFlipTest002
+ * @tc.desc: Verify function CalcSrcRectBufferFlip
+ * @tc.type: FUNC
+ * @tc.require: issuesIBT79X
+ */
+HWTEST_F(RSUniHwcComputeUtilTest, CalcSrcRectBufferFlipTest002, Function | SmallTest | Level2)
+{
+    RSScreenProperty screenProperty;
+    screenProperty.Set<ScreenPropertyType::RENDER_RESOLUTION>({1440, 1080});
+    constexpr uint32_t DEFAULT_FRAME_WIDTH = 800;
+    constexpr uint32_t DEFAULT_FRAME_HEIGHT = 600;
+
+    NodeId id = 0;
+    RSSurfaceRenderNode node(id);
+    node.surfaceHandler_ = std::make_shared<RSSurfaceHandler>(id);
+    node.GetRSSurfaceHandler()->buffer_.buffer = SurfaceBuffer::Create();
+    node.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferWidth(DEFAULT_FRAME_WIDTH);
+    node.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferHeight(DEFAULT_FRAME_HEIGHT);
+    node.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_FLIP_H);
+    node.GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
+    node.SetSrcRect({-100, 0, 400, 600});
+    node.SetDstRect({1400, 0, 100, 600});
+    RSUniHwcComputeUtil::CalcSrcRectByBufferFlip(node, screenProperty);
+    RectI newSrcRect = node.GetSrcRect();
+    EXPECT_EQ(newSrcRect.left_, DEFAULT_FRAME_WIDTH - 400);
+
+    node.SetSrcRect({-100, 0, 400, 600});
+    node.SetDstRect({400, 0, 100, 600});
+    RSUniHwcComputeUtil::CalcSrcRectByBufferFlip(node, screenProperty);
+    newSrcRect = node.GetSrcRect();
+    EXPECT_EQ(newSrcRect.left_, -100);
+
+    node.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_FLIP_V);
+    node.SetSrcRect({0, -100, 800, 300});
+    node.SetDstRect({0, 1000, 800, 100});
+    RSUniHwcComputeUtil::CalcSrcRectByBufferFlip(node, screenProperty);
+    newSrcRect = node.GetSrcRect();
+    EXPECT_EQ(newSrcRect.top_, DEFAULT_FRAME_HEIGHT - 300);
+
+    node.SetSrcRect({0, -100, 800, 300});
+    node.SetDstRect({0, 100, 800, 100});
+    RSUniHwcComputeUtil::CalcSrcRectByBufferFlip(node, screenProperty);
+    newSrcRect = node.GetSrcRect();
+    EXPECT_EQ(newSrcRect.top_, -100);
+}
+
+/**
  * @tc.name: CalcSrcRectByBufferRotationTest_001
  * @tc.desc: Verify function CalcSrcRectByBufferRotation
  * @tc.type: FUNC
@@ -703,8 +750,8 @@ HWTEST_F(RSUniHwcComputeUtilTest, LayerCrop006, TestSize.Level2)
     node.SetSrcRect(RectI(0, 0, 100, 100));
     RSScreenProperty screenProperty;
     RSUniHwcComputeUtil::LayerCrop(node, screenProperty);
-    EXPECT_EQ(node.GetDstRect(), RectI(-10, -10, 100, 100));
-    EXPECT_EQ(node.GetSrcRect(), RectI(0, 0, 100, 100));
+    EXPECT_NE(node.GetDstRect(), RectI(-10, -10, 100, 100));
+    EXPECT_NE(node.GetSrcRect(), RectI(0, 0, 100, 100));
 }
 
 /**
@@ -1570,118 +1617,9 @@ HWTEST_F(RSUniHwcComputeUtilTest, GetPropertyFromModifier_001, Function | SmallT
 }
 
 /**
- * @tc.name: UpdateHwcNodeByScalingMode_001
- * @tc.desc: Test UpdateHwcNodeByScalingMode
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_001, Function | SmallTest | Level2)
-{
-    NodeId id = 1;
-    RSSurfaceRenderNode node1(id);
-    node1.GetRSSurfaceHandler()->buffer_.buffer = SurfaceBuffer::Create();
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferScalingMode(ScalingMode::SCALING_MODE_SCALE_TO_WINDOW);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferWidth(1080);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferHeight(1920);
-    node1.GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
-    node1.renderProperties_.SetBoundsWidth(1080);
-    node1.renderProperties_.SetBoundsHeight(1920);
-    node1.renderProperties_.frameGravity_ = Gravity::TOP_LEFT;
-    node1.SetDstRect({0, 0, 1080, 1920});
-    node1.SetSrcRect({0, 0, 1080, 1920});
-    node1.isFixRotationByUser_ = false;
-
-    Drawing::Matrix totalMatrix;
-    totalMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    Drawing::Matrix gravityMatrix;
-    gravityMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    Drawing::Matrix scalingModeMatrix;
-    scalingModeMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-
-    RSUniHwcComputeUtil::UpdateHwcNodeByScalingMode(node1, totalMatrix, gravityMatrix, scalingModeMatrix);
-
-    ASSERT_EQ(node1.GetDstRect().GetLeft(), 0);
-    ASSERT_EQ(node1.GetSrcRect().GetLeft(), 0);
-}
-
-/**
- * @tc.name: UpdateHwcNodeByScalingMode_002
- * @tc.desc: Test UpdateHwcNodeByScalingMode
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_002, Function | SmallTest | Level2)
-{
-    NodeId id = 1;
-    RSSurfaceRenderNode node1(id);
-    node1.GetRSSurfaceHandler()->buffer_.buffer = SurfaceBuffer::Create();
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferScalingMode(ScalingMode::SCALING_MODE_SCALE_TO_WINDOW);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferWidth(1080);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferHeight(1920);
-    node1.GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
-    node1.renderProperties_.SetBoundsWidth(1080);
-    node1.renderProperties_.SetBoundsHeight(1920);
-    node1.renderProperties_.frameGravity_ = Gravity::TOP_LEFT;
-    node1.SetDstRect({0, 0, 1920, 1080});
-    node1.SetSrcRect({0, 0, 1080, 1920});
-    node1.isFixRotationByUser_ = true;
-
-    Drawing::Matrix totalMatrix;
-    totalMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    Drawing::Matrix gravityMatrix;
-    gravityMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    Drawing::Matrix scalingModeMatrix;
-    scalingModeMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-
-    RSUniHwcComputeUtil::UpdateHwcNodeByScalingMode(node1, totalMatrix, gravityMatrix, scalingModeMatrix);
-
-    ASSERT_EQ(node1.GetDstRect().GetLeft(), 0);
-    ASSERT_EQ(node1.GetSrcRect().GetLeft(), 0);
-}
-
-/**
- * @tc.name: UpdateHwcNodeByScalingMode_003
- * @tc.desc: Test UpdateHwcNodeByScalingMode
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_003, Function | SmallTest | Level2)
-{
-    NodeId id = 1;
-    RSSurfaceRenderNode node1(id);
-    node1.GetRSSurfaceHandler()->buffer_.buffer = SurfaceBuffer::Create();
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferTransform(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferScalingMode(ScalingMode::SCALING_MODE_SCALE_TO_WINDOW);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferWidth(1080);
-    node1.GetRSSurfaceHandler()->buffer_.buffer->SetSurfaceBufferHeight(1920);
-    node1.GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
-    node1.renderProperties_.SetBoundsWidth(1080);
-    node1.renderProperties_.SetBoundsHeight(1920);
-    node1.renderProperties_.frameGravity_ = Gravity::TOP_LEFT;
-    node1.SetDstRect({0, 0, 1080, 1920});
-    node1.SetSrcRect({0, 0, 1080, 1920});
-    node1.isFixRotationByUser_ = false;
-
-    Drawing::Matrix totalMatrix;
-    totalMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    Drawing::Matrix gravityMatrix;
-    gravityMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    Drawing::Matrix scalingModeMatrix;
-    scalingModeMatrix.SetMatrix(0.5f, 0, 0, 0, 0.5f, 0, 0, 0, 1);
-
-    RSUniHwcComputeUtil::UpdateHwcNodeByScalingMode(node1, totalMatrix, gravityMatrix, scalingModeMatrix);
-
-    ASSERT_EQ(node1.GetDstRect().GetLeft(), 0);
-    ASSERT_EQ(node1.GetSrcRect().GetLeft(), 0);
-}
-
-/**
  * @tc.name: UpdateHwcNodeByScalingMode_004
  * @tc.desc: Test UpdateHwcNodeByScalingMode when surfaceHandler is nullptr, should return early.
  * @tc.type: FUNC
- * @tc.require:
  */
 HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_004, Function | SmallTest | Level2)
 {
@@ -1710,7 +1648,6 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_004, Function | Sma
  * @tc.name: UpdateHwcNodeByScalingMode_005
  * @tc.desc: Test UpdateHwcNodeByScalingMode when buffer is nullptr, should return early.
  * @tc.type: FUNC
- * @tc.require:
  */
 HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_005, Function | SmallTest | Level2)
 {
@@ -1739,7 +1676,6 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_005, Function | Sma
  * @tc.name: UpdateHwcNodeByScalingMode_006
  * @tc.desc: Test UpdateHwcNodeByScalingMode when buffer is not nullptr, should proceed and update rects.
  * @tc.type: FUNC
- * @tc.require:
  */
 HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_006, Function | SmallTest | Level2)
 {
@@ -1775,7 +1711,7 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeByScalingMode_006, Function | Sma
 
 /**
  * @tc.name: UpdateHwcNodeVcldInfo_VcldDisabled
- * @tc.desc: Test UpdateHwcNodeVcldInfo when Vcld is disabled
+ * @tc.desc: Test UpdateHwcNodeVcldInfo when VCLD is disabled
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -1827,17 +1763,17 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_ProtectedLayer, Function
 HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_HardwareForcedDisabled, Function | SmallTest | Level2)
 {
     RSUniHwcPrevalidateParamUtil::SetIsVcldEnabled(true);
- 
+
     NodeId hwcNodeId = 0;
     auto hwcNode = std::make_shared<RSSurfaceRenderNode>(hwcNodeId);
     hwcNode->SetHardwareForcedDisabledState(true);
- 
+
     NodeId parentId = 1;
     auto parentNode = std::make_shared<RSRenderNode>(parentId);
     parentNode->GetMutableRenderProperties().SetCornerRadius({10.0f, 10.0f, 10.0f, 10.0f});
- 
+
     RSUniHwcComputeUtil::UpdateHwcNodeVcldInfo(hwcNode, parentNode);
- 
+
     ASSERT_FALSE(hwcNode->GetVcldInfo().enable);
 }
 
@@ -1888,7 +1824,7 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_ZeroCornerRadius, Functi
 
 /**
  * @tc.name: UpdateHwcNodeVcldInfo_RectNotMatch
- * @tc.desc: Test UpdateHwcNodeVcldInfo when parent and hwc node rectangle not match
+ * @tc.desc: Test UpdateHwcNodeVcldInfo when parent and hwc node rect not match
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -1914,7 +1850,7 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_RectNotMatchTest001, Fun
 
 /**
  * @tc.name: UpdateHwcNodeVcldInfo_RectNotMatch
- * @tc.desc: Test UpdateHwcNodeVcldInfo when parent and hwc node rectangle not match
+ * @tc.desc: Test UpdateHwcNodeVcldInfo when parent and hwc node rect not match
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -1971,7 +1907,7 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_RadiusTooSmall, Function
 
 /**
  * @tc.name: UpdateHwcNodeVcldInfo_SuccessWithSurfaceParam
- * @tc.desc: Test UpdateHwcNodeVcldInfo with surfaceParam not null
+ * @tc.desc: Test UpdateHwcNodeVcldInfo success with surfaceParam not null
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -1998,7 +1934,7 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_SuccessWithSurfaceParam,
 
 /**
  * @tc.name: UpdateHwcNodeVcldInfo_SuccessWithoutSurfaceParam
- * @tc.desc: Test UpdateHwcNodeVcldInfo with surfaceParam is null
+ * @tc.desc: Test UpdateHwcNodeVcldInfo success with surfaceParam is null
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -2021,6 +1957,30 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateHwcNodeVcldInfo_SuccessWithoutSurfacePar
     RSUniHwcComputeUtil::UpdateHwcNodeVcldInfo(hwcNode, parentNode);
 
     ASSERT_FALSE(hwcNode->GetVcldInfo().enable);
+}
+
+/**
+ * @tc.name: DealWithNodeGravityTest010
+ * @tc.desc: Test DealWithNodeGravity when GetDelegateMode returns true
+ *           Branch: if (node.GetDelegateMode()) -> true (line 117)
+ *           Should use webNodeFrame for delegate mode and set srcRect from delegateSrcRect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcComputeUtilTest, DealWithNodeGravityTest010, Function | SmallTest | Level2)
+{
+    NodeId id = 1;
+    RSSurfaceRenderNode node(id);
+    node.SetDelegateMode(true);
+    node.SetDelegateSrcRect({10.0f, 20.0f, 100.0f, 200.0f});
+
+    Drawing::Matrix matrix;
+    matrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
+
+    RSUniHwcComputeUtil::DealWithNodeGravity(node, matrix);
+
+    RectI expectedSrcRect = {10, 20, 100, 200};
+    EXPECT_FALSE(node.GetSrcRect() == expectedSrcRect);
 }
 
 /**

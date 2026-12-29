@@ -103,77 +103,77 @@ public:
 
     /**
      * @brief Gets the pivotZ of modifier.
-     * 
+     *
      * @return A float representing the pivot of z-axis.
      */
     std::optional<float> GetPivotZ() const;
 
     /**
      * @brief Gets the Quaternion of modifier.
-     * 
+     *
      * @return A Quaternion object.
      */
     std::optional<Quaternion> GetQuaternion() const;
 
     /**
      * @brief Gets the rotation of modifier.
-     * 
+     *
      * @return A float representing the rotation.
      */
     std::optional<float> GetRotation() const;
 
     /**
      * @brief Gets the rotationX of modifier.
-     * 
+     *
      * @return A float representing the rotation of x-axis.
      */
     std::optional<float> GetRotationX() const;
 
     /**
      * @brief Gets the rotationY of modifier.
-     * 
+     *
      * @return A float representing the rotation of y-axis.
      */
     std::optional<float> GetRotationY() const;
 
     /**
      * @brief Gets the distance of the camera.
-     * 
+     *
      * @return The distance of the camera.
      */
     std::optional<float> GetCameraDistance() const;
 
     /**
      * @brief Gets the translate of modifier on the x and y axes.
-     * 
+     *
      * @return A Vector2f object representing the translation distance.
      */
     std::optional<Vector2f> GetTranslate() const;
 
     /**
      * @brief Gets the translate of modifier on the z-axis.
-     * 
+     *
      * @return A float representing the translation distance on the z-axis.
      */
     std::optional<float> GetTranslateZ() const;
 
     /**
      * @brief Gets the scale of modifier.
-     * 
+     *
      * @return A Vector2f object representing the scale on the x and y axes.
      */
     std::optional<Vector2f> GetScale() const;
 
     /**
      * @brief Gets the scale of modifier on the z-axis.
-     * 
+     *
      * @return A float representing the scale on the z-axis.
      */
     std::optional<float> GetScaleZ() const;
 
     /**
      * @brief Gets the skew of modifier.
-     * 
+     *
      * @return A Vector3f object representing the skew.
      */
     std::optional<Vector3f> GetSkew() const;

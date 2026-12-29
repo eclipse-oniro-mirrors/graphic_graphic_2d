@@ -15,6 +15,7 @@
 
 #include "animation/rs_render_interpolating_spring_animation.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "animation/rs_animation_trace_utils.h"
@@ -30,6 +31,7 @@ namespace {
 constexpr float SECOND_TO_MILLISECOND = 1e3;
 constexpr float MILLISECOND_TO_SECOND = 1e-3;
 constexpr float FRAME_TIME_INTERVAL = 1.0f / 90.0f;
+constexpr float RELATIVE_TIME_INTERVAL = 1e-4f;
 } // namespace
 
 RSRenderInterpolatingSpringAnimation::RSRenderInterpolatingSpringAnimation(AnimationId id, const PropertyId& propertyId,
@@ -289,8 +291,11 @@ bool RSRenderInterpolatingSpringAnimation::CheckConvergeStatus(float displacemen
 
 float RSRenderInterpolatingSpringAnimation::GetSpringVelocity(float time) const
 {
-    constexpr float TIME_INTERVAL = 1e-6f; // 1 microsecond
-    return (CalculateDisplacement(time + TIME_INTERVAL) - CalculateDisplacement(time)) * (1 / TIME_INTERVAL);
+    // Use a relative step to avoid float precision loss: when time is large,
+    // a fixed 1e-6 step would be absorbed by ULP and yield zero velocity.
+    constexpr float TIME_INTERVAL = 1e-6f; // minimum step, 1 microsecond
+    float interval = std::max(TIME_INTERVAL, std::fabs(time) * RELATIVE_TIME_INTERVAL);
+    return (CalculateDisplacement(time + interval) - CalculateDisplacement(time)) * (1 / interval);
 }
 
 std::shared_ptr<RSRenderPropertyBase> RSRenderInterpolatingSpringAnimation::CalculateVelocity(float time) const
@@ -299,11 +304,14 @@ std::shared_ptr<RSRenderPropertyBase> RSRenderInterpolatingSpringAnimation::Calc
         ROSEN_LOGE("RSRenderInterpolatingSpringAnimation::CalculateVelocity, valueEstimator_ is nullptr.");
         return nullptr;
     }
-    constexpr float TIME_INTERVAL = 1e-6f; // 1e-6f : 1 microsecond
+    // Use a relative step to avoid float precision loss: when time is large,
+    // a fixed 1e-6 step would be absorbed by ULP and yield zero velocity.
+    constexpr float TIME_INTERVAL = 1e-6f; // minimum step, 1 microsecond
+    float interval = std::max(TIME_INTERVAL, std::fabs(time) * RELATIVE_TIME_INTERVAL);
     float currentDisplacement = 1.0f + CalculateDisplacement(time);
-    float nextDisplacement = 1.0f + CalculateDisplacement(time + TIME_INTERVAL);
+    float nextDisplacement = 1.0f + CalculateDisplacement(time + interval);
     auto velocity = (valueEstimator_->Estimate(nextDisplacement, startValue_, endValue_) -
-        valueEstimator_->Estimate(currentDisplacement, startValue_, endValue_)) * (1 / TIME_INTERVAL);
+        valueEstimator_->Estimate(currentDisplacement, startValue_, endValue_)) * (1 / interval);
 
     return velocity;
 }

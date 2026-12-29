@@ -44,7 +44,7 @@ bool RsCommonHook::GetVideoSurfaceFlag() const
     return videoSurfaceFlag_;
 }
 
-void RsCommonHook::SetSurfaceOpaqueType(const std::string &surfaceOpaqueType)
+void RsCommonHook::SetSurfaceOpaqueType(const std::string& surfaceOpaqueType)
 {
     surfaceOpaqueType_ = surfaceOpaqueType;
 }

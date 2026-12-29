@@ -793,6 +793,47 @@ HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: HasDisappearingTransitionParentBranch001
+ * @tc.desc: Cover parent->isOnTheTree_ false, parent->disappearingTransitionCount_ > 0, depth limit
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionParentBranch001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(id, context);
+    node->isOnTheTree_ = true;
+    node->disappearingTransitionCount_ = 0;
+
+    // parent->isOnTheTree_ == false → return false (line 4334)
+    auto parentOff = std::make_shared<RSRenderNode>(id + 1, context);
+    parentOff->isOnTheTree_ = false;
+    node->SetParent(parentOff->weak_from_this());
+    EXPECT_FALSE(node->HasDisappearingTransition(true));
+
+    // parent->isOnTheTree_ == true, parent->disappearingTransitionCount_ > 0 → return true (line 4337)
+    auto parentWithTransition = std::make_shared<RSRenderNode>(id + 2, context);
+    parentWithTransition->isOnTheTree_ = true;
+    parentWithTransition->disappearingTransitionCount_ = 1;
+    node->SetParent(parentWithTransition->weak_from_this());
+    EXPECT_TRUE(node->HasDisappearingTransition(true));
+
+    // depth >= MAX_DISAPPEARING_TRANSITION_DEPTH → return false (line 4329)
+    // Build a chain of 4001 nodes
+    auto deepNode = std::make_shared<RSRenderNode>(id + 3, context);
+    deepNode->isOnTheTree_ = true;
+    deepNode->disappearingTransitionCount_ = 0;
+    auto current = deepNode;
+    constexpr int32_t maxDepth = 8192;
+    for (int32_t i = 0; i <= maxDepth; i++) {
+        auto parent = std::make_shared<RSRenderNode>(id + 4 + i, context);
+        parent->isOnTheTree_ = true;
+        parent->disappearingTransitionCount_ = 0;
+        current->SetParent(parent->weak_from_this());
+        current = parent;
+    }
+    EXPECT_FALSE(deepNode->HasDisappearingTransition(true));
+}
+
+/**
  * @tc.name: GenerateFullChildrenListTest
  * @tc.desc:
  * @tc.type: FUNC

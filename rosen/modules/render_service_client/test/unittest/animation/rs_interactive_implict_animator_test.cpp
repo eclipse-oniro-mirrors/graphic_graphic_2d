@@ -1578,5 +1578,91 @@ HWTEST_F(RSInteractiveImplictAnimatorTest, ApplyShowingPropertyValuesAppliesValu
     GTEST_LOG_(INFO) << "RSInteractiveImplictAnimatorTest ApplyShowingPropertyValuesAppliesValue001 end";
 }
 
+/**
+ * @tc.name: GetAnimations001
+ * @tc.desc: Verify GetAnimations returns empty vector for newly created animator
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSInteractiveImplictAnimatorTest, GetAnimations001, TestSize.Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    RSAnimationTimingCurve timingCurve;
+    timingProtocol.SetDuration(1000);
+    auto animator = RSInteractiveImplictAnimator::Create(rsUIContext, timingProtocol, timingCurve);
+    ASSERT_TRUE(animator);
+    auto animations = animator->GetAnimations();
+    EXPECT_TRUE(animations.empty());
+}
+
+/**
+ * @tc.name: GetAnimations002
+ * @tc.desc: Verify GetAnimations returns a copy matching animations_ content
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSInteractiveImplictAnimatorTest, GetAnimations002, TestSize.Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    RSAnimationTimingCurve timingCurve;
+    timingProtocol.SetDuration(1000);
+    auto animator = RSInteractiveImplictAnimator::Create(rsUIContext, timingProtocol, timingCurve);
+    ASSERT_TRUE(animator);
+    auto animation = std::make_shared<RSDummyAnimation>(rsUIContext);
+    animator->animations_.emplace_back(animation, 100);
+    animator->animations_.emplace_back(animation, 200);
+    auto copy = animator->GetAnimations();
+    ASSERT_EQ(copy.size(), 2u);
+    EXPECT_EQ(copy[0].second, 100u);
+    EXPECT_EQ(copy[1].second, 200u);
+    // Modifying the copy must not affect the internal vector
+    copy.clear();
+    EXPECT_EQ(animator->animations_.size(), 2u);
+}
+
+/**
+ * @tc.name: GetFractionZeroIds001
+ * @tc.desc: Verify GetFraction returns 0.0f when fractionAnimationId_ and fractionNodeId_ are 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSInteractiveImplictAnimatorTest, GetFractionZeroIds001, TestSize.Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    RSAnimationTimingCurve timingCurve;
+    timingProtocol.SetDuration(1000);
+    auto animator = RSInteractiveImplictAnimator::Create(rsUIContext, timingProtocol, timingCurve);
+    ASSERT_TRUE(animator);
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    animator->fractionAnimationId_ = 0;
+    animator->fractionNodeId_ = 0;
+    auto fraction = animator->GetFraction();
+    EXPECT_NEAR(fraction, 0.0f, 0.000001f);
+}
+
+/**
+ * @tc.name: CallFinishCallbackClearsState001
+ * @tc.desc: Verify CallFinishCallback clears animations_ and resets fraction IDs under lock
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSInteractiveImplictAnimatorTest, CallFinishCallbackClearsState001, TestSize.Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    RSAnimationTimingCurve timingCurve;
+    timingProtocol.SetDuration(1000);
+    auto animator = RSInteractiveImplictAnimator::Create(rsUIContext, timingProtocol, timingCurve);
+    ASSERT_TRUE(animator);
+    auto animation = std::make_shared<RSDummyAnimation>(rsUIContext);
+    animator->animations_.emplace_back(animation, 42);
+    animator->fractionAnimationId_ = 99;
+    animator->fractionNodeId_ = 88;
+    EXPECT_FALSE(animator->animations_.empty());
+    animator->CallFinishCallback();
+    EXPECT_TRUE(animator->animations_.empty());
+    EXPECT_EQ(animator->fractionAnimationId_, 0u);
+    EXPECT_EQ(animator->fractionNodeId_, 0u);
+}
+
 } // namespace Rosen
 } // namespace OHOS

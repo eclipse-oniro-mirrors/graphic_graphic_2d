@@ -26,12 +26,28 @@ ohos_unittest("RSWindowAnimationTest") {
     "rs_window_animation_proxy_test.cpp",
     "rs_window_animation_stub_test.cpp",
     "rs_window_animation_target_test.cpp",
+    "rs_window_animation_utils_test.cpp",
     "$graphic_2d_root/interfaces/kits/napi/graphic/animation/window_animation_manager/rs_window_animation_callback.cpp",
     "$graphic_2d_root/interfaces/kits/napi/graphic/animation/window_animation_manager/rs_window_animation_controller.cpp",
+    "$graphic_2d_root/interfaces/kits/napi/graphic/animation/window_animation_manager/rs_window_animation_manager.cpp",
     "$graphic_2d_root/interfaces/kits/napi/graphic/animation/window_animation_manager/rs_window_animation_utils.cpp",
   ]
 
   configs = [ ":rs_window_animation_test_config" ]
+
+  ldflags = [
+    "-Wl,--wrap=napi_create_object",
+    "-Wl,--wrap=napi_coerce_to_object",
+    "-Wl,--wrap=napi_wrap",
+    "-Wl,--wrap=napi_set_named_property",
+    "-Wl,--wrap=napi_create_string_utf8",
+    "-Wl,--wrap=napi_create_int32",
+    "-Wl,--wrap=napi_create_uint32",
+    "-Wl,--wrap=napi_create_double",
+    "-Wl,--wrap=napi_create_function",
+    "-Wl,--wrap=napi_get_null",
+    "-Wl,--wrap=napi_get_undefined",
+  ]
 
   deps = [
     "$graphic_2d_root/rosen/modules/animation/window_animation:window_animation",

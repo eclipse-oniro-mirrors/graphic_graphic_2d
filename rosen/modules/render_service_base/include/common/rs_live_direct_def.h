@@ -34,7 +34,7 @@ constexpr int32_t LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE = -7;
 // Default buffer queue size for live direct channel.
 constexpr uint32_t LIVE_DIRECT_DEFAULT_QUEUE_SIZE = 4;
 
-// Default pixel format for live direct buffer - RGBA_8888 (GRAPHIC_PIXEL_FMT_RGBA_8888 = 12).
+// Default pixel format for live direct buffer — RGBA_8888 (GRAPHIC_PIXEL_FMT_RGBA_8888 = 12).
 // Producers that need a different format (e.g. NV12 for video decoders) can override this
 // via RSLiveDirectConfig.pixelFormat.
 constexpr int32_t LIVE_DIRECT_DEFAULT_PIXEL_FORMAT = 12; // GRAPHIC_PIXEL_FMT_RGBA_8888

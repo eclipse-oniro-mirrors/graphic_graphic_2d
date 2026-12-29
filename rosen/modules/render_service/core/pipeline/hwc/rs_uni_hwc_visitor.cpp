@@ -40,7 +40,6 @@ constexpr uint32_t API18 = 18;
 constexpr uint32_t INVALID_API_COMPATIBLE_VERSION = 0;
 constexpr size_t MAX_NUM_SOLID_LAYER = 2;
 constexpr int MIN_OVERLAP = 2;
-constexpr float EPSILON_SCALE = 0.00001f;
 constexpr float NIT_COMPARE_THRESHOLD = 0.001f;
 // define default queue size for composer auto switch
 constexpr uint32_t DEFAULT_QUEUE_SIZE = 4;
@@ -140,6 +139,14 @@ void RSUniHwcVisitor::UpdateDstRect(RSSurfaceRenderNode& node, const RectI& absR
     node.SetDstRect(dstRect);
     node.SetDstRectWithoutRenderFit(dstRect);
     RSDrmUtil::RecordDstRectDisplay(node, uniRenderVisitor_.curScreenNode_);
+
+    // Send rect change to aps
+    SendSurfaceNodeBoundChange(node);
+}
+
+void RSUniHwcVisitor::SendSurfaceNodeBoundChange(RSSurfaceRenderNode& node)
+{
+    node.SendSurfaceNodeBoundChange();
 }
 
 void RSUniHwcVisitor::UpdateHwcNodeByTransform(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix)
@@ -147,10 +154,11 @@ void RSUniHwcVisitor::UpdateHwcNodeByTransform(RSSurfaceRenderNode& node, const 
     if (!node.GetRSSurfaceHandler() || !node.GetRSSurfaceHandler()->GetBuffer()) {
         return;
     }
+
     const uint32_t apiCompatibleVersion = node.GetApiCompatibleVersion();
     auto surfaceParams = static_cast<RSSurfaceRenderParams *>(node.GetStagingRenderParams().get());
-    ((surfaceParams != nullptr && surfaceParams->GetIsHwcEnabledBySolidLayer()) || apiCompatibleVersion >= API18 ||
-        node.GetSpecialLayerMgr().Find(SpecialLayerType::PROTECTED) ||
+    (node.IsRosenWeb() || surfaceParams->GetIsHwcEnabledBySolidLayer() ||
+        apiCompatibleVersion >= API18 || node.GetSpecialLayerMgr().Find(SpecialLayerType::PROTECTED) ||
         node.GetName().find("RenderFitSurface") != std::string::npos ||
         node.GetFrameGravityNewVersionEnabled()) ?
         RSUniHwcComputeUtil::DealWithNodeGravity(node, totalMatrix) :
@@ -180,7 +188,7 @@ bool RSUniHwcVisitor::CheckNodeOcclusion(const std::shared_ptr<RSRenderNode>& no
             return true;
         }
 
-        bool willNotDraw = node->IsPureBackgroundColor(isSplitEnabled) && !node->HasDrawCmdModifiers();
+        bool willNotDraw = node->IsPureBackgroundColor(isSplitEnabled);
         RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: id:%{public}" PRIu64 ", willNotDraw: %{public}d",
             node->GetId(), willNotDraw);
         if (!willNotDraw) {
@@ -340,9 +348,8 @@ void RSUniHwcVisitor::ProcessSolidLayerDisabled(RSSurfaceRenderNode& node)
 void RSUniHwcVisitor::ProcessSolidLayerEnabled(RSSurfaceRenderNode& node)
 {
     if (!GetSolidLayerEnabled() || (GetSolidLayerHwcEnableCount() >= MAX_NUM_SOLID_LAYER)) {
-        RS_LOGD_IF(DEBUG_PIPELINE,
-            "solidLayer: solidLayer enabling condition is met, but the switch is not turned on or exceeds the "
-            "upper limit! solidLayer num: %{public}zu, name: %{public}s", GetSolidLayerHwcEnableCount(),
+        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: solidLayer enabling condition is met, but the switch is not turned on "
+            "or exceeds the upper limit! solidLayer num: %{public}zu, name: %{public}s", GetSolidLayerHwcEnableCount(),
             node.GetName().c_str());
         auto parentNode = node.GetParent().lock();
         node.SetHardwareForcedDisabledState(true);
@@ -355,8 +362,7 @@ void RSUniHwcVisitor::ProcessSolidLayerEnabled(RSSurfaceRenderNode& node)
     }
     RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: name:%s id:%" PRIu64 " solidLayer enabling condition is met.",
         node.GetName().c_str(), node.GetId());
-    RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: solidLayer enabling condition is met, name: %{public}s",
-        node.GetName().c_str());
+    RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: enabling condition is met, name: %{public}s", node.GetName().c_str());
     const auto& renderProperties = node.GetRenderProperties();
     Color appBackgroundColor = renderProperties.GetBackgroundColor();
     if (static_cast<uint8_t>(appBackgroundColor.GetAlpha()) == 0) {
@@ -365,8 +371,7 @@ void RSUniHwcVisitor::ProcessSolidLayerEnabled(RSSurfaceRenderNode& node)
         RS_OPTIONAL_TRACE_FMT("solidLayer: background color found upwards in a transparent situation, name:%s "
             "id:%" PRIu64 " parentId:%" PRIu64 " color:%08x", node.GetName().c_str(), node.GetId(),
             parentNode ? parentNode->GetId() : 0, appBackgroundColor.AsArgbInt());
-        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: isPureTransparentEnabled color:%{public}08x",
-            appBackgroundColor.AsArgbInt());
+        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: isPureTransEnabled color:%{public}08x", appBackgroundColor.AsArgbInt());
         if (appBackgroundColor == RgbPalette::Black()) {
             // The background is black and does not overlap other surface node.
             RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: background color is black: %{public}s", node.GetName().c_str());
@@ -376,8 +381,7 @@ void RSUniHwcVisitor::ProcessSolidLayerEnabled(RSSurfaceRenderNode& node)
     // No background color available
     if (static_cast<uint8_t>(appBackgroundColor.GetAlpha()) < MAX_ALPHA) {
         auto parentNode = node.GetParent().lock();
-        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: disabled by background color not found: %{public}s",
-            node.GetName().c_str());
+        RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: disabled by bg color not found: %{public}s", node.GetName().c_str());
         PrintHiperfLog(&node, "background color not found");
         node.SetHardwareForcedDisabledState(true);
         Statistics().RecordHwcDisabledWithTrace(
@@ -453,6 +457,9 @@ bool RSUniHwcVisitor::IsTargetSourceTuning(RSSurfaceRenderNode& node)
 {
     const std::string& bundleName = node.GetBundleName();
     auto hwcContext = RSMainThread::Instance()->GetHwcContext();
+    if (!hwcContext) {
+        return false;
+    }
     return hwcContext->IsSourceTuningConfig(bundleName) ||
            hwcContext->IsHwcSourceTuningConfig(bundleName);
 }
@@ -460,7 +467,10 @@ bool RSUniHwcVisitor::IsTargetSourceTuning(RSSurfaceRenderNode& node)
 bool RSUniHwcVisitor::ProcessSolidLayerEnabledByTag(RSSurfaceRenderNode& node,
     RSSurfaceRenderParams* stagingSurfaceParams)
 {
-    if (!node.GetSolidLayerEnabled()) {
+    // Non-solidLayer or buffered nodes: fall through to original logic
+    auto surfaceHandler = node.GetRSSurfaceHandler();
+    bool hasBuffer = surfaceHandler && surfaceHandler->GetBuffer();
+    if (!node.GetSolidLayerEnabled() || hasBuffer) {
         return false;
     }
     // Take color from parent CanvasNode if present, otherwise fall back to own background color
@@ -478,17 +488,36 @@ bool RSUniHwcVisitor::ProcessSolidLayerEnabledByTag(RSSurfaceRenderNode& node,
             "name:%s id:%" PRIu64 " color:%08x",
             node.GetName().c_str(), node.GetId(), solidColor.AsArgbInt());
     }
-    // Skip when color is fully transparent to avoid creating invisible layer occupying hardwareComposer slot
+    // Skip when color is fully transparent to avoid creating invisible layer occupying HWC slot
     if (solidColor.GetAlpha() == 0) {
-        RS_OPTIONAL_TRACE_FMT("solidLayer: solid color transparent, skip, name:%s id:%" PRIu64,
+        RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: parent color transparent, skip, name:%s id:%" PRIu64,
             node.GetName().c_str(), node.GetId());
-        return false;
+        if (stagingSurfaceParams != nullptr) {
+            stagingSurfaceParams->SetSolidLayerColor(RgbPalette::Transparent());
+        }
+        node.SetHardwareForcedDisabledState(true);
+        return true;
+    }
+    bool isHdrOn = uniRenderVisitor_.curScreenNode_ &&
+        (uniRenderVisitor_.curScreenNode_->GetHasUniRenderHdrSurface() || GetHwcNodeHdrEnabled());
+    if (isHdrOn || node.GetRenderProperties().IsBgBrightnessValid()) {
+        RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: skip by tag due to HDR/brightness, name:%s id:%" PRIu64,
+            node.GetName().c_str(), node.GetId());
+        node.SetHardwareForcedDisabledState(true);
+        return true;
+    }
+    // Same quota gate as ProcessSolidLayerEnabled to avoid preempting existing solid layers
+    if (GetSolidLayerHwcEnableCount() >= MAX_NUM_SOLID_LAYER) {
+        RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " disabled by tag solidLayer quota, "
+            "solidLayer num: %zu", node.GetName().c_str(), node.GetId(), GetSolidLayerHwcEnableCount());
+        node.SetHardwareForcedDisabledState(true);
+        return true;
     }
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(true);
     stagingSurfaceParams->SetSolidLayerColor(solidColor);
     IncreaseSolidLayerHwcEnableCount();
     RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: SetSolidLayerEnabled tag, name:%s id:%" PRIu64 " color:%08x",
-            node.GetName().c_str(), node.GetId(), solidColor.AsArgbInt());
+        node.GetName().c_str(), node.GetId(), solidColor.AsArgbInt());
     return true;
 }
 
@@ -497,10 +526,10 @@ void RSUniHwcVisitor::UpdateHwcNodeEnableByBackgroundAlpha(RSSurfaceRenderNode& 
     auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams *>(node.GetStagingRenderParams().get());
     stagingSurfaceParams->SetIsHwcEnabledBySolidLayer(false);
     node.SetNodeHasBackgroundColorAlpha(false);
-    if (node.GetAncoForceDoDirect() || IsSurfaceOpaque(node)) {
+    if (ProcessSolidLayerEnabledByTag(node, stagingSurfaceParams)) {
         return;
     }
-    if (ProcessSolidLayerEnabledByTag(node, stagingSurfaceParams)) {
+    if (node.GetAncoForceDoDirect() || IsSurfaceOpaque(node)) {
         return;
     }
     RS_LOGD_IF(DEBUG_PIPELINE, "solidLayer: %{public}s, name: %{public}s id: %{public}" PRIu64,
@@ -513,7 +542,7 @@ void RSUniHwcVisitor::UpdateHwcNodeEnableByBackgroundAlpha(RSSurfaceRenderNode& 
         (node.IsRosenWeb() && static_cast<uint8_t>(appBackgroundColor.GetAlpha()) == 0) || node.IsSplitSurfaceNode();
     bool isTargetColor = (static_cast<uint8_t>(appBackgroundColor.GetAlpha()) == MAX_ALPHA &&
                           appBackgroundColor != RgbPalette::Black()) ||
-                          static_cast<uint8_t>(appBackgroundColor.GetAlpha()) == 0;
+                         static_cast<uint8_t>(appBackgroundColor.GetAlpha()) == 0;
     bool isSpecialNodeType = RsCommonHook::Instance().GetHardwareEnabledByBackgroundAlphaFlag() ||
                              node.IsHardwareEnableHint();
     bool isTargetAppBundle = IsTargetSolidLayer(node);
@@ -533,9 +562,9 @@ void RSUniHwcVisitor::UpdateHwcNodeEnableByBackgroundAlpha(RSSurfaceRenderNode& 
     RS_LOGD_IF(DEBUG_PIPELINE,
         "solidLayer: SolidLayer enabling conditions, isTargetNodeType: %{public}d, isTargetColor: %{public}d, "
         "Alpha: %{public}d, isTargetAppBundle: %{public}d, !isSpecialNodeType: %{public}d, !isHdrOn: %{public}d, "
-        "!hasBrightness: %{public}d, solidLayerEnabled: %{public}d",
+        "!hasBrightness: %{public}d",
         isTargetNodeType, isTargetColor, renderProperties.GetAlpha() == 1,
-        !isSpecialNodeType, isTargetAppBundle, !isHdrOn, !hasBrightness, node.GetSolidLayerEnabled());
+        isTargetAppBundle, !isSpecialNodeType, !isHdrOn, !hasBrightness);
     ProcessSolidLayerDisabled(node);
 }
 
@@ -875,7 +904,7 @@ void RSUniHwcVisitor::UpdateHwcNodeEnableByHwcNodeBelowSelf(std::vector<RectI>& 
     }
     if (hwcNode->GetVcldInfo().enable) {
         RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " skip IntersectedRoundCorner because vcld",
-            hwcNode->GetName().c_str(), hwcNode->GetId());
+ 	        hwcNode->GetName().c_str(), hwcNode->GetId());
         hwcRects.emplace_back(absBound);
         return;
     }
@@ -1015,14 +1044,16 @@ void RSUniHwcVisitor::UpdateHardwareStateByHwcNodeBackgroundAlpha(
         } else if (hwcNodePtr->IsNodeHasBackgroundColorAlpha() && !hwcNodePtr->IsHardwareForcedDisabled() &&
                    hwcRects.size() != 0 && (hwcRects.back().first.IsInsideOf(hwcNodePtr->GetDstRect()) ||
                                             hwcNodePtr->GetDstRect().IsInsideOf(hwcRects.back().first)) &&
-                                            IsTargetSourceTuning(*hwcNodePtr) && hwcRects.back().second == i-1) {
+                                            IsTargetSourceTuning(*hwcNodePtr) && hwcRects.back().second == i - 1) {
             isHardwareEnableByBackgroundAlpha = true;
             backgroundAlphaRect = hwcNodePtr->GetRenderProperties().GetBoundsGeometry()->GetAbsRect();
+
             for (size_t j = 0; j < hwcRects.back().second; j++) {
                 auto targetNodePtr = hwcNodes[j].lock();
                 if (!targetNodePtr || targetNodePtr->IsHardwareForcedDisabled()) {
                     continue;
                 }
+
                 bool isIntersected = !backgroundAlphaRect.IntersectRect(
                     targetNodePtr->GetRenderProperties().GetBoundsGeometry()->GetAbsRect()).IsEmpty();
                 if (isIntersected) {
@@ -1121,10 +1152,7 @@ void RSUniHwcVisitor::UpdateHwcNodeEnableByFilterIntersection()
                 uniRenderVisitor_.curScreenDirtyManager_;
             if (curDirtyManager) {
                 bool isIntersect = curDirtyManager->GetCurrentFrameDirtyRegion().Intersect(filterRect);
-                if (instanceRootNode && instanceRootNode->IsTransparent() &&
-                    (!isIntersect || (isIntersect && (node->GetRenderProperties().GetBackgroundFilter() ||
-                        node->GetRenderProperties().GetNeedDrawBehindWindow()) &&
-                        !node->IsBackgroundInAppOrNodeSelfDirty()))) {
+                if (instanceRootNode && instanceRootNode->IsTransparent() && !isIntersect) {
                     filterNodes.emplace_back(node, filterRect, true);
                     continue;
                 }
@@ -1278,9 +1306,10 @@ void RSUniHwcVisitor::UpdateHwcNodeRectInSkippedSubTree(const RSRenderNode& root
         UpdateHwcNodeInfo(*hwcNodePtr, matrix, true);
         hwcNodePtr->SetTotalMatrix(matrix);
         hwcNodePtr->SetOldDirtyInSurface(geoPtr->MapRect(hwcNodePtr->GetSelfDrawRect(), matrix));
+        uniRenderVisitor_.HandleTunnelLayerId(*hwcNodePtr);
         // Only SolidLayer nodes need sync in QuickSkip path: ProcessSolidLayerEnabledByTag modified
         // staging params (IsHwcEnabledBySolidLayer/SolidLayerColor) that RT side reads.
-        // Other hardwareEnabled nodes keep original no-sync behavior in QuickSkip path.
+        // Other HWC nodes keep original no-sync behavior in QuickSkip path.
         if (hwcNodePtr->GetSolidLayerEnabled()) {
             hwcNodePtr->AddToPendingSyncList();
         }
@@ -1299,60 +1328,6 @@ bool RSUniHwcVisitor::IsFindRootSuccess(std::shared_ptr<RSRenderNode>& parent, c
         isFindInRootSubTree |= parent->GetId() == rootNode.GetId();
     } while (!isFindInRootSubTree && parent != uniRenderVisitor_.curSurfaceNode_);
     return isFindInRootSubTree;
-}
-
-void RSUniHwcVisitor::CollectHwcAndFilterNodesInSkippedSubTree(RSRenderNode& node)
-{
-    // Rebuild the aggregated list from children's lists; drop last frame's stale entries first.
-    node.ClearAllHwcNodeAndFilterNode();
-    auto children = node.GetSortedChildren();
-    std::for_each((*children).begin(), (*children).end(), [this, &node](
-        const std::shared_ptr<RSRenderNode>& child) {
-        if (!child) {
-            return;
-        }
-        // Forward order: append at the end
-        node.GetAllHwcNodeAndFilterNode().insert(node.GetAllHwcNodeAndFilterNode().end(),
-            child->GetAllHwcNodeAndFilterNode().begin(), child->GetAllHwcNodeAndFilterNode().end());
-    });
-}
-
-void RSUniHwcVisitor::CollectHwcAndFilterNodesToParent(RSRenderNode& node, bool isParentPrepareInReverseOrder,
-    bool isBlendNeedFilter)
-{
-    if (isBlendNeedFilter || node.IsHardwareEnabledType()) {
-        node.GetAllHwcNodeAndFilterNode().insert(node.GetAllHwcNodeAndFilterNode().begin(),
-            node.weak_from_this());
-    }
-    if (auto nodeParent = node.GetParent().lock()) {
-        auto& parentList = nodeParent->GetAllHwcNodeAndFilterNode();
-        auto& childList = node.GetAllHwcNodeAndFilterNode();
-        if (isParentPrepareInReverseOrder) {
-            parentList.insert(parentList.begin(), childList.begin(), childList.end());
-        } else {
-            parentList.insert(parentList.end(), childList.begin(), childList.end());
-        }
-    }
-}
-
-void RSUniHwcVisitor::CollectHwcAndFilterNodesForCrossNode(RSSurfaceRenderNode& node,
-    bool isParentPrepareInReverseOrder)
-{
-    auto sourceRenderNode = node.GetSourceCrossNode().lock();
-    auto sourceSurfaceNode = sourceRenderNode ?
-        sourceRenderNode->ReinterpretCastTo<RSSurfaceRenderNode>() : nullptr;
-    if (sourceSurfaceNode) {
-        // Clone: mirror the source's aggregated list into the current node.
-        auto& cloneNodeList = node.GetAllHwcNodeAndFilterNode();
-        cloneNodeList = sourceSurfaceNode->GetAllHwcNodeAndFilterNode();
-    } else if (node.IsCloneCrossNode()) {
-        // Error case: no resolvable source, drop stale data.
-        node.ClearAllHwcNodeAndFilterNode();
-    }
-    if (uniRenderVisitor_.curScreenNode_ && uniRenderVisitor_.curScreenNode_->GetId() != node.GetId()) {
-        CollectHwcAndFilterNodesToParent(node, isParentPrepareInReverseOrder,
-            RSUniHwcComputeUtil::IsBlendNeedFilter(node));
-    }
 }
 
 void RSUniHwcVisitor::UpdateHwcNodeClipRect(const std::shared_ptr<RSRenderNode>& hwcNodeParent,
@@ -1576,6 +1551,10 @@ void RSUniHwcVisitor::UpdateHwcNodeInfo(RSSurfaceRenderNode& node,
     if (isHardwareForcedDisabled) {
         auto parentNode = node.GetParent().lock();
         PrintHiperfLog(&node, "param/invisible/no buffer");
+        auto stagingParams = static_cast<RSSurfaceRenderParams*>(node.GetStagingRenderParams().get());
+        if (stagingParams != nullptr && stagingParams->GetIsHwcEnabledBySolidLayer()) {
+            stagingParams->SetIsHwcEnabledBySolidLayer(false);
+        }
         node.SetHardwareForcedDisabledState(true);
         Statistics().RecordHwcDisabledWithTrace(node.GetId(),
             HwcDisabledReasons::DISABLED_BY_INVALID_PARAM, node.GetName(),
@@ -1622,6 +1601,60 @@ void RSUniHwcVisitor::UpdateLeftAndTopForDelegateMode(RSSurfaceRenderNode& node,
         Drawing::Matrix delegateModeTranslateMatrix;
         delegateModeTranslateMatrix.PostTranslate(delegateSrcRect.GetLeft(), delegateSrcRect.GetTop());
         delegateModeTranslateMatrix.MapRect(srcRect, srcRect);
+    }
+}
+
+void RSUniHwcVisitor::CollectHwcAndFilterNodesInSkippedSubTree(RSRenderNode& node)
+{
+    // Rebuild the aggregated list from children's lists; drop last frame's stale entries first.
+    node.ClearAllHwcNodeAndFilterNode();
+    auto children = node.GetSortedChildren();
+    std::for_each((*children).begin(), (*children).end(), [&node](
+        const std::shared_ptr<RSRenderNode>& child) {
+        if (!child) {
+            return;
+        }
+        // Forward order: append at the end
+        node.GetAllHwcNodeAndFilterNode().insert(node.GetAllHwcNodeAndFilterNode().end(),
+            child->GetAllHwcNodeAndFilterNode().begin(), child->GetAllHwcNodeAndFilterNode().end());
+    });
+}
+
+void RSUniHwcVisitor::CollectHwcAndFilterNodesToParent(RSRenderNode& node, bool isParentPrepareInReverseOrder,
+    bool isBlendNeedFilter)
+{
+    if (isBlendNeedFilter || node.IsHardwareEnabledType()) {
+        node.GetAllHwcNodeAndFilterNode().insert(node.GetAllHwcNodeAndFilterNode().begin(),
+            node.weak_from_this());
+    }
+    if (auto nodeParent = node.GetParent().lock()) {
+        auto& parentList = nodeParent->GetAllHwcNodeAndFilterNode();
+        auto& childList = node.GetAllHwcNodeAndFilterNode();
+        if (isParentPrepareInReverseOrder) {
+            parentList.insert(parentList.begin(), childList.begin(), childList.end());
+        } else {
+            parentList.insert(parentList.end(), childList.begin(), childList.end());
+        }
+    }
+}
+
+void RSUniHwcVisitor::CollectHwcAndFilterNodesForCrossNode(RSSurfaceRenderNode& node,
+    bool isParentPrepareInReverseOrder)
+{
+    auto sourceRenderNode = node.GetSourceCrossNode().lock();
+    auto sourceSurfaceNode = sourceRenderNode ?
+        sourceRenderNode->ReinterpretCastTo<RSSurfaceRenderNode>() : nullptr;
+    if (sourceSurfaceNode) {
+        // Clone: mirror the source's aggregated list into the current node.
+        auto& cloneNodeList = node.GetAllHwcNodeAndFilterNode();
+        cloneNodeList = sourceSurfaceNode->GetAllHwcNodeAndFilterNode();
+    } else if (node.IsCloneCrossNode()) {
+        // Error case: no resolvable source, drop stale data.
+        node.ClearAllHwcNodeAndFilterNode();
+    }
+    if (uniRenderVisitor_.curScreenNode_ && uniRenderVisitor_.curScreenNode_->GetId() != node.GetId()) {
+        CollectHwcAndFilterNodesToParent(node, isParentPrepareInReverseOrder,
+            RSUniHwcComputeUtil::IsBlendNeedFilter(node));
     }
 }
 } // namespace Rosen

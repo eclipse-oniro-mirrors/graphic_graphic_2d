@@ -32,6 +32,7 @@ struct WindowAnimationTarget {
   @readonly abilityName: String;
   @readonly windowBounds: RRect;
   @readonly missionId: i32;
+  @readonly windowId: u32;
 }
 
 interface WindowAnimationFinishedCallback {

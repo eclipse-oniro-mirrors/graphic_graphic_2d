@@ -16,6 +16,7 @@
 #include <charconv>
 #include <map>
 
+#include <ipc_skeleton.h>
 #include "rs_profiler.h"
 #include "rs_client_to_service_connection.h"
 #include "render_process/transaction/ipc_persistence/rs_ipc_persistence_manager.h"
@@ -351,7 +352,12 @@ ErrCode RSClientToServiceConnection::GetUniRenderEnabled(bool& res)
 ErrCode RSClientToServiceConnection::GetBackgroundRebuildEnabled(uint8_t& res)
 {
     uint8_t backgroundRebuildEnabled = RSBackgroundRebuildParam::Instance().IsBackgroundRebuildEnabled() ? 1 : 0;
-    uint8_t canvasDrawingNodeBufferEnabled = NodeMemReleaseParam::IsCanvasDrawingNodeBufferEnabled() ? 1 : 0;
+    // The caller only learns that hybrid canvas rendering is on when its own bundle is not blacklisted.
+    // A bundle that cannot be looked up is treated as not blacklisted.
+    auto bundleName = RSMainThread::Instance()->QueryBundleName(IPCSkeleton::GetCallingPid());
+    uint8_t canvasDrawingNodeBufferEnabled =
+        NodeMemReleaseParam::IsCanvasDrawingNodeBufferEnabled() &&
+        (bundleName.empty() || NodeMemReleaseParam::IsCanvasBufferEnabled(bundleName)) ? 1 : 0;
     // High 4 bits store backgroundRebuildEnabled, low 4 bits store canvasDrawingNodeBufferEnabled
     res = (backgroundRebuildEnabled << 4) | canvasDrawingNodeBufferEnabled;
     return ERR_OK;

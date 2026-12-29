@@ -831,4 +831,21 @@ HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup009, TestSize
     EXPECT_FALSE(animator->IsTimeDriven());
     EXPECT_EQ(animator.get(), nonTimeDriven.get());
 }
+
+HWTEST_F(RSAnimationCommandBaseTest, RebuildAnimationNaNFraction001, TestSize.Level1)
+{
+    auto context = std::make_shared<RSContext>();
+    NodeId targetId = 1;
+    auto node = std::make_shared<RSRenderNode>(targetId, context);
+    context->GetMutableNodeMap().RegisterRenderNode(node);
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto animation = std::make_shared<RSRenderCurveAnimation>(
+        ANIMATION_ID, 0, property, property1, property2);
+    AnimationCommandHelper::RebuildAnimation(*context, targetId, animation,
+        std::numeric_limits<float>::quiet_NaN(), false);
+    ASSERT_TRUE(node->GetAnimationManager() != nullptr);
+    EXPECT_EQ(node->GetAnimationManager()->GetAnimationsSize(), 1u);
+}
 } // namespace OHOS::Rosen

@@ -285,18 +285,17 @@ void RSTransactionHandler::Begin(uint64_t syncId)
     // non-synchronous transaction.
     if (!implicitRemoteTransactionDataStack_.empty() &&
         ((syncId == 0 && implicitRemoteTransactionDataStack_.top()->IsNeedSync()) || syncId > 0)) {
-        RS_TRACE_NAME_FMT("RSTransactionHandler::Begin not add dataStack, syncId:%" PRIu64 ", transactionHandler:%zu",
-            syncId, std::hash<RSTransactionHandler*>()(this));
-        RS_LOGI("RSTransactionHandler::Begin not add dataStack syncId:%{public}" PRIu64 ", "
-            "transactionHandler:%{public}zu", syncId, std::hash<RSTransactionHandler*>()(this));
+        RS_TRACE_NAME_FMT("RSTransactionHandler::Begin not add dataStack, syncId:%" PRIu64 ", token:%" PRIu64 "",
+            syncId, token_);
+        RS_LOGI("RSTransactionHandler::Begin not add dataStack syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 "",
+            syncId, token_);
         return;
     }
-    RS_TRACE_NAME_FMT("RSTransactionHandler::Begin syncId:%" PRIu64 ", transactionHandler:%zu, "
+    RS_TRACE_NAME_FMT("RSTransactionHandler::Begin syncId:%" PRIu64 ", token:%" PRIu64 ", "
         "remoteTransactionDataStack.size:%zu",
-        syncId, std::hash<RSTransactionHandler*>()(this), implicitRemoteTransactionDataStack_.size());
-    RS_LOGD("RSTransactionHandler::Begin syncId:%{public}" PRIu64 ", transactionHandler:%{public}zu, "
-        "remoteTransactionDataStack.size:%{public}zu", syncId, std::hash<RSTransactionHandler*>()(this),
-        implicitRemoteTransactionDataStack_.size());
+        syncId, token_, implicitRemoteTransactionDataStack_.size());
+    RS_LOGD("RSTransactionHandler::Begin syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 ", "
+        "remoteTransactionDataStack.size:%{public}zu", syncId, token_, implicitRemoteTransactionDataStack_.size());
     implicitCommonTransactionDataStack_.emplace(std::make_unique<RSTransactionData>());
     implicitRemoteTransactionDataStack_.emplace(std::make_unique<RSTransactionData>());
     if (needSync_ && syncId > 0) {
@@ -308,13 +307,11 @@ void RSTransactionHandler::Begin(uint64_t syncId)
 void RSTransactionHandler::Commit(uint64_t timestamp)
 {
     std::unique_lock<std::mutex> cmdLock(mutex_);
-    RS_TRACE_NAME_FMT("RSTransactionHandler::Commit transactionHandler:%zu", std::hash<RSTransactionHandler*>()(this));
-    RS_LOGD("RSTransactionHandler::Commit transactionHandler:%{public}zu", std::hash<RSTransactionHandler*>()(this));
+    RS_TRACE_NAME_FMT("RSTransactionHandler::Commit token:%" PRIu64 "", token_);
+    RS_LOGD("RSTransactionHandler::Commit token:%{public}" PRIu64 "", token_);
     if (!implicitRemoteTransactionDataStack_.empty() && implicitRemoteTransactionDataStack_.top()->IsNeedSync()) {
-        RS_TRACE_NAME_FMT("RSTransactionHandler::Commit not pop dataStack, transactionHandler:%zu",
-            std::hash<RSTransactionHandler*>()(this));
-        RS_LOGI("RSTransactionHandler::Commit not pop dataStack, transactionHandler:%{public}zu",
-            std::hash<RSTransactionHandler*>()(this));
+        RS_TRACE_NAME_FMT("RSTransactionHandler::Commit not pop dataStack token:%" PRIu64 "", token_);
+        RS_LOGI("RSTransactionHandler::Commit not pop dataStack token:%{public}" PRIu64 "", token_);
         return;
     }
     if (!implicitCommonTransactionDataStack_.empty()) {
@@ -370,10 +367,10 @@ void RSTransactionHandler::ProcessSyncTransactionStack(std::stack<std::unique_pt
 
 void RSTransactionHandler::CommitSyncTransaction(uint64_t syncId, uint64_t timestamp, const std::string& abilityName)
 {
-    RS_TRACE_NAME_FMT("RSTransactionHandler::CommitSyncTransaction syncId:%" PRIu64 ", transactionHandler:%zu", syncId,
-        std::hash<RSTransactionHandler*>()(this));
-    RS_LOGI("RSTransactionHandler::CommitSyncTransaction syncId:%{public}" PRIu64 ", transactionHandler:%{public}zu",
-        syncId, std::hash<RSTransactionHandler*>()(this));
+    RS_TRACE_NAME_FMT("RSTransactionHandler::CommitSyncTransaction syncId:%" PRIu64 ", token:%" PRIu64 "",
+        syncId, token_);
+    RS_LOGI("RSTransactionHandler::CommitSyncTransaction syncId:%{public}" PRIu64 ", token:%{public}" PRIu64 "",
+        syncId, token_);
     std::unique_lock<std::mutex> cmdLock(mutex_);
     timestamp_ = std::max(timestamp, timestamp_);
     thread_local pid_t tid = gettid();
@@ -394,10 +391,8 @@ void RSTransactionHandler::CommitSyncTransaction(uint64_t syncId, uint64_t times
 
 void RSTransactionHandler::MergeSyncTransaction(std::shared_ptr<RSTransactionHandler> transactionHandler)
 {
-    RS_TRACE_NAME_FMT(
-        "RSTransactionHandler::MergeSyncTransaction transactionHandler:%zu", std::hash<RSTransactionHandler*>()(this));
-    RS_LOGI("RSTransactionHandler::MergeSyncTransaction transactionHandler:%{public}zu",
-        std::hash<RSTransactionHandler*>()(this));
+    RS_TRACE_NAME_FMT("RSTransactionHandler::MergeSyncTransaction token:%" PRIu64 "", token_);
+    RS_LOGI("RSTransactionHandler::MergeSyncTransaction token:%{public}" PRIu64 "", token_);
     if (transactionHandler == nullptr) {
         RS_LOGE("RSTransactionHandler::MergeSyncTransaction is nullptr");
         return;

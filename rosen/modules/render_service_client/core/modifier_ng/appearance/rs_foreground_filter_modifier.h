@@ -16,9 +16,8 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_FOREGROUND_FILTER_MODIFIER_H
 #define RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_FOREGROUND_FILTER_MODIFIER_H
 
-#include "ui_effect/property/include/rs_ui_filter_base.h"
-
 #include "modifier_ng/rs_modifier_ng.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 namespace OHOS::Rosen::ModifierNG {
 class RSC_EXPORT RSForegroundFilterModifier : public RSModifier {
