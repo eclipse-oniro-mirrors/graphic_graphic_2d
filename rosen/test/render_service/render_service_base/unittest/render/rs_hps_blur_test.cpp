@@ -12,9 +12,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include <thread>
-#include <vector>
-
 #include "gtest/gtest.h"
 
 #include "utils/rect.h"
@@ -85,31 +82,8 @@ HWTEST_F(RSHpsBlurTest, GetShaderTransformTest, TestSize.Level1)
 HWTEST_F(RSHpsBlurTest, GetMixEffectTest, TestSize.Level1)
 {
     auto mixEffect = HpsBlurFilter::GetHpsBlurFilter().GetMixEffect();
-    EXPECT_NE(mixEffect, nullptr);
-}
-
-/**
- * @tc.name: GetMixEffectConcurrentTest
- * @tc.desc: Verify concurrent GetMixEffect calls return the same cached effect
- * @tc.type:FUNC
- */
-HWTEST_F(RSHpsBlurTest, GetMixEffectConcurrentTest, TestSize.Level1)
-{
-    constexpr int threadCount = 8;
-    std::vector<std::shared_ptr<Drawing::RuntimeEffect>> effects(threadCount, nullptr);
-    std::vector<std::thread> workers;
-    workers.reserve(threadCount);
-    for (int i = 0; i < threadCount; i++) {
-        workers.emplace_back([&effects, i]() { effects[i] = HpsBlurFilter::GetHpsBlurFilter().GetMixEffect(); });
-    }
-    for (auto& worker : workers) {
-        worker.join();
-    }
-    const auto cached = HpsBlurFilter::GetHpsBlurFilter().GetMixEffect();
-    ASSERT_NE(cached, nullptr);
-    for (const auto& effect : effects) {
-        EXPECT_EQ(effect, cached);
-    }
+    ASSERT_NE(mixEffect, nullptr);
+    EXPECT_EQ(HpsBlurFilter::GetHpsBlurFilter().GetMixEffect(), mixEffect);
 }
 
 /**

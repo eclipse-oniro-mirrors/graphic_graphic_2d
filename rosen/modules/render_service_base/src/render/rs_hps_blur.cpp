@@ -25,6 +25,9 @@
 
 namespace OHOS {
 namespace Rosen {
+namespace {
+thread_local std::shared_ptr<Drawing::RuntimeEffect> g_mixEffect = nullptr;
+} // namespace
 
 static constexpr uint32_t MAX_SURFACE_SIZE = 10000;
 constexpr float MAX_ALPHA = 255.0f;
@@ -58,8 +61,14 @@ std::shared_ptr<Drawing::RuntimeEffect> HpsBlurFilter::GetMixEffect() const
         }
     )");
 
-    static const auto effect = Drawing::RuntimeEffect::CreateForShader(mixString);
-    return effect;
+    if (g_mixEffect == nullptr) {
+        g_mixEffect = Drawing::RuntimeEffect::CreateForShader(mixString);
+        if (g_mixEffect == nullptr) {
+            ROSEN_LOGE("HpsBlurFilter::GetMixEffect failed to create mix effect");
+            return nullptr;
+        }
+    }
+    return g_mixEffect;
 }
 
 float HpsBlurFilter::ApplyMaskColorFilter(Drawing::Canvas& offscreenCanvas, float alpha,
