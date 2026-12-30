@@ -79,7 +79,6 @@ namespace Rosen {
 namespace {
 const Vector4f Vector4fZero { 0.f, 0.f, 0.f, 0.f };
 const auto EMPTY_RECT = RectF();
-constexpr float REAL_DIRTY_PIXEL = 1.0f;
 
 template<auto Setter, class T>
 void SetPointLightRenderTag(RSEffectProperties& prop, T value)
@@ -242,8 +241,9 @@ RSProperties::~RSProperties() = default;
 
 void RSProperties::SetBounds(Vector4f bounds)
 {
-    CalculateDirtyType(boundsGeo_->GetWidth(), bounds.z_);
-    CalculateDirtyType(boundsGeo_->GetHeight(), bounds.w_);
+    if (bounds.z_ != boundsGeo_->GetWidth() || bounds.w_ != boundsGeo_->GetHeight()) {
+        contentDirty_ = true;
+    }
     boundsGeo_->SetRect(bounds.x_, bounds.y_, bounds.z_, bounds.w_);
     hasBounds_ = true;
     geoDirty_ = true;
@@ -323,8 +323,9 @@ Vector2f RSProperties::GetBoundsPosition() const
 
 void RSProperties::SetFrame(Vector4f frame)
 {
-    CalculateDirtyType(frameGeo_.GetWidth(), frame.z_);
-    CalculateDirtyType(frameGeo_.GetHeight(), frame.w_);
+    if (frame.z_ != frameGeo_.GetWidth() || frame.w_ != frameGeo_.GetHeight()) {
+        contentDirty_ = true;
+    }
     frameGeo_.SetRect(frame.x_, frame.y_, frame.z_, frame.w_);
     geoDirty_ = true;
     SetDirty();
@@ -2813,21 +2814,6 @@ void RSProperties::SetDirty()
     isDirty_ = true;
 }
 
-void RSProperties::CalculateDirtyType(float oldSize, float newSize)
-{
-    if (oldSize != newSize) {
-        sizeDirty_ = true;
-    }
-    float sizeDiff = newSize > oldSize ? newSize - oldSize : oldSize - newSize;
-    bool isRealDirty = sizeDiff > REAL_DIRTY_PIXEL;
-    realSizeDirty_ = realSizeDirty_ || isRealDirty;
-}
-
-void RSProperties::MarkRealSizeDirty(bool isRealSizeDirty)
-{
-    markRealSizeDirty_ = isRealSizeDirty;
-}
-
 void RSProperties::SetGeoDirty()
 {
     geoDirty_ = true;
@@ -2838,8 +2824,6 @@ void RSProperties::ResetDirty()
     isDirty_ = false;
     geoDirty_ = false;
     contentDirty_ = false;
-    sizeDirty_ = false;
-    realSizeDirty_ = false;
     subTreeAllDirty_ = false;
 }
 
@@ -2848,9 +2832,6 @@ void RSProperties::RecordCurDirtyStatus()
     curIsDirty_ = isDirty_;
     curGeoDirty_ = geoDirty_;
     curContentDirty_ = contentDirty_;
-    curSizeDirty_ = sizeDirty_;
-    curRealSizeDirty_ = realSizeDirty_;
-    curMarkRealSizeDirty_ = markRealSizeDirty_;
     curSubTreeAllDirty_ = subTreeAllDirty_;
 }
 
@@ -2859,9 +2840,6 @@ void RSProperties::AccumulateDirtyStatus()
     isDirty_ = isDirty_ || curIsDirty_;
     geoDirty_ = geoDirty_ || curGeoDirty_;
     contentDirty_ = contentDirty_ || curContentDirty_;
-    sizeDirty_ = sizeDirty_ || curSizeDirty_;
-    realSizeDirty_ = realSizeDirty_ || curRealSizeDirty_;
-    markRealSizeDirty_ = markRealSizeDirty_ || curMarkRealSizeDirty_;
     subTreeAllDirty_ = subTreeAllDirty_ || curSubTreeAllDirty_;
 }
 
@@ -2882,15 +2860,7 @@ bool RSProperties::IsCurGeoDirty() const
 
 bool RSProperties::IsContentDirty() const
 {
-    return contentDirty_ || sizeDirty_;
-}
-
-bool RSProperties::IsContentRealDirty() const
-{
-    // true: actually dirty, use original sizeDirty_ logic.
-    // false: dirty comes from rounding within 1px, use realSizeDirty_ to check if it exceeds 1px.
-    bool sizeRealDirty = markRealSizeDirty_ ? sizeDirty_ : realSizeDirty_;
-    return contentDirty_ || sizeRealDirty;
+    return contentDirty_;
 }
 
 bool RSProperties::IsSubTreeAllDirty() const

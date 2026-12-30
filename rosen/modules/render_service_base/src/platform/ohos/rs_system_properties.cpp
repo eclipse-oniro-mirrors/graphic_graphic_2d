@@ -1339,14 +1339,6 @@ bool RSSystemProperties::GetOpincCacheMemThresholdEnabled()
     return opincCacheMemThresholdEnabled;
 }
 
-bool RSSystemProperties::GetOpincRealDirtyEnabled()
-{
-    static CachedHandle g_Handle = CachedParameterCreate("persist.rosen.opinc.realdirty.enabled", "1");
-    int changed = 0;
-    const char *enable = CachedParameterGetChanged(g_Handle, &changed);
-    return ConvertToInt(enable, 1) != 0;
-}
-
 bool RSSystemProperties::GetLayerPartRenderEnabled()
 {
     static CachedHandle g_Handle = CachedParameterCreate("rosen.layerPartRender.enabled", "1");
