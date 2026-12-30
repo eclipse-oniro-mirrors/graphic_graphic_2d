@@ -68,6 +68,7 @@ constexpr NodeId DEFAULT_ID = 0xFFFF;
 constexpr ScreenId DEFAULT_SCREEN_ID = 0xFFFF;
 constexpr NodeId DEFAULT_SURFACE_NODE_ID = 10;
 constexpr NodeId DEFAULT_RENDER_NODE_ID = 11;
+constexpr int32_t EXIT_LIVE_DIRECT_FRAME_COUNT = 3;
 
 class MockRSSurface : public RSSurface {
 public:
@@ -3050,6 +3051,91 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameWithInterpolationEnabled, T
     CleanUpUniRenderEngine();
 }
 
+namespace {
+const std::string CROSS_DOMAIN_UT_XML_PATH = "rs_screen_render_node_cross_domain_ut_config.xml";
+
+bool WriteAndLoadCrossDomainUtConfig(const bool crossDomainSwitch, const ScreenId screenId)
+{
+    std::string switchStr = crossDomainSwitch ? "true" : "false";
+    std::string content = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Configs>"
+        "<multi_display_features>"
+        "<cross_domain_feature name=\"switch\" value=\"" + switchStr + "\">"
+        "<params displayId=\"" + std::to_string(screenId) + "\"/>"
+        "</cross_domain_feature>"
+        "</multi_display_features></Configs>";
+    std::ofstream file(CROSS_DOMAIN_UT_XML_PATH);
+    if (!file.is_open()) {
+        return false;
+    }
+    file << content;
+    file.close();
+    return RSMultiDisplayFeatureParam::Load(CROSS_DOMAIN_UT_XML_PATH);
+}
+} // namespace
+
+/**
+ * @tc.name: RequestFrameCrossDomainNotUseHebc
+ * @tc.desc: If cross domain feature is enabled and the screen is in cross domain,
+ *           RequestFrame must request the frame with hebc disabled; otherwise hebc is kept
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameCrossDomainNotUseHebc, TestSize.Level1)
+{
+    class MockHebcRSSurfaceOhos : public RSSurfaceOhos {
+    public:
+        MockHebcRSSurfaceOhos() : RSSurfaceOhos(nullptr) {}
+        bool IsValid() const override { return true; }
+        void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+        std::unique_ptr<RSSurfaceFrame> RequestFrame(
+            int32_t width, int32_t height, uint64_t uiTimestamp, bool useAFBC, bool isProtected) override
+        {
+            requestFrameCalled_ = true;
+            lastUseAFBC_ = useAFBC;
+            return nullptr;
+        }
+        bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
+        uint32_t GetQueueSize() const override { return 0; }
+        void ClearBuffer() override {}
+        void ResetBufferAge() override {}
+        void SetSurfaceBufferUsage(uint64_t usage) override {}
+        void SetSurfacePixelFormat(int32_t pixelFormat) override {}
+        sptr<SurfaceBuffer> GetCurrentBuffer() override { return nullptr; }
+
+        bool requestFrameCalled_ = false;
+        bool lastUseAFBC_ = true;
+    };
+
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
+    ASSERT_NE(processor, nullptr);
+    auto mockSurface = std::make_shared<MockHebcRSSurfaceOhos>();
+    screenDrawable_->surface_ = mockSurface;
+    screenDrawable_->surfaceCreated_ = true;
+    params->SetNewPixelFormat(screenDrawable_->GetLastPixelFormat());
+
+    screenDrawable_->isCrossDomainChecked_ = false;
+    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(true, params->GetScreenId()));
+    auto result = screenDrawable_->RequestFrame(*params, processor);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_TRUE(mockSurface->requestFrameCalled_);
+    EXPECT_EQ(mockSurface->lastUseAFBC_, false);
+
+    screenDrawable_->isCrossDomainChecked_ = false;
+    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(false, params->GetScreenId()));
+    result = screenDrawable_->RequestFrame(*params, processor);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_EQ(mockSurface->lastUseAFBC_, true);
+    CleanUpUniRenderEngine();
+}
+#endif
+
 /**
  * @tc.name: ForceReleaseSurface001
  * @tc.desc: Test ForceReleaseSurface when surfaceCreated_ is false (early return, no-op)
@@ -3237,88 +3323,36 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, HandleBufferLifecycle_NoOp001, TestSize
     EXPECT_EQ(screenDrawable_->surface_, nullptr);
 }
 
-namespace {
-const std::string CROSS_DOMAIN_UT_XML_PATH = "rs_screen_render_node_cross_domain_ut_config.xml";
-
-bool WriteAndLoadCrossDomainUtConfig(const bool crossDomainSwitch, const ScreenId screenId)
-{
-    std::string switchStr = crossDomainSwitch ? "true" : "false";
-    std::string content = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Configs>"
-        "<multi_display_features>"
-        "<cross_domain_feature name=\"switch\" value=\"" + switchStr + "\">"
-        "<params displayId=\"" + std::to_string(screenId) + "\"/>"
-        "</cross_domain_feature>"
-        "</multi_display_features></Configs>";
-    std::ofstream file(CROSS_DOMAIN_UT_XML_PATH);
-    if (!file.is_open()) {
-        return false;
-    }
-    file << content;
-    file.close();
-    return RSMultiDisplayFeatureParam::Load(CROSS_DOMAIN_UT_XML_PATH);
-}
-} // namespace
-
 /**
- * @tc.name: RequestFrameCrossDomainNotUseHebc
- * @tc.desc: If cross domain feature is enabled and the screen is in cross domain,
- *           RequestFrame must request the frame with hebc disabled; otherwise hebc is kept
+ * @tc.name: HandleBufferLifecycle_ExitAfterRelease001
+ * @tc.desc: Test HandleBufferLifecycle across a live direct enter/exit cycle.
+ *           Entering releases the surface; exiting must NOT rebuild it (the previous rebuild used the
+ *           cleared consumerListener_ and failed every frame, spamming the log). Surface recreation
+ *           is owned by RequestFrame/CreateLayer.
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issueI9O4BN
  */
-HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameCrossDomainNotUseHebc, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeDrawableTest, HandleBufferLifecycle_ExitAfterRelease001, TestSize.Level1)
 {
-    class MockHebcRSSurfaceOhos : public RSSurfaceOhos {
-    public:
-        MockHebcRSSurfaceOhos() : RSSurfaceOhos(nullptr) {}
-        bool IsValid() const override { return true; }
-        void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
-        std::unique_ptr<RSSurfaceFrame> RequestFrame(
-            int32_t width, int32_t height, uint64_t uiTimestamp, bool useAFBC, bool isProtected) override
-        {
-            requestFrameCalled_ = true;
-            lastUseAFBC_ = useAFBC;
-            return nullptr;
-        }
-        bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
-        uint32_t GetQueueSize() const override { return 0; }
-        void ClearBuffer() override {}
-        void ResetBufferAge() override {}
-        void SetSurfaceBufferUsage(uint64_t usage) override {}
-        void SetSurfacePixelFormat(int32_t pixelFormat) override {}
-        sptr<SurfaceBuffer> GetCurrentBuffer() override { return nullptr; }
-
-        bool requestFrameCalled_ = false;
-        bool lastUseAFBC_ = true;
-    };
-
-    ASSERT_NE(renderNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
     ASSERT_NE(screenDrawable_->renderParams_, nullptr);
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
-    ASSERT_NE(params, nullptr);
-
-    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
-    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
-    ASSERT_NE(processor, nullptr);
-    auto mockSurface = std::make_shared<MockHebcRSSurfaceOhos>();
-    screenDrawable_->surface_ = mockSurface;
+    params->isLiveDirectMode_ = true;
     screenDrawable_->surfaceCreated_ = true;
-    params->SetNewPixelFormat(screenDrawable_->GetLastPixelFormat());
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
 
-    screenDrawable_->isCrossDomainChecked_ = false;
-    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(true, params->GetScreenId()));
-    auto result = screenDrawable_->RequestFrame(*params, processor);
-    EXPECT_EQ(result, nullptr);
-    EXPECT_TRUE(mockSurface->requestFrameCalled_);
-    EXPECT_EQ(mockSurface->lastUseAFBC_, false);
+    EXPECT_NO_FATAL_FAILURE(
+        RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
 
-    screenDrawable_->isCrossDomainChecked_ = false;
-    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(false, params->GetScreenId()));
-    result = screenDrawable_->RequestFrame(*params, processor);
-    EXPECT_EQ(result, nullptr);
-    EXPECT_EQ(mockSurface->lastUseAFBC_, true);
-    CleanUpUniRenderEngine();
+    params->isLiveDirectMode_ = false;
+    for (int32_t i = 0; i < EXIT_LIVE_DIRECT_FRAME_COUNT; ++i) {
+        EXPECT_NO_FATAL_FAILURE(
+            RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+        EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+        EXPECT_EQ(screenDrawable_->surface_, nullptr);
+        EXPECT_EQ(screenDrawable_->consumerListener_, nullptr);
+    }
 }
-#endif
+
 } // namespace OHOS::Rosen

@@ -2855,6 +2855,62 @@ HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_Success001, TestS
 }
 
 /**
+ * @tc.name: CreateLiveDirectLayer_Rotate270001
+ * @tc.desc: Test CreateLiveDirectLayer when config.rotation is GRAPHIC_ROTATE_270.
+ *           Covers the second condition of the if at rs_uni_render_composer_adapter.cpp line 1292:
+ *           the dstRect is swapped to {0, 0, bufferHeight, bufferWidth} and the layer transform
+ *           is set to GRAPHIC_ROTATE_270.
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_Rotate270001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    constexpr uint32_t bufferWidth = 128;
+    constexpr uint32_t bufferHeight = 64;
+    RSLiveDirectConfig config;
+    config.width = bufferWidth;
+    config.height = bufferHeight;
+    config.queueSize = 1;
+    config.rotation = static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_270);
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { static_cast<int32_t>(bufferWidth), static_cast<int32_t>(bufferHeight), 8,
+        GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = static_cast<int32_t>(bufferWidth),
+        .h = static_cast<int32_t>(bufferHeight) } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 111;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetTransform(), GraphicTransformType::GRAPHIC_ROTATE_270);
+    // ROTATE_270 swaps width/height into dstRect: {0, 0, bufferHeight, bufferWidth}.
+    const auto& layerSize = layer->GetLayerSize();
+    EXPECT_EQ(layerSize.x, 0);
+    EXPECT_EQ(layerSize.y, 0);
+    EXPECT_EQ(layerSize.w, static_cast<int32_t>(bufferHeight));
+    EXPECT_EQ(layerSize.h, static_cast<int32_t>(bufferWidth));
+    channel->Destroy();
+}
+
+/**
  * @tc.name: CreateLiveDirectLayer_PreBuffer001
  * @tc.desc: Test CreateLiveDirectLayer reuses existing layer with preBuffer set.
  *           Two consecutive calls with the same drawable: the first creates the layer and sets
