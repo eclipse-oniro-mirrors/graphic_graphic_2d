@@ -22,7 +22,9 @@
 #include "common/rs_vector4.h"
 #include "effect/include/brightness_blender.h"
 #include "effect/include/harmonium_effect_para.h"
+#include "effect/include/sticker_laser_shader_effect_para.h"
 #include "effect/shader_effect.h"
+#include "filter/include/filter_sticker_emboss_para.h"
 #include "ohos.graphics.uiEffect.uiEffect.BrightnessBlender.proj.1.hpp"
 #include "ohos.graphics.uiEffect.uiEffect.TileMode.proj.1.hpp"
 #include "ohos.graphics.uiEffect.uiEffect.proj.hpp"
@@ -69,6 +71,15 @@ bool ParseLiquidMaterialEffectParam(OHOS::Rosen::HarmoniumEffectPara& harmoniumP
     const ::ohos::graphics::uiEffect::uiEffect::LiquidMaterialEffectParam& liquidMaterialEffectParam);
 bool ParseBrightnessParam(OHOS::Rosen::HarmoniumEffectPara& harmoniumPara,
     optional_view<::ohos::graphics::uiEffect::uiEffect::BrightnessParam> brightnessParam);
+// Clamp double to float: NaN yields 0, values beyond float range saturate to +/-FLT_MAX.
+float ClampDoubleToFloat(double value);
+bool ParseEmbossParam(OHOS::Rosen::StickerEmbossPara& embossPara,
+    const ::ohos::graphics::uiEffect::uiEffect::EmbossParam& embossParam);
+bool ParseIridescenceParam(OHOS::Rosen::StickerLaserShaderEffectPara& laserShaderPara,
+    const ::ohos::graphics::uiEffect::uiEffect::IridescenceParam& iridescenceParam);
+// Absent or malformed optional fields keep the para defaults (shadow off, light direction (0, 0), black at 26/255).
+bool ParseShadowOptions(OHOS::Rosen::StickerLaserShaderEffectPara& laserShaderPara,
+    optional_view<::ohos::graphics::uiEffect::uiEffect::ShadowOptions> shadowOptions);
 void ClampVector4f(OHOS::Rosen::Vector4f& v, float minx, float maxn);
 uint32_t ConvertUint32FromTaiheFlyMode(FlyMode flyMode);
 uint32_t ConvertUint32FromTaiheWaterRippleMode(WaterRippleMode waterRippleMode);

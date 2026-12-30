@@ -232,6 +232,18 @@ void RSRenderSurfaceLayer::SetDelegateMode(bool isDelegateMode)
         rsLayerId_, isDelegateMode_);
 }
 
+bool RSRenderSurfaceLayer::GetHdrLive() const
+{
+    return isHdrLive_;
+}
+
+void RSRenderSurfaceLayer::SetHdrLive(bool isHdrLive)
+{
+    isHdrLive_ = isHdrLive;
+    RS_OPTIONAL_TRACE_NAME_FMT("RSRenderSurfaceLayer::SetHdrLive in:layerId=%" PRIu64 ", %d",
+        rsLayerId_, isHdrLive_);
+}
+
 void RSRenderSurfaceLayer::SetPreMulti(bool preMulti)
 {
     preMulti_ = preMulti;
@@ -829,6 +841,7 @@ void RSRenderSurfaceLayer::CopyLayerInfo(const std::shared_ptr<RSLayer>& rsLayer
     if (isDelegateMode_) {
         delegateSrcRect_ = rsLayer->GetDelegateSrcRect();
     }
+    isHdrLive_ = rsLayer->GetHdrLive();
 }
 
 void RSRenderSurfaceLayer::UpdateRSLayerCmd(const std::shared_ptr<RSRenderLayerCmd>& command)

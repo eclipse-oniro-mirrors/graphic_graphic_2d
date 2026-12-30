@@ -40,6 +40,7 @@
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/hwc_event/rs_uni_hwc_event_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "feature/opinc/rs_opinc_manager.h"
 #include "feature/pointer_window_manager/rs_pointer_window_manager.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
@@ -2314,6 +2315,10 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
         };
         pipeline->PostMainThreadTask(updateSurfaceFilterRateTask);
     }
+    if (event == ApsEventType::OPINC_REAL_DIRTY) {
+        RSOpincManager::Instance().SetRealDirtyEnable(params);
+        return ERR_OK;
+    }
     return ERR_OK;
 }
 
@@ -2495,11 +2500,14 @@ void RSRenderPipelineAgent::UpdateScreenNodesResolution(
     auto resolution = std::make_pair(width, height);
     auto resolutionProperty = sptr<ScreenProperty<resolutionValType>>::MakeSptr(resolution);
     auto samplingModeProperty = sptr<ScreenProperty<uint32_t>>::MakeSptr(static_cast<uint32_t>(samplingMode));
-    auto updateNode = [screenId, width, height, resolutionProperty, samplingMode, samplingModeProperty](
+    auto rogResolutionProperty = sptr<ScreenProperty<bool>>::MakeSptr(true);
+    auto updateNode = [screenId, width, height, resolutionProperty, samplingMode, samplingModeProperty,
+        rogResolutionProperty](
         const std::shared_ptr<RSScreenRenderNode>& node) {
         if (node && node->GetScreenId() == screenId) {
             node->UpdateScreenProperty(ScreenPropertyType::RENDER_RESOLUTION, resolutionProperty);
             node->UpdateScreenProperty(ScreenPropertyType::SAMPLING_MODE, samplingModeProperty);
+            node->UpdateScreenProperty(ScreenPropertyType::IS_ROG_RESOLUTION, rogResolutionProperty);
             auto screenInfo = node->GetScreenInfo();
             screenInfo.width = width;
             screenInfo.height = height;

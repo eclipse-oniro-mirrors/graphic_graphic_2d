@@ -190,6 +190,7 @@ static const std::unordered_map<RSPropertyType, ThresholdType> g_propertyTypeToT
     { RSPropertyType::COLOR_PICKER_INTERVAL, ThresholdType::ZERO },
     { RSPropertyType::COLOR_PICKER_NOTIFY_THRESHOLD, ThresholdType::ZERO },
     { RSPropertyType::COLOR_ADAPTIVE, ThresholdType::ZERO },
+    { RSPropertyType::MARK_REAL_SIZE_DIRTY, ThresholdType::ZERO },
     { RSPropertyType::CHILDREN, ThresholdType::DEFAULT }
 };
 
@@ -251,7 +252,7 @@ void RSModifier::AttachPropertyInner(RSPropertyType type, const std::shared_ptr<
         node->SetDrawNode();
         node->SetDrawNodeType(DrawNodeType::DrawPropertyType);
     }
-    auto shouldSetOption = node->motionPathOption_ != nullptr && property->IsPathAnimatable();
+    auto shouldSetOption = (node->motionPathOption_ != nullptr && property->IsPathAnimatable());
     if (shouldSetOption) {
         property->SetMotionPathOption(node->motionPathOption_);
     }
@@ -312,7 +313,7 @@ void RSModifier::OnAttach(RSNode& node)
     }
     auto weakPtr = weak_from_this();
     for (auto& [_, property] : properties_) {
-        auto shouldSetOption = node.motionPathOption_ != nullptr && property->IsPathAnimatable();
+        auto shouldSetOption = (node.motionPathOption_ != nullptr && property->IsPathAnimatable());
         if (shouldSetOption) {
             property->SetMotionPathOption(node.motionPathOption_);
         }

@@ -19,6 +19,8 @@
 namespace OHOS::Rosen::ModifierNG {
 const RSBoundsRenderModifier::LegacyPropertyApplierMap RSBoundsRenderModifier::LegacyPropertyApplierMap_ = {
     { RSPropertyType::BOUNDS, RSRenderModifier::PropertyApplyHelper<Vector4f, &RSProperties::SetBounds> },
+    { RSPropertyType::MARK_REAL_SIZE_DIRTY,
+        RSRenderModifier::PropertyApplyHelper<bool, &RSProperties::MarkRealSizeDirty> },
 };
 
 void RSBoundsRenderModifier::ResetProperties(RSProperties& properties)

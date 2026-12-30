@@ -60,6 +60,11 @@ void RSBoundsModifier::SetBoundsPositionY(float positionY)
     SetBounds({ oldBounds.x_, positionY, oldBounds.z_, oldBounds.w_ });
 }
 
+void RSBoundsModifier::MarkRealSizeDirty(bool realDirty)
+{
+    Setter<RSProperty>(RSPropertyType::MARK_REAL_SIZE_DIRTY, realDirty, realDirty != DEFAULT_REAL_DIRTY);
+}
+
 Vector4f RSBoundsModifier::GetBounds() const
 {
     return Getter(RSPropertyType::BOUNDS, DEFAULT_BOUNDS);
@@ -108,4 +113,5 @@ void RSBoundsModifier::ApplyGeometry(const std::shared_ptr<RSObjAbsGeometry>& ge
         geometry->SetRect(bounds.x_, bounds.y_, bounds.z_, bounds.w_);
     }
 }
+
 } // namespace OHOS::Rosen::ModifierNG

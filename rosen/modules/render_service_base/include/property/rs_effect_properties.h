@@ -81,8 +81,6 @@ struct FilterEffectParams {
     std::shared_ptr<RSFilter> foregroundFilter_ = nullptr;
     std::shared_ptr<RSFilter> foregroundFilterCache_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> fgNGRenderFilter_ = nullptr; // for foreground render
-    // Suppresses per-frame contentDirty_ (e.g. particle progress) from invalidating the subtree cache.
-    bool ignorePropertiesContentDirty_ = false;
 
     float foregroundEffectRadius_ = 0.f;
     bool foregroundEffectDirty_ = false;
@@ -412,10 +410,6 @@ public:
     // fgNGRenderFilter_
     void SetForegroundNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);
     std::shared_ptr<RSNGRenderFilterBase> GetForegroundNGFilter() const;
-
-    // ignorePropertiesContentDirty_
-    bool IgnorePropertiesContentDirty() const;
-    void SetIgnorePropertiesContentDirty(bool ignore);
 
     // cvNGRenderFilter_
     void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);

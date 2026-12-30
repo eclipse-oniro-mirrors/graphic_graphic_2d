@@ -172,6 +172,11 @@ public:
      */
     void SetFramePositionY(float positionY) override {}
 
+    /**
+     * @brief Marks the size real dirty passed to SetBoundsAndFrame.
+     */
+    void MarkRealSizeDirty(bool) override {}
+
 protected:
     explicit RSProxyNode(NodeId targetNodeId, std::string name, std::shared_ptr<RSUIContext> rsUIContext = nullptr);
 

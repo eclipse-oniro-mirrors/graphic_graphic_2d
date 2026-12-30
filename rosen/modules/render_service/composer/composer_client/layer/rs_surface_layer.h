@@ -137,6 +137,8 @@ public:
     uint32_t GetAncoFlags() const override;
     bool GetDelegateMode() const override;
     void SetDelegateMode(bool isDelegateMode) override;
+    bool GetHdrLive() const override;
+    void SetHdrLive(bool isHdrLive) override;
     bool IsAncoNative() const override;
     void SetLayerMaskInfo(LayerMask mask) override;
     LayerMask GetLayerMaskInfo() const override;
@@ -272,6 +274,7 @@ private:
     // hpae_offline end
     bool ignoreAlpha_ = false;
     bool isDelegateMode_ = false;
+    bool isHdrLive_ = false;
     GraphicIRect ancoSrcRect_ {-1, -1, -1, -1};
     // opinc_split begin
     bool splitLayerTag_ = false;

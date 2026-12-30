@@ -80,7 +80,6 @@ std::mutex g_lastSentAtlasMutex;
 #undef MASK_PTR
 #undef SHADER_PTR
 #undef FILTER_PTR
-
 #undef DECLARE_PROPERTY
 #undef DECLARE_ANIMATABLE_PROPERTY
 
@@ -299,6 +298,7 @@ RSC_EXPORT std::shared_ptr<RSRenderPropertyBase> RSProperty<std::shared_ptr<RSNG
     std::shared_ptr<RSNGRenderFilterBase> renderProp = stagingValue_ ? stagingValue_->GetRenderEffect() : nullptr;
     return std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>>(renderProp, id_);
 }
+// LCOV_EXCL_STOP
 
 template<>
 void RSProperty<std::shared_ptr<RSNGShaderBase>>::OnAttach(RSNode& node, std::weak_ptr<ModifierNG::RSModifier> modifier)
@@ -307,9 +307,7 @@ void RSProperty<std::shared_ptr<RSNGShaderBase>>::OnAttach(RSNode& node, std::we
         stagingValue_->Attach(node, modifier);
     }
 }
-// LCOV_EXCL_STOP
 
-// LCOV_EXCL_START
 template<>
 void RSProperty<std::shared_ptr<RSNGShaderBase>>::OnDetach()
 {
@@ -317,7 +315,6 @@ void RSProperty<std::shared_ptr<RSNGShaderBase>>::OnDetach()
         stagingValue_->Detach();
     }
 }
-// LCOV_EXCL_STOP
 
 template<>
 void RSProperty<std::shared_ptr<RSNGShaderBase>>::Set(const std::shared_ptr<RSNGShaderBase>& value,
@@ -365,6 +362,7 @@ void RSProperty<std::shared_ptr<RSNGMaskBase>>::OnAttach(RSNode& node, std::weak
     }
 }
 
+// LCOV_EXCL_START
 template<>
 void RSProperty<std::shared_ptr<RSNGMaskBase>>::OnDetach()
 {
@@ -372,6 +370,7 @@ void RSProperty<std::shared_ptr<RSNGMaskBase>>::OnDetach()
         stagingValue_->Detach();
     }
 }
+// LCOV_EXCL_STOP
 
 template<>
 void RSProperty<std::shared_ptr<RSNGMaskBase>>::Set(const std::shared_ptr<RSNGMaskBase>& value,
@@ -565,20 +564,19 @@ void RSProperty<float>::UpdateToRender(const float& value, PropertyUpdateType ty
 {
     UPDATE_TO_RENDER(RSUpdatePropertyFloat, value, type);
 }
-// =============================================================================
-// Planning: Remove the following properties after deprecating complex shader
-template<>
-void RSProperty<std::vector<float>>::UpdateToRender(const std::vector<float>& value, PropertyUpdateType type) const
-{
-    UPDATE_TO_RENDER(RSUpdatePropertyVectorFloat, value, type);
-}
 template<>
 void RSProperty<std::vector<Vector2f>>::UpdateToRender(
     const std::vector<Vector2f>& value, PropertyUpdateType type) const
 {
     UPDATE_TO_RENDER(RSUpdatePropertyVectorVector2f, value, type);
 }
-// =============================================================================
+// Planning: Remove the following properties after deprecating complex shader
+template<>
+void RSProperty<std::vector<float>>::UpdateToRender(const std::vector<float>& value, PropertyUpdateType type) const
+{
+    UPDATE_TO_RENDER(RSUpdatePropertyVectorFloat, value, type);
+}
+
 template<>
 void RSProperty<std::vector<Vector4f>>::UpdateToRender(
     const std::vector<Vector4f>& value, PropertyUpdateType type) const
@@ -734,13 +732,6 @@ void RSProperty<RRect>::UpdateToRender(const RRect& value, PropertyUpdateType ty
 }
 
 template<>
-void RSProperty<std::shared_ptr<OHOS::Media::PixelMap>>::UpdateToRender(
-    const std::shared_ptr<OHOS::Media::PixelMap>& value, PropertyUpdateType type) const
-{
-    UPDATE_TO_RENDER(RSUpdatePropertyPixelMap, value, type);
-}
-
-template<>
 void RSProperty<Drawing::DrawCmdListPtr>::UpdateToRender(
     const Drawing::DrawCmdListPtr& value, PropertyUpdateType type) const
 {
@@ -815,6 +806,13 @@ void RSProperty<std::shared_ptr<RSNGShapeBase>>::UpdateToRender(
     const std::shared_ptr<RSNGShapeBase>& value, PropertyUpdateType type) const
 {
     UPDATE_TO_RENDER(RSUpdatePropertyNGShapeBase, value ? value->GetRenderEffect() : nullptr, type);
+}
+
+template<>
+void RSProperty<std::shared_ptr<Media::PixelMap>>::UpdateToRender(const std::shared_ptr<Media::PixelMap>& value,
+    PropertyUpdateType type) const
+{
+    UPDATE_TO_RENDER(RSUpdatePropertyPixelMap, value, type);
 }
 
 template<>

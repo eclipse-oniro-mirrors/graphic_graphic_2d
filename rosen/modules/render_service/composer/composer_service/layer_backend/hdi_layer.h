@@ -157,6 +157,7 @@ private:
     int32_t SetPerFrameLayerVcldParam();
     int32_t SetTunnelLayerParameters();
     int32_t SetPerFrameLayerSolidFillParam();
+    int32_t SetPerFrameLayerHdrLive();
     int32_t SetPerFrameLayerARSRParam();
 };
 } // namespace Rosen

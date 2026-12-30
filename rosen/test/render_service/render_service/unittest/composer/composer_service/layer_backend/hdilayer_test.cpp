@@ -110,6 +110,27 @@ public:
     MOCK_CONST_METHOD0(GetBufferHandle, BufferHandle*());
 };
 
+// Test-only layer that persists hdrLive so the changed/unchanged branches of
+// HdiLayer::SetPerFrameLayerHdrLive() can be driven through the public interface.
+class HdrLiveTestSurfaceLayer : public RSSurfaceLayer {
+public:
+    HdrLiveTestSurfaceLayer() : RSSurfaceLayer(0, nullptr) {}
+    ~HdrLiveTestSurfaceLayer() override = default;
+
+    bool GetHdrLive() const override
+    {
+        return hdrLive_;
+    }
+
+    void SetHdrLive(bool isHdrLive) override
+    {
+        hdrLive_ = isHdrLive;
+    }
+
+private:
+    bool hdrLive_ = false;
+};
+
 /**
  * Function: SetHdiDeviceMock001
  * Type: Function
@@ -5887,6 +5908,96 @@ HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Lev
     EXPECT_EQ(gotRecords[0].presentTime, restoredTimestamp);
     ASSERT_EQ(gotRecords[0].windowsName.size(), 1u);
     EXPECT_EQ(gotRecords[0].windowsName[0], records[0].windowsName[0]);
+}
+
+/**
+ * Function: SetPerFrameLayerHdrLive_Changed_SendsParameter
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. prevRSLayer_ and rsLayer_ both present but hdrLive differs
+ *                  2. call SetPerFrameParameters with key "HdrLive"
+ *                  3. verify GENERIC_METADATA_KEY_HDR_LIVE is sent to the device
+ *                     (covers the FALSE path of the line 1055 equality check)
+ */
+HWTEST_F(HdiLayerTest, SetPerFrameLayerHdrLive_Changed_SendsParameter, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    paramKey_.clear();
+    paramKey_.push_back("HdrLive");
+
+    auto prevRSLayer = std::make_shared<HdrLiveTestSurfaceLayer>();
+    prevRSLayer->SetHdrLive(false);
+    hdiLayer_->prevRSLayer_ = prevRSLayer;
+
+    auto curRSLayer = std::make_shared<HdrLiveTestSurfaceLayer>();
+    curRSLayer->SetHdrLive(true);
+    hdiLayer_->rsLayer_ = curRSLayer;
+
+    ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "HdrLive", _))
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    auto ret = hdiLayer_->SetPerFrameParameters();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+}
+
+/**
+ * Function: SetPerFrameLayerHdrLive_Unchanged_SkipsParameter
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. prevRSLayer_ and rsLayer_ both present with equal hdrLive
+ *                  2. call SetPerFrameParameters with key "HdrLive"
+ *                  3. verify GENERIC_METADATA_KEY_HDR_LIVE is not sent (early return)
+ *                     (covers the TRUE path of the line 1055 equality check)
+ */
+HWTEST_F(HdiLayerTest, SetPerFrameLayerHdrLive_Unchanged_SkipsParameter, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    paramKey_.clear();
+    paramKey_.push_back("HdrLive");
+
+    auto prevRSLayer = std::make_shared<HdrLiveTestSurfaceLayer>();
+    prevRSLayer->SetHdrLive(true);
+    hdiLayer_->prevRSLayer_ = prevRSLayer;
+
+    auto curRSLayer = std::make_shared<HdrLiveTestSurfaceLayer>();
+    curRSLayer->SetHdrLive(true);
+    hdiLayer_->rsLayer_ = curRSLayer;
+
+    ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "HdrLive", _)).Times(0);
+    auto ret = hdiLayer_->SetPerFrameParameters();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+}
+
+/**
+ * Function: SetPerFrameLayerHdrLive_PrevNull_SendsParameter
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. prevRSLayer_ is nullptr, rsLayer_ present
+ *                  2. call SetPerFrameParameters with key "HdrLive"
+ *                  3. verify GENERIC_METADATA_KEY_HDR_LIVE is sent to the device
+ *                     (covers the prevRSLayer_ == nullptr path)
+ */
+HWTEST_F(HdiLayerTest, SetPerFrameLayerHdrLive_PrevNull_SendsParameter, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    paramKey_.clear();
+    paramKey_.push_back("HdrLive");
+
+    hdiLayer_->prevRSLayer_ = nullptr;
+
+    auto curRSLayer = std::make_shared<HdrLiveTestSurfaceLayer>();
+    curRSLayer->SetHdrLive(false);
+    hdiLayer_->rsLayer_ = curRSLayer;
+
+    ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "HdrLive", _))
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    auto ret = hdiLayer_->SetPerFrameParameters();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 }
 
 /**

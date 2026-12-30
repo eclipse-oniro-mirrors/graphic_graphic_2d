@@ -93,9 +93,11 @@ GlobalScreenFlags CollectGlobalScreenFlags(RSMainThread* mainThread)
             return;
         }
         const auto& property = screenNode->GetScreenProperty();
+        // Mirror screens are covered by the MIRROR_ACTIVE probe; skip them for virtual check.
         if (!flags.hasNonMirrorVirtual && !screenNode->GetMirrorSource().lock() && property.IsVirtual()) {
             flags.hasNonMirrorVirtual = true;
         }
+        // ROG (render-resolution downscale) active on any screen forces tunnel off
         if (!flags.hasRogResolution && property.IsRogResolution()) {
             flags.hasRogResolution = true;
         }
@@ -410,6 +412,10 @@ void RSTunnelRouteArbiter::GetAllLayerAndTunnelLayerCount(
 void RSTunnelRouteArbiter::BeginTunnelBuilding(
     RSTunnelRuntimeState& tunnelRuntime, NodeId nodeId, uint64_t tunnelLayerId)
 {
+    if (IsGlobalRouteForcedNormal()) {
+        ResetConsecutiveSolePresentCount();
+        return;
+    }
     uint32_t consecCount = GetConsecutiveSolePresentCount();
     uint32_t threshold = GetBuildingThreshold();
     if (consecCount < threshold) {

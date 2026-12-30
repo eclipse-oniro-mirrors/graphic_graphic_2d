@@ -100,6 +100,31 @@ public:
     }
 };
 
+class ReentrantClearChildrenRenderNode : public RSRenderNode {
+public:
+    ReentrantClearChildrenRenderNode(NodeId id, const std::weak_ptr<RSContext>& context)
+        : RSRenderNode(id, context)
+    {}
+    ~ReentrantClearChildrenRenderNode() override = default;
+
+    void SetOnResetParent(std::function<void()> callback)
+    {
+        onResetParent_ = std::move(callback);
+    }
+
+protected:
+    void OnResetParent() override
+    {
+        if (onResetParent_) {
+            auto callback = std::move(onResetParent_);
+            callback();
+        }
+    }
+
+private:
+    std::function<void()> onResetParent_;
+};
+
 class RSRenderNodeTest : public testing::Test {
 public:
     constexpr static float floatData[] = {
@@ -3584,6 +3609,81 @@ HWTEST_F(RSRenderNodeTest, ClearChildrenTest011, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ClearChildrenReentrantAddChild001
+ * @tc.desc: ClearChildren uses a snapshot and detaches children before ResetParent callbacks run, so a child
+ *           re-adding a sibling during ResetParent does not corrupt iteration or get cleared afterwards.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantAddChild001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    auto addedDuringClear = std::make_shared<RSRenderNode>(id + 3, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    ASSERT_NE(addedDuringClear, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, addedDuringClear, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->AddChild(addedDuringClear);
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 1u);
+    EXPECT_EQ(parent->children_.front().lock(), addedDuringClear);
+    EXPECT_EQ(addedDuringClear->GetParent().lock(), parent);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
+    EXPECT_FALSE(parent->isFullChildrenListValid_);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantClear001
+ * @tc.desc: ClearChildren tolerates a child re-entering ClearChildren from OnResetParent and still resets every
+ *           remaining child in the snapshot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantClear001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->ClearChildren();
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 0u);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
+}
+
+/**
  * @tc.name: UpdateDrawingCacheInfoAfterChildrenTest012
  * @tc.desc: UpdateDrawingCacheInfoAfterChildrenTest_001
  * @tc.type: FUNC
@@ -6712,24 +6812,24 @@ HWTEST_F(RSRenderNodeTest, HasInfiniteGroupAnimationChild003, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsContentDirty_IgnorePropertiesContentDirty001
- * @tc.desc: Test IsContentDirty short-circuits via IgnorePropertiesContentDirty
+ * @tc.name: IsContentDirty001
+ * @tc.desc: Test IsContentDirty reports the node flag or the properties contentDirty_ flag
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderNodeTest, IsContentDirty_IgnorePropertiesContentDirty001, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, IsContentDirty001, TestSize.Level1)
 {
     RSRenderNode node(id, context);
-    // avoid the base isContentDirty_ early short-circuit so the properties logic is exercised
-    node.isContentDirty_ = false;
     auto& props = node.GetMutableRenderProperties();
-    props.contentDirty_ = true;
-    // force effectProperties_ creation, then set cache content ignore true
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
-    // isContentDirty_ == false, IsContentDirty() == true, IgnorePropertiesContentDirty() == true
+    // neither the node flag nor the properties flag is set
     EXPECT_FALSE(node.IsContentDirty());
 
-    // restore ignore false -> IsContentDirty true again
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // the properties contentDirty_ flag alone makes the node content dirty
+    props.contentDirty_ = true;
+    EXPECT_TRUE(node.IsContentDirty());
+
+    // the node flag alone makes the node content dirty once the properties flag is cleared
+    props.contentDirty_ = false;
+    node.SetContentDirty();
     EXPECT_TRUE(node.IsContentDirty());
 }
 
@@ -7610,6 +7710,80 @@ HWTEST_F(RSRenderNodeTest, CoverageCacheClearsOnRotateOrHide, TestSize.Level1)
 #else
     GTEST_SKIP() << "RS_ENABLE_GPU disabled";
 #endif
+}
+
+/**
+ * @tc.name: IsContentRealDirtyNodeDirty
+ * @tc.desc: Test IsContentRealDirty short-circuits when node isContentDirty_ is true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyNodeDirty, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = true;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = false;
+    props.sizeDirty_ = false;
+    props.realSizeDirty_ = false;
+    props.markRealSizeDirty_ = false;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
+    // isContentDirty_ is true, properties are not dirty and ignored
+    EXPECT_TRUE(node.IsContentRealDirty());
+}
+
+/**
+ * @tc.name: IsContentRealDirtyPropsRealDirty
+ * @tc.desc: Test IsContentRealDirty returns true when properties are real dirty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyPropsRealDirty, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = true;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // isContentDirty_ is false, properties are content dirty and not ignored
+    EXPECT_TRUE(node.IsContentRealDirty());
+}
+
+/**
+ * @tc.name: IsContentRealDirtyRoundOnly
+ * @tc.desc: Test IsContentRealDirty ignores rounding-only size dirty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyRoundOnly, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = false;
+    props.sizeDirty_ = true;
+    props.realSizeDirty_ = false;
+    props.markRealSizeDirty_ = false;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // size dirty only comes from rounding within 1px
+    EXPECT_FALSE(node.IsContentRealDirty());
+}
+
+/**
+ * @tc.name: IsContentRealDirtyIgnore
+ * @tc.desc: Test IsContentRealDirty returns false when properties content dirty is ignored
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyIgnore, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = true;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
+    // isContentDirty_ is false, properties are content dirty but ignored
+    EXPECT_FALSE(node.IsContentRealDirty());
 }
 
 } // namespace Rosen

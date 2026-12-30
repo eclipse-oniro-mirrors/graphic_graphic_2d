@@ -3932,7 +3932,7 @@ HWTEST_F(RSPropertiesTest, IsDynamicLightUpValidRateZero001, TestSize.Level1)
 }
 
 /**
-+ * @tc.name: IsDynamicLightUpValidDegreeOutOfRange001
+ * @tc.name: IsDynamicLightUpValidDegreeOutOfRange001
  * @tc.desc: IsDynamicLightUpValid returns false when degree<-1 or degree>1
  * @tc.type: FUNC
  */
@@ -4480,26 +4480,6 @@ HWTEST_F(RSPropertiesTest, DumpShadowClipType001, TestSize.Level1)
     properties.SetShadowClipType(static_cast<int>(ShadowClipType::BOUNDS_SHAPE));
     dumpInfo = properties.Dump();
     EXPECT_TRUE(dumpInfo.find("ShadowClipType[1]") != std::string::npos);
-}
-
-
-/**
- * @tc.name: IgnorePropertiesContentDirtyReset001
- * @tc.desc: Test ResetDirty restores ignorePropertiesContentDirty_ to false
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertiesTest, IgnorePropertiesContentDirtyReset001, TestSize.Level1)
-{
-    RSProperties properties;
-    // default: effectProperties_ is nullptr -> IgnorePropertiesContentDirty returns false (no suppression)
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
-    // force effectProperties_ creation, then set ignore true (particle cache active state)
-    properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
-    properties.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
-    EXPECT_TRUE(properties.IgnorePropertiesContentDirty());
-    // ResetDirty should restore ignorePropertiesContentDirty_ to false (normal consideration)
-    properties.ResetDirty();
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
 }
 
 /**
@@ -5117,5 +5097,84 @@ HWTEST_F(RSPropertiesTest, CollectMemoryInfo_ParticleMembersCounted, TestSize.Le
     EXPECT_GE(info.particleSize,
         sizeof(ParticleRippleFields) + sizeof(ParticleVelocityFields) + sizeof(ParticleFieldCollection));
 }
+
+/**
+ * @tc.name: CalculateDirtyTypeNotEqual
+ * @tc.desc: Test CalculateDirtyType when oldSize and newSize are different
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, CalculateDirtyTypeNotEqual, TestSize.Level0)
+{
+    RSProperties properties;
+    // oldSize != newSize and the difference exceeds REAL_DIRTY_PIXEL
+    properties.sizeDirty_ = false;
+    properties.realSizeDirty_ = false;
+    properties.CalculateDirtyType(10.0f, 20.0f);
+    EXPECT_TRUE(properties.sizeDirty_);
+    EXPECT_TRUE(properties.realSizeDirty_);
+}
+
+/**
+ * @tc.name: CalculateDirtyTypeEqual
+ * @tc.desc: Test CalculateDirtyType when oldSize and newSize are equal
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, CalculateDirtyTypeEqual, TestSize.Level0)
+{
+    RSProperties properties;
+    // oldSize == newSize
+    properties.sizeDirty_ = false;
+    properties.realSizeDirty_ = false;
+    properties.CalculateDirtyType(10.0f, 10.0f);
+    EXPECT_FALSE(properties.sizeDirty_);
+    EXPECT_FALSE(properties.realSizeDirty_);
+}
+
+/**
+ * @tc.name: MarkRealSizeDirtyAssert
+ * @tc.desc: Test MarkRealSizeDirty stores the passed value
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, MarkRealSizeDirtyAssert, TestSize.Level0)
+{
+    RSProperties properties;
+    // call MarkRealSizeDirty with true and assert the stored value
+    properties.MarkRealSizeDirty(true);
+    EXPECT_TRUE(properties.markRealSizeDirty_);
+    // call MarkRealSizeDirty with false and assert the stored value
+    properties.MarkRealSizeDirty(false);
+    EXPECT_FALSE(properties.markRealSizeDirty_);
+}
+
+/**
+ * @tc.name: IsContentRealDirtyAssert
+ * @tc.desc: Test IsContentRealDirty returns the expected result
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, IsContentRealDirtyAssert, TestSize.Level0)
+{
+    RSProperties properties;
+    properties.contentDirty_ = true;
+    properties.sizeDirty_ = false;
+    properties.realSizeDirty_ = false;
+    properties.markRealSizeDirty_ = true;
+    // contentDirty_ is true
+    EXPECT_TRUE(properties.IsContentRealDirty());
+    // markRealSizeDirty_ is true, use sizeDirty_
+    properties.contentDirty_ = false;
+    properties.sizeDirty_ = true;
+    properties.markRealSizeDirty_ = true;
+    EXPECT_TRUE(properties.IsContentRealDirty());
+    // markRealSizeDirty_ is false, use realSizeDirty_
+    properties.markRealSizeDirty_ = false;
+    EXPECT_FALSE(properties.IsContentRealDirty());
+    properties.realSizeDirty_ = true;
+    EXPECT_TRUE(properties.IsContentRealDirty());
+}
+
 } // namespace Rosen
 } // namespace OHOS
