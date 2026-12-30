@@ -15,6 +15,7 @@
 
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
+#include <limits>
 #include <parameter.h>
 #include <parameters.h>
 #include "param/sys_param.h"
@@ -86,6 +87,31 @@ HWTEST_F(RSFoldScreenManagerTest, HandleSensorDataTest, TestSize.Level1)
     foldScreenManager_->HandleSensorData(0.f, -1.f);
     foldScreenManager_->HandleSensorData(200.f, 0.f);
     foldScreenManager_->HandleSensorData(0.f, 200.f);
+}
+
+/*
+ * @tc.name: HandleSensorDataNonFiniteTest
+ * @tc.desc: Test NaN and infinity do not change the active screen
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFoldScreenManagerTest, HandleSensorDataNonFiniteTest, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, foldScreenManager_);
+    const float nonFiniteValues[] = {
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+    };
+    foldScreenManager_->externalScreenId_ = 1;
+    for (float value : nonFiniteValues) {
+        foldScreenManager_->activeScreenId_ = INVALID_SCREEN_ID;
+        foldScreenManager_->HandleSensorData(value, 0.f);
+        EXPECT_EQ(foldScreenManager_->activeScreenId_, INVALID_SCREEN_ID);
+        foldScreenManager_->activeScreenId_ = INVALID_SCREEN_ID;
+        foldScreenManager_->HandleSensorData(0.f, value);
+        EXPECT_EQ(foldScreenManager_->activeScreenId_, INVALID_SCREEN_ID);
+    }
+    foldScreenManager_->activeScreenId_ = foldScreenManager_->innerScreenId_;
 }
 
 /*

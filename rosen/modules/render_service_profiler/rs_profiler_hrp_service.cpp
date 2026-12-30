@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <cstdint>
 #include <dirent.h> // opendir
 #include <fcntl.h>
 #include <sys/stat.h> // mkdir
@@ -48,6 +49,19 @@ static bool IsDir(const struct stat& st)
     return isdir;
 }
 
+static bool CheckNonSymbolicLinkPath(const std::string& path)
+{
+    char *absolute_path = realpath(path.c_str(), nullptr);
+    if (absolute_path != nullptr) {
+        if (std::string(absolute_path) == path) {
+            free(absolute_path);
+            return true;
+        }
+        free(absolute_path);
+    }
+    return false;
+}
+
 static RetCodeHrpService CreateSubDirs(std::string& path,
     const std::vector<const std::string*>& subDirs)
 {
@@ -73,7 +87,9 @@ static RetCodeHrpService CreateSubDirs(std::string& path,
                                    : RET_HRP_SERVICE_ERR_STUB_MAKE_DIR;
         }
     }
-    return RET_HRP_SERVICE_SUCCESS;
+
+    return CheckNonSymbolicLinkPath(path) ?
+        RET_HRP_SERVICE_SUCCESS : RET_HRP_SERVICE_ERR_STUB_PATH_EXISTS_SYMBOLIC_DIR;
 }
 
 RetCodeHrpService RSProfiler::HrpServiceOpenFile(const HrpServiceDirInfo& dirInfo,
@@ -128,7 +144,7 @@ static RetCodeHrpService GetFileInfo(const char* name, HrpServiceFileInfo& outIn
     outInfo.name = name;
     outInfo.isDir = IsDir(st);
     if (!outInfo.isDir) {
-        outInfo.size = st.st_size;
+        outInfo.size = static_cast<uint32_t>(st.st_size);
     }
     struct timespec accessTime = st.st_atim;
     struct timespec modifyTime = st.st_mtim;
@@ -149,6 +165,9 @@ static RetCodeHrpService GetFileInfo(const char* name, HrpServiceFileInfo& outIn
 static RetCodeHrpService GetFilesFromDir(const std::string& path,
     uint32_t firstFileIndex, std::vector<std::string>& files)
 {
+    if (!CheckNonSymbolicLinkPath(path)) {
+        return RET_HRP_SERVICE_ERR_STUB_OPEN_DIR_ERROR;
+    }
     struct dirent* entry;
     std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(path.c_str()), closedir);
     if (dir == nullptr) {

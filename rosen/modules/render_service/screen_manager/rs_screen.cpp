@@ -45,7 +45,7 @@ namespace OHOS {
 namespace Rosen {
 using namespace HiviewDFX;
 
-std::map<GraphicColorGamut, GraphicCM_ColorSpaceType> RSScreen::RS_TO_COMMON_COLOR_SPACE_TYPE_MAP {
+const std::map<GraphicColorGamut, GraphicCM_ColorSpaceType> RSScreen::RS_TO_COMMON_COLOR_SPACE_TYPE_MAP {
     {GRAPHIC_COLOR_GAMUT_STANDARD_BT601, GRAPHIC_CM_BT601_EBU_FULL},
     {GRAPHIC_COLOR_GAMUT_STANDARD_BT709, GRAPHIC_CM_BT709_FULL},
     {GRAPHIC_COLOR_GAMUT_SRGB, GRAPHIC_CM_SRGB_FULL},
@@ -57,7 +57,7 @@ std::map<GraphicColorGamut, GraphicCM_ColorSpaceType> RSScreen::RS_TO_COMMON_COL
     {GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020, GRAPHIC_CM_P3_FULL},
     {GRAPHIC_COLOR_GAMUT_NATIVE, GRAPHIC_CM_COLORSPACE_NONE},
 };
-std::map<GraphicCM_ColorSpaceType, GraphicColorGamut> RSScreen::COMMON_COLOR_SPACE_TYPE_TO_RS_MAP {
+const std::map<GraphicCM_ColorSpaceType, GraphicColorGamut> RSScreen::COMMON_COLOR_SPACE_TYPE_TO_RS_MAP {
     {GRAPHIC_CM_BT601_EBU_FULL, GRAPHIC_COLOR_GAMUT_STANDARD_BT601},
     {GRAPHIC_CM_BT709_FULL, GRAPHIC_COLOR_GAMUT_STANDARD_BT709},
     {GRAPHIC_CM_SRGB_FULL, GRAPHIC_COLOR_GAMUT_SRGB},
@@ -454,8 +454,11 @@ uint32_t RSScreen::SetActiveMode(uint32_t modeId)
             ", activeModeId: %{public}d, size:[%{public}u, %{public}u], RefreshRate:[%{public}u]",
             __func__, property_.GetId(), activeMode->id, activeMode->width, activeMode->height, activeMode->freshRate);
     }
-    if (activeMode && resolutionChanging) {
-        UpdateSamplingScale(activeMode->width, activeMode->height, property_.GetWidth(), property_.GetHeight());
+    if (resolutionChanging) {
+        if (activeMode) {
+            UpdateSamplingScale(activeMode->width, activeMode->height, property_.GetWidth(), property_.GetHeight());
+        }
+        // restore state regardless of activeMode to avoid staying in DISABLED
         UPDATE_PROPERTY(State, preState);
     }
     return ret;
@@ -1258,6 +1261,10 @@ int32_t RSScreen::GetScreenGamutMap(ScreenGamutMap &mode) const
     GraphicGamutMap hdiMode;
     int32_t result = hdiScreen_->GetScreenGamutMap(hdiMode);
     if (result == GRAPHIC_DISPLAY_SUCCESS) {
+        if (hdiMode < GRAPHIC_GAMUT_MAP_CONSTANT || hdiMode > GRAPHIC_GAMUT_MAP_HDR_EXPANSION) {
+            RS_LOGE("%{public}s invalid hdiMode:%{public}d", __func__, static_cast<int32_t>(hdiMode));
+            return StatusCode::HDI_ERROR;
+        }
         mode = static_cast<ScreenGamutMap>(hdiMode);
         return StatusCode::SUCCESS;
     }
@@ -1461,20 +1468,17 @@ int32_t RSScreen::SetPixelFormat(GraphicPixelFormat pixelFormat)
 int32_t RSScreen::GetScreenSupportedColorSpaces(std::vector<GraphicCM_ColorSpaceType>& colorSpaces) const
 {
     colorSpaces.clear();
-    if (IsVirtual()) {
-        std::transform(supportedVirtualColorGamuts_.begin(), supportedVirtualColorGamuts_.end(),
-                       back_inserter(colorSpaces),
-                       [](ScreenColorGamut item) -> GraphicCM_ColorSpaceType {
-                            return RS_TO_COMMON_COLOR_SPACE_TYPE_MAP[static_cast<GraphicColorGamut>(item)];
-                        });
-    } else {
-        std::transform(supportedPhysicalColorGamuts_.begin(), supportedPhysicalColorGamuts_.end(),
-                       back_inserter(colorSpaces),
-                       [](ScreenColorGamut item) -> GraphicCM_ColorSpaceType {
-                            return RS_TO_COMMON_COLOR_SPACE_TYPE_MAP[static_cast<GraphicColorGamut>(item)];
-                        });
+    const auto& supportedColorGamuts = IsVirtual() ? supportedVirtualColorGamuts_ : supportedPhysicalColorGamuts_;
+    for (auto item : supportedColorGamuts) {
+        auto iter = RS_TO_COMMON_COLOR_SPACE_TYPE_MAP.find(static_cast<GraphicColorGamut>(item));
+        if (iter == RS_TO_COMMON_COLOR_SPACE_TYPE_MAP.end()) {
+            RS_LOGE("%{public}s: color gamut %{public}u not found in map", __func__, static_cast<uint32_t>(item));
+            colorSpaces.push_back(GraphicCM_ColorSpaceType::GRAPHIC_CM_COLORSPACE_NONE);
+            continue;
+        }
+        colorSpaces.push_back(iter->second);
     }
-    if (colorSpaces.size() == 0) {
+    if (colorSpaces.empty()) {
         return StatusCode::HDI_ERROR;
     }
     return StatusCode::SUCCESS;

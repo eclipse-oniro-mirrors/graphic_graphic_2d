@@ -1191,6 +1191,98 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetUifirstDisabledByAnimationOverlapOnSync00
 }
 
 /**
+ * @tc.name: SetSolidLayerEnabled_001
+ * @tc.desc: 设 true 后 GetSolidLayerEnabled 返回 true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetSolidLayerEnabled_001, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    params.SetSolidLayerEnabled(true);
+    EXPECT_EQ(params.GetSolidLayerEnabled(), true);
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_002
+ * @tc.desc: 设 false 后 GetSolidLayerEnabled 返回 false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetSolidLayerEnabled_002, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    params.isSolidLayerEnabled_ = true;
+    params.SetSolidLayerEnabled(false);
+    EXPECT_EQ(params.GetSolidLayerEnabled(), false);
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_SameValue_NoNeedSync
+ * @tc.desc: 相同值不触发 needSync（设 true 再设 true）
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetSolidLayerEnabled_SameValue_NoNeedSync, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    params.SetSolidLayerEnabled(true);
+    ASSERT_EQ(params.needSync_, true);
+
+    params.needSync_ = false;
+    params.SetSolidLayerEnabled(true);
+    EXPECT_EQ(params.needSync_, false);
+    EXPECT_EQ(params.GetSolidLayerEnabled(), true);
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_DifferentValue_TriggerNeedSync
+ * @tc.desc: 不同值触发 needSync
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetSolidLayerEnabled_DifferentValue_TriggerNeedSync, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    EXPECT_FALSE(params.GetSolidLayerEnabled());
+
+    params.needSync_ = false;
+    params.SetSolidLayerEnabled(true);
+    EXPECT_EQ(params.needSync_, true);
+    EXPECT_EQ(params.GetSolidLayerEnabled(), true);
+
+    params.needSync_ = false;
+    params.SetSolidLayerEnabled(false);
+    EXPECT_EQ(params.needSync_, true);
+    EXPECT_EQ(params.GetSolidLayerEnabled(), false);
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled_OnSync_001
+ * @tc.desc: OnSync 同步 isSolidLayerEnabled_ 从 staging 到 render params
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetSolidLayerEnabled_OnSync_001, TestSize.Level1)
+{
+    RSSurfaceRenderParams source(DEFAULT_NODEID);
+    source.SetSolidLayerEnabled(true);
+    ASSERT_TRUE(source.isSolidLayerEnabled_);
+
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
+    ASSERT_NE(target, nullptr);
+    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->GetSolidLayerEnabled());
+
+    source.OnSync(target);
+    EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->GetSolidLayerEnabled());
+
+    // 反向验证：source 设 false 后同步到 target
+    source.SetSolidLayerEnabled(false);
+    source.OnSync(target);
+    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->GetSolidLayerEnabled());
+}
+
+/**
  * @tc.name: SetCrossNodeLayerConversionMatrix001
  * @tc.desc: Test the layer conversion is kept apart from the skip display conversion and is synced to the target
  * @tc.type: FUNC

@@ -149,7 +149,7 @@ public:
     void SetHwcNodeBounds(NodeId rsNodeId, float positionX, float positionY,
         float positionZ, float positionW);
     void SetHardCursorNodeInfo(std::shared_ptr<RSSurfaceRenderNode> hardCursorNode);
-    const std::map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>& GetHardCursorNode() const;
+    const std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>& GetHardCursorNode() const;
 
     void HardCursorCreateLayerForDirect(std::shared_ptr<RSProcessor> processor, NodeId screenNodeId);
     void HardCursorCreateLayer(std::shared_ptr<RSProcessor> processor, NodeId screenNodeId);
@@ -159,11 +159,12 @@ public:
     bool IsPointerInvisibleInMultiScreen() const;
     std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> GetHardCursorDrawable(NodeId id);
     static void CheckHardCursorValid(const RSSurfaceRenderNode& node);
+
 private:
     std::shared_ptr<RSScreenRenderNode> GetScreenRenderNode(ScreenId screenId);
     bool isNeedForceCommitByPointer_{ false };
     std::vector<std::tuple<NodeId, NodeId, DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr>> hardCursorDrawableVec_;
-    std::map<NodeId, std::shared_ptr<RSSurfaceRenderNode>> hardCursorNodeMap_;
+    std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>> hardCursorNodeMap_;
     // [screenNodeId, lastFrameCommitResult]
     std::unordered_map<NodeId, bool> hardCursorCommitResultMap_;
     std::mutex mtx_;

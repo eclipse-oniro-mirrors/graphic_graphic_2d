@@ -604,12 +604,13 @@ HWTEST_F(RSInterfacesTest, SetScreenActiveRect001, Function | SmallTest | Level2
 {
     auto screenId = rsInterfaces->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
+    auto modeInfo = rsInterfaces->GetScreenActiveMode(screenId);
 
     Rect activeRect {
         .x = 0,
         .y = 0,
-        .w = 0,
-        .h = 0,
+        .w = static_cast<int32_t>(modeInfo.GetScreenWidth()),
+        .h = static_cast<int32_t>(modeInfo.GetScreenHeight()),
     };
     EXPECT_EQ(rsInterfaces->SetScreenActiveRect(screenId, activeRect), StatusCode::SUCCESS);
 }

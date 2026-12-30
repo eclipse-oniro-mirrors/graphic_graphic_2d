@@ -131,7 +131,7 @@ std::string Utils::GetProcessName(pid_t pid)
 {
     std::string name;
     LoadContent("/proc/" + std::to_string(pid) + "/cmdline", name);
-    return name;
+    return std::string(name.data(), std::strlen(name.data()));
 }
 #endif
 
@@ -232,7 +232,8 @@ int64_t Utils::ToInt64(const std::string& string)
 
 uint8_t Utils::ToUint8(const std::string& string)
 {
-    return ToUint32(string);
+    return static_cast<uint8_t>(
+        std::clamp(ToUint32(string), 0u, static_cast<uint32_t>(std::numeric_limits<uint8_t>::max())));
 }
 
 uint16_t Utils::ToUint16(const std::string& string)
@@ -488,7 +489,6 @@ void Utils::LoadContent(const std::string& path, std::string& content)
         copy(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>(), std::back_inserter(content));
         Replace("\r", content);
         Replace("\n", content);
-        content = std::string(content.data(), std::strlen(content.data()));
     }
 }
 

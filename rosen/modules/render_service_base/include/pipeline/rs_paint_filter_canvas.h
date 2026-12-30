@@ -16,6 +16,12 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_PAINT_FILTER_CANVAS_H
 #define RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_PAINT_FILTER_CANVAS_H
 
+#include <limits>
+#include <optional>
+#include <stack>
+#include <sys/types.h>
+#include <vector>
+
 #include "surface_type.h"
 
 #include "common/rs_color.h"

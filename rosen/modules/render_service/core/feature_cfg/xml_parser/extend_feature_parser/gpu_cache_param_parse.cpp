@@ -55,8 +55,9 @@ int32_t GpuCacheParamParse::ParseGpuCacheInternal(xmlNode &node)
                 GpuCacheParam::GetGpuCacheConfigEnable());
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_SINGLEPARAM) {
-        if (name == "MaxGpuCacheSize" && IsNumber(val)) {
-            GpuCacheParam::SetRSGpuCacheSize(stoi(val));
+        int32_t num = 0;
+        if (name == "MaxGpuCacheSize" && ParseInt32(val, num)) {
+            GpuCacheParam::SetRSGpuCacheSize(num);
             RS_LOGI("GpuCacheParamParse parse MaxGpuCacheSize %{public}d", GpuCacheParam::GetRSGpuCacheSize());
         }
     }

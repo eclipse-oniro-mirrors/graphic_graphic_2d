@@ -86,6 +86,7 @@ if (current_os == "ohos") {
     public_external_deps = [ "skia:skia_canvaskit" ]
     subsystem_name = "graphic"
     part_name = "graphic_2d"
+    version_script = "color_manager.map"
   }
 } else {
   if (is_arkui_x) {

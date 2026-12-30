@@ -1791,15 +1791,14 @@ ErrCode RSClientToServiceConnection::SetScreenActiveRect(ScreenId id, const Rect
 {
     if (!screenManagerAgent_) {
         repCode = StatusCode::SCREEN_NOT_FOUND;
-        return ERR_INVALID_VALUE;
+        return ERR_INVALID_OPERATION;
     }
-    screenManagerAgent_->SetScreenActiveRect(id, activeRect);
-    if (hgmContext_ != nullptr) {
+    repCode = screenManagerAgent_->SetScreenActiveRect(id, activeRect);
+    if (repCode == StatusCode::SUCCESS && hgmContext_ != nullptr) {
         HgmTaskHandleThread::Instance().PostTask([id, activeRect]() {
             HgmCore::Instance().NotifyScreenRectFrameRateChange(id, activeRect);
         });
     }
-    repCode = StatusCode::SUCCESS;
     return ERR_OK;
 }
 

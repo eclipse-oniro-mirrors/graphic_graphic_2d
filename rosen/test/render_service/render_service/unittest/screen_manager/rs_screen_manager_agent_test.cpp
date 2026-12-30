@@ -1425,7 +1425,7 @@ HWTEST_F(RSScreenManagerAgentTest, SetVirtualMirrorScreenCanvasRotation001, Test
 
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
-    screenManagerAgent_->SetVirtualMirrorScreenCanvasRotation(virtualScreenId, true);
+    EXPECT_FALSE(screenManagerAgent_->SetVirtualMirrorScreenCanvasRotation(virtualScreenId, true));
     screenManagerAgent_->screenManager_ = screenManager;
 }
 
@@ -1481,8 +1481,8 @@ HWTEST_F(RSScreenManagerAgentTest, SetVirtualMirrorScreenScaleMode001, TestSize.
 
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
-    screenManagerAgent_->
-        SetVirtualMirrorScreenScaleMode(INVALID_SCREEN_ID, ScreenScaleMode::INVALID_MODE);
+    EXPECT_FALSE(screenManagerAgent_->
+        SetVirtualMirrorScreenScaleMode(INVALID_SCREEN_ID, ScreenScaleMode::INVALID_MODE));
     screenManagerAgent_->screenManager_ = screenManager;
 }
 

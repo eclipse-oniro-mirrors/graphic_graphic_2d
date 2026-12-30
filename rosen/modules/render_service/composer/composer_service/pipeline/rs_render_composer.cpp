@@ -1671,6 +1671,6 @@ void RSRenderComposer::SetActiveRectSwitchStatus(bool flag, const RectI& activeR
     activeRect_ = activeRect;
     // RectI is used along the whole pipeline; convert to HDI rect only at the last hop
     GraphicIRect graphicActiveRect = {activeRect.left_, activeRect.top_, activeRect.width_, activeRect.height_};
-    hdiOutput_->SetActiveRectSwitchStatus(true, graphicActiveRect);
+    hdiOutput_->SetActiveRectSwitchStatus(flag, graphicActiveRect);
 }
 }

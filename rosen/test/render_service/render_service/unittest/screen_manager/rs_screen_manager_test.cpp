@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <cstdint>
 #include "hgm_core.h"
 #include "limit_number.h"
 #include <parameter.h>
@@ -2512,7 +2513,7 @@ HWTEST_F(RSScreenManagerTest, SetMirrorScreenVisibleRect001, TestSize.Level1)
 
 /*
  * @tc.name: SetMirrorScreenVisibleRect002
- * @tc.desc: Test SetMirrorScreenVisibleRect with normal params.
+ * @tc.desc: Test SetMirrorScreenVisibleRect with normal and abnormal params.
  * @tc.type: FUNC
  * @tc.require: issueIB2KBH
  */
@@ -2530,9 +2531,10 @@ HWTEST_F(RSScreenManagerTest, SetMirrorScreenVisibleRect002, TestSize.Level1)
     int32_t ret = screenManager_->SetMirrorScreenVisibleRect(id, rect);
     ASSERT_EQ(ret, StatusCode::SUCCESS);
 
-    rect = {-10, -10, -100, -100};  // test rect value
+    // negative width/height should be rejected
+    rect = {-10, -10, -100, -100};
     ret = screenManager_->SetMirrorScreenVisibleRect(id, rect);
-    ASSERT_EQ(ret, StatusCode::SUCCESS);
+    ASSERT_EQ(ret, StatusCode::INVALID_ARGUMENTS);
 }
 
 /*
@@ -2554,7 +2556,7 @@ HWTEST_F(RSScreenManagerTest, SetMirrorScreenVisibleRect003, TestSize.Level1)
 
 /*
  * @tc.name: SetMirrorScreenVisibleRect004
- * @tc.desc: Test SetMirrorScreenVisibleRect with normal params.
+ * @tc.desc: Test SetMirrorScreenVisibleRect with normal and abnormal params.
  * @tc.type: FUNC
  * @tc.require: issueIB2KBH
  */
@@ -2572,9 +2574,32 @@ HWTEST_F(RSScreenManagerTest, SetMirrorScreenVisibleRect004, TestSize.Level1)
     int32_t ret = screenManager_->SetMirrorScreenVisibleRect(id, rect);
     ASSERT_EQ(ret, StatusCode::SUCCESS);
 
-    rect = {-10, -10, -100, -100};  // test rect value
+    // negative width/height should be rejected
+    rect = {-10, -10, -100, -100};
     ret = screenManager_->SetMirrorScreenVisibleRect(id, rect, true);
-    ASSERT_EQ(ret, StatusCode::SUCCESS);
+    ASSERT_EQ(ret, StatusCode::INVALID_ARGUMENTS);
+}
+
+/*
+ * @tc.name: SetMirrorScreenVisibleRect_Overflow
+ * @tc.desc: Test SetMirrorScreenVisibleRect rejects rect whose right/bottom edge overflows int32
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, SetMirrorScreenVisibleRect_Overflow, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+    ScreenId id = 1;
+    auto screen = std::make_shared<RSScreen>(0);
+    screen->property_.SetIsVirtual(true);
+    screenManager_->screens_[id] = screen;
+
+    Rect rect = {INT32_MAX, 0, 1, 1};
+    EXPECT_EQ(screenManager_->SetMirrorScreenVisibleRect(id, rect), StatusCode::INVALID_ARGUMENTS);
+    rect = {0, INT32_MAX, 1, 1};
+    EXPECT_EQ(screenManager_->SetMirrorScreenVisibleRect(id, rect, true), StatusCode::INVALID_ARGUMENTS);
+    rect = {0, 0, 1, -1};
+    EXPECT_EQ(screenManager_->SetMirrorScreenVisibleRect(id, rect), StatusCode::INVALID_ARGUMENTS);
+    screenManager_->screens_.erase(id);
 }
 
 /*
@@ -3989,21 +4014,21 @@ HWTEST_F(RSScreenManagerTest, UpdateVsyncEnabledScreenIdTest, TestSize.Level1)
 }
 
 /*
- * @tc.name: UpdateFoldScreenConnectStatusLockedTest
- * @tc.desc: Test UpdateFoldScreenConnectStatusLocked
+ * @tc.name: UpdateFoldScreenConnectStatusTest
+ * @tc.desc: Test UpdateFoldScreenConnectStatus
  * @tc.type: FUNC
  */
-HWTEST_F(RSScreenManagerTest, UpdateFoldScreenConnectStatusLockedTest, TestSize.Level1)
+HWTEST_F(RSScreenManagerTest, UpdateFoldScreenConnectStatusTest, TestSize.Level1)
 {
     ASSERT_NE(screenManager_, nullptr);
     bool isFoldScreenFlag = screenManager_->isFoldScreenFlag_;
     screenManager_->isFoldScreenFlag_ = false;
-    screenManager_->UpdateFoldScreenConnectStatusLocked(0, false);
+    screenManager_->UpdateFoldScreenConnectStatus(0, false);
     screenManager_->isFoldScreenFlag_ = true;
-    screenManager_->UpdateFoldScreenConnectStatusLocked(INVALID_SCREEN_ID, false);
-    screenManager_->UpdateFoldScreenConnectStatusLocked(0, true);
+    screenManager_->UpdateFoldScreenConnectStatus(INVALID_SCREEN_ID, false);
+    screenManager_->UpdateFoldScreenConnectStatus(0, true);
     EXPECT_TRUE(screenManager_->foldScreenIds_[0].isConnected);
-    screenManager_->UpdateFoldScreenConnectStatusLocked(0, false);
+    screenManager_->UpdateFoldScreenConnectStatus(0, false);
     EXPECT_FALSE(screenManager_->foldScreenIds_[0].isConnected);
     screenManager_->isFoldScreenFlag_ = isFoldScreenFlag;
 }

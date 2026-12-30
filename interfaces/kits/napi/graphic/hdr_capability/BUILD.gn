@@ -43,6 +43,7 @@ ohos_shared_library("hdr_capability_utils") {
 
   part_name = "graphic_2d"
   subsystem_name = "graphic"
+  version_script = "hdr_capability_utils.map"
 }
 
 config("hdr_capability_napi_config") {
