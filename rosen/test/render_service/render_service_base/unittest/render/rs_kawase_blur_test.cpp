@@ -280,16 +280,12 @@ HWTEST_F(KawaseBlurFilterTest, ExecutePingPongBlurTest, TestSize.Level1)
 
 /**
  * @tc.name: ComputeRadiusAndScaleBoundaryTest
- * @tc.desc: Verify ComputeRadiusAndScale clamps negative radius to 0 and avoids overflow with extreme radius
+ * @tc.desc: Verify ComputeRadiusAndScale avoids overflow with extreme radius via float multiplication
  * @tc.type: FUNC
  */
 HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleBoundaryTest, TestSize.Level1)
 {
     auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
-
-    // negative radius clamps to 0
-    kawaseBlurFilter->ComputeRadiusAndScale(-100);
-    EXPECT_EQ(kawaseBlurFilter->blurRadius_, 0.0f);
 
     // extreme radius avoids int overflow; float multiplication yields finite value selecting scaleFactor3
     constexpr int extremeRadius = std::numeric_limits<int>::max();
