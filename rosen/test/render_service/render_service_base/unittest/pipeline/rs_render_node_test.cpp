@@ -7712,5 +7712,79 @@ HWTEST_F(RSRenderNodeTest, CoverageCacheClearsOnRotateOrHide, TestSize.Level1)
 #endif
 }
 
+/**
+ * @tc.name: IsContentRealDirtyNodeDirty
+ * @tc.desc: Test IsContentRealDirty short-circuits when node isContentDirty_ is true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyNodeDirty, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = true;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = false;
+    props.sizeDirty_ = false;
+    props.realSizeDirty_ = false;
+    props.markRealSizeDirty_ = false;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
+    // isContentDirty_ is true, properties are not dirty and ignored
+    EXPECT_TRUE(node.IsContentRealDirty());
+}
+
+/**
+ * @tc.name: IsContentRealDirtyPropsRealDirty
+ * @tc.desc: Test IsContentRealDirty returns true when properties are real dirty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyPropsRealDirty, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = true;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // isContentDirty_ is false, properties are content dirty and not ignored
+    EXPECT_TRUE(node.IsContentRealDirty());
+}
+
+/**
+ * @tc.name: IsContentRealDirtyRoundOnly
+ * @tc.desc: Test IsContentRealDirty ignores rounding-only size dirty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyRoundOnly, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = false;
+    props.sizeDirty_ = true;
+    props.realSizeDirty_ = false;
+    props.markRealSizeDirty_ = false;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // size dirty only comes from rounding within 1px
+    EXPECT_FALSE(node.IsContentRealDirty());
+}
+
+/**
+ * @tc.name: IsContentRealDirtyIgnore
+ * @tc.desc: Test IsContentRealDirty returns false when properties content dirty is ignored
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, IsContentRealDirtyIgnore, TestSize.Level0)
+{
+    RSRenderNode node(id, context);
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = true;
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
+    // isContentDirty_ is false, properties are content dirty but ignored
+    EXPECT_FALSE(node.IsContentRealDirty());
+}
+
 } // namespace Rosen
 } // namespace OHOS

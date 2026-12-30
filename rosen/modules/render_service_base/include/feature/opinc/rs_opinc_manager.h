@@ -50,6 +50,9 @@ public:
         isOPIncOn_ = opincSwitch;
     }
 
+    // This function is triggered by the IPC thread.
+    void SetRealDirtyEnable(const std::unordered_map<std::string, std::string>& params);
+
     void AddOpincCacheMem(int64_t cacheMem);
     void ReduceOpincCacheMem(int64_t cacheMem);
     int64_t GetOpincCacheMem();
@@ -93,6 +96,7 @@ private:
         RectI& layerCurDirty);
 
     bool isOPIncOn_ = false;
+    std::atomic<bool> isRealDirtyEnable_{false};
     std::mutex mutex_;
     int64_t cacheMem_ = 0;
     int32_t cacheCount_ = 0;
