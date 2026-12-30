@@ -32,11 +32,8 @@ ohos_unittest("RSRenderServiceBaseTransactionTest") {
     "rs_transaction_handler_test.cpp",
     "rs_transaction_proxy_test.cpp",
     "rs_uiextension_data_test.cpp",
-  ]
-
-  cflags = [
-    "-Dprivate=public",
-    "-Dprotected=public",
+    "rs_transaction_data_callback_manager_test.cpp",
+    "transaction_test.cpp",
   ]
 
   configs = [
@@ -53,10 +50,14 @@ ohos_unittest("RSRenderServiceBaseTransactionTest") {
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
     "$graphic_2d_root/rosen/modules/render_service_base/src",
     "$graphic_2d_root/rosen/modules/render_service_base/include",
+    "$graphic_2d_root/rosen/modules/render_service_base/src",
     "$graphic_2d_root/rosen/include",
     "$graphic_2d_root/rosen/test/include",
   ]
-
+  cflags = [
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
   deps = [
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
@@ -123,6 +124,7 @@ ohos_unittest("RSRenderServiceBaseTransactionPrefixTest") {
     "ipc:ipc_core",
     "libxml2:libxml2",
     "skia:skia_canvaskit",
+    "samgr:samgr_proxy",
   ]
 
   subsystem_name = "graphic"

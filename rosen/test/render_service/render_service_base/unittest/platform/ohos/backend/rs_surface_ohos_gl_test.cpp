@@ -42,7 +42,7 @@ void RSSurfaceOhosGlTest::TearDown() {}
  * @tc.name: FlushFrame001
  * @tc.desc: test results of FlushFrame
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceOhosGlTest, FlushFrame001, TestSize.Level1)
 {
@@ -70,7 +70,7 @@ HWTEST_F(RSSurfaceOhosGlTest, FlushFrame001, TestSize.Level1)
  * @tc.name: ClearBuffer001
  * @tc.desc: test results of ClearBuffer
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceOhosGlTest, ClearBuffer001, TestSize.Level1)
 {
@@ -92,7 +92,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ClearBuffer001, TestSize.Level1)
  * @tc.name: ClearBuffer002
  * @tc.desc: test results of ClearBuffer
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceOhosGlTest, ClearBuffer002, TestSize.Level1)
 {
@@ -101,7 +101,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ClearBuffer002, TestSize.Level1)
     sptr<IBufferProducer> bp = cSurface->GetProducer();
     sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
     RSSurfaceOhosGl rsSurface(pSurface);
-#ifdef RS_ENABLE_GPU
+#ifdef ACE_ENABLE_GPU
     auto renderContext = RenderContext::Create();
     if (renderContext) {
         renderContext->Init();
@@ -121,7 +121,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ClearBuffer002, TestSize.Level1)
         sptr<IBufferProducer> bp = cSurface->GetProducer();
         sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
         RSSurfaceOhosGl rsSurface(pSurface);
-#ifdef RS_ENABLE_GPU
+#ifdef ACE_ENABLE_GPU
         auto renderContext = RenderContext::Create();
         if (renderContext) {
             renderContext->Init();
@@ -144,7 +144,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ClearBuffer002, TestSize.Level1)
  * @tc.name: ResetBufferAge001
  * @tc.desc: test results of ResetBufferAge
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceOhosGlTest, ResetBufferAge001, TestSize.Level1)
 {
@@ -166,7 +166,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ResetBufferAge001, TestSize.Level1)
  * @tc.name: ResetBufferAge002
  * @tc.desc: test results of ResetBufferAge
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceOhosGlTest, ResetBufferAge002, TestSize.Level1)
 {
@@ -175,7 +175,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ResetBufferAge002, TestSize.Level1)
     sptr<IBufferProducer> bp = cSurface->GetProducer();
     sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
     RSSurfaceOhosGl rsSurface(pSurface);
-#ifdef RS_ENABLE_GPU
+#ifdef ACE_ENABLE_GPU
     auto renderContext = RenderContext::Create();
     if (renderContext) {
         renderContext->Init();
@@ -196,7 +196,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ResetBufferAge002, TestSize.Level1)
         sptr<IBufferProducer> bp = cSurface->GetProducer();
         sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
         RSSurfaceOhosGl rsSurface(pSurface);
-#ifdef RS_ENABLE_GPU
+#ifdef ACE_ENABLE_GPU
         auto renderContext = RenderContext::Create();
         if (renderContext) {
             renderContext->Init();
@@ -219,7 +219,7 @@ HWTEST_F(RSSurfaceOhosGlTest, ResetBufferAge002, TestSize.Level1)
  * @tc.name: RequestFrame001
  * @tc.desc: test results of RequestFrame
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceOhosGlTest, RequestFrame001, TestSize.Level1)
 {

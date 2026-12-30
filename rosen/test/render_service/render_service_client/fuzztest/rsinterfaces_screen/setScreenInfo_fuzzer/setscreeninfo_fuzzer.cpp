@@ -63,11 +63,11 @@ void DoSetScreenBackLight(FuzzedDataProvider& fdp)
 void DoSetScreenActiveRect(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    int32_t x = fdp.ConsumeIntegral<int32_t>();
-    int32_t y = fdp.ConsumeIntegral<int32_t>();
-    int32_t w = fdp.ConsumeIntegral<int32_t>();
-    int32_t h = fdp.ConsumeIntegral<int32_t>();
-    Rect activeRect = {x, y, w, h};
+    Rect activeRect;
+    activeRect.x = fdp.ConsumeIntegral<int32_t>();
+    activeRect.y = fdp.ConsumeIntegral<int32_t>();
+    activeRect.w = fdp.ConsumeIntegral<uint32_t>();
+    activeRect.h = fdp.ConsumeIntegral<uint32_t>();
     g_rsInterfaces->SetScreenActiveRect(id, activeRect);
 }
 
@@ -135,11 +135,11 @@ void DoSetAsMainScreen(FuzzedDataProvider& fdp)
 void DoSetMirrorScreenVisibleRect(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    int32_t x = fdp.ConsumeIntegral<int32_t>();
-    int32_t y = fdp.ConsumeIntegral<int32_t>();
-    int32_t w = fdp.ConsumeIntegral<int32_t>();
-    int32_t h = fdp.ConsumeIntegral<int32_t>();
-    Rect mainScreenRect = {x, y, w, h};
+    Rect mainScreenRect;
+    mainScreenRect.x = fdp.ConsumeIntegral<int32_t>();
+    mainScreenRect.y = fdp.ConsumeIntegral<int32_t>();
+    mainScreenRect.w = fdp.ConsumeIntegral<uint32_t>();
+    mainScreenRect.h = fdp.ConsumeIntegral<int32_t>();
     bool supportRotation = fdp.ConsumeBool();
     g_rsInterfaces->SetMirrorScreenVisibleRect(id, mainScreenRect, supportRotation);
 }
@@ -172,11 +172,11 @@ void DoSetScreenActiveMode(FuzzedDataProvider& fdp)
 void DoSetScreenChangeCallback(FuzzedDataProvider& fdp)
 {
     ScreenId screenId = fdp.ConsumeIntegral<uint64_t>();
-    auto callback = [screenId](ScreenId id, ScreenEvent e, ScreenChangeReason r, sptr<IRemoteObject> d) {
+    auto callback = [screenId](ScreenId id, ScreenEvent e, ScreenChangeReason r, sptr<IRemoteObject> c) {
         (void)id;
         (void)e;
         (void)r;
-        (void)d;
+        (void)c;
     };
     g_rsInterfaces->SetScreenChangeCallback(callback);
 }

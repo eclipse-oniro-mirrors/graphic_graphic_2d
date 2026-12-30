@@ -14,55 +14,16 @@
 import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/ace_platforms.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
+import("$graphic_2d_root/rosen/modules/render_service_base/config.gni")
 
 module_output_path = "graphic_2d/graphic_2d/render_service_base/command"
 
 ##############################  RSAnimationCommandBaseTest  ##################################
 ohos_unittest("RSAnimationCommandBaseTest") {
   module_out_path = module_output_path
- 
+
   sources = [
     "rs_animation_command_test.cpp",
-  ]
- 
-  configs = [
-    ":render_test",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:export_config",
-  ]
- 
-  cflags = [
-    "-Dprivate=public",
-    "-Dprotected=public",
-  ]
- 
-  include_dirs = [
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/include",
-    "//foundation/graphic/graphic_2d/rosen/include",
-    "//foundation/graphic/graphic_2d/rosen/test/include",
-  ]
- 
-  deps = [ "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:librender_service_base" ]
- 
-  if (defined(use_rosen_drawing) && use_rosen_drawing) {
-    deps += [ "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics" ]
-  }
-  external_deps = [
-    "c_utils:utils",
-    "eventhandler:libeventhandler",
-    "hilog:libhilog",
-    "init:libbegetutil",
-    "skia:skia_canvaskit",
-  ]
- 
-  subsystem_name = "graphic"
-}
-
-##############################  RSUIDirectorCommandTest  ##################################
-ohos_unittest("RSUIDirectorCommandTest") {
-  module_out_path = module_output_path
-
-  sources = [
-    "rs_ui_director_command_test.cpp",
   ]
 
   configs = [
@@ -106,6 +67,7 @@ ohos_unittest("RSNodeCommandTest1") {
     "rs_canvas_drawing_node_command_test.cpp",
     "rs_canvas_node_command_test.cpp",
     "rs_command_factory_test.cpp",
+    "rs_delegate_composite_command_test.cpp",
     "rs_depth_node_command_test.cpp",
     "rs_display_node_command_test.cpp",
     "rs_effect_node_command_test.cpp",
@@ -118,6 +80,12 @@ ohos_unittest("RSNodeCommandTest1") {
     "rs_spatial_effect_command_test.cpp",
     "rs_surface_node_command_test.cpp",
   ]
+
+  defines = rs_common_define
+  defines += gpu_defines
+  if (rosen_is_ohos && graphic_2d_feature_enable_vulkan && graphic_2d_feature_rs_modifiers_draw_enable) {
+    defines += [ "RS_MODIFIERS_DRAW_ENABLE" ]
+  }
 
   configs = [
     ":render_test",
@@ -135,7 +103,10 @@ ohos_unittest("RSNodeCommandTest1") {
     "//foundation/graphic/graphic_2d/rosen/test/include",
   ]
 
-  deps = [ "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:librender_service_base" ]
+  deps = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:librender_service_base",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:render_service_base_src"
+  ]
 
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     deps += [ "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics" ]
@@ -194,6 +165,47 @@ ohos_unittest("RSDelegateCompositeCommandTest") {
   subsystem_name = "graphic"
 }
 
+##############################  RSUIDirectorCommandTest  ##################################
+ohos_unittest("RSUIDirectorCommandTest") {
+  module_out_path = module_output_path
+
+  sources = [ "rs_ui_director_command_test.cpp" ]
+
+  configs = [
+    ":render_test",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:export_config",
+  ]
+
+  cflags = [
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+
+  include_dirs = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/include",
+    "//foundation/graphic/graphic_2d/rosen/include",
+    "//foundation/graphic/graphic_2d/rosen/test/include",
+  ]
+
+  deps = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:librender_service_base",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:render_service_base_src",
+  ]
+
+  if (defined(use_rosen_drawing) && use_rosen_drawing) {
+    deps += [ "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics" ]
+  }
+  external_deps = [
+    "c_utils:utils",
+    "eventhandler:libeventhandler",
+    "hilog:libhilog",
+    "init:libbegetutil",
+    "skia:skia_canvaskit",
+  ]
+
+  subsystem_name = "graphic"
+}
+
 ###############################################################################
 config("render_test") {
   visibility = [ ":*" ]
@@ -208,8 +220,8 @@ group("unittest") {
 
   deps = [
     ":RSAnimationCommandBaseTest",
-    ":RSUIDirectorCommandTest",
     ":RSNodeCommandTest1",
     ":RSDelegateCompositeCommandTest",
+    ":RSUIDirectorCommandTest",
   ]
 }

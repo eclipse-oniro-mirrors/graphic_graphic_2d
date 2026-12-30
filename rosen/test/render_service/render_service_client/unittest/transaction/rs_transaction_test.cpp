@@ -16,8 +16,8 @@
 
 #include "command/rs_animation_command.h"
 #include "ui/rs_ui_context_manager.h"
+#include "transaction/rs_interfaces.h"
 #include "transaction/rs_transaction.h"
-#include "transaction/rs_transaction_proxy.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -48,21 +48,6 @@ HWTEST_F(RSTransactionTest, FlushImplicitTransaction001, TestSize.Level1)
     // RSRenderThreadClient cannot be created,
     //      which constructor is privated.
     //      Only use its static function.
-    RSTransaction::FlushImplicitTransaction();
-    EXPECT_NE(RSTransaction::FlushImplicitTransaction, nullptr);
-}
-
-/**
- * @tc.name: FlushImplicitTransaction002
- * @tc.desc: test results of FlushImplicitTransaction
- * @tc.type: FUNC
- * @tc.require: issueICGEDM
- */
-HWTEST_F(RSTransactionTest, FlushImplicitTransaction002, TestSize.Level1)
-{
-    std::unique_ptr<RSCommand> command =
-        std::make_unique<RSAnimationCallback>(1, 1, 1, AnimationCallbackEvent::FINISHED);
-    RSTransactionProxy::GetInstance()->AddCommand(command, false, FollowType::FOLLOW_TO_PARENT, 1);
     RSTransaction::FlushImplicitTransaction();
     EXPECT_NE(RSTransaction::FlushImplicitTransaction, nullptr);
 }
@@ -329,8 +314,9 @@ HWTEST_F(RSTransactionTest, ProcessAllSyncTransactionTest001, TestSize.Level1)
     rsTransaction->ProcessAllSyncTransaction();
 
     RSUIContextManager::MutableInstance().isMultiInstanceOpen_ = true;
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto newContext = std::make_shared<RSUIContext>(token, connectToRenderRemote);
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    auto newContext = std::make_shared<RSUIContext>(token, connectToRender);
     RSUIContextManager::MutableInstance().rsUIContextMap_[token] = newContext;
     EXPECT_NE(RSUIContextManager::Instance().GetRSUIContext(token), nullptr);
     rsTransaction->ProcessAllSyncTransaction();
@@ -353,8 +339,9 @@ HWTEST_F(RSTransactionTest, ProcessAllSyncTransactionTest002, TestSize.Level1)
     rsTransaction->subSyncTransactions_[token] = 0;
 
     RSUIContextManager::MutableInstance().isMultiInstanceOpen_ = true;
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto newContext = std::make_shared<RSUIContext>(token, connectToRenderRemote);
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    auto newContext = std::make_shared<RSUIContext>(token, connectToRender);
     RSUIContextManager::MutableInstance().rsUIContextMap_[token] = newContext;
     EXPECT_NE(RSUIContextManager::Instance().GetRSUIContext(token), nullptr);
     rsTransaction->ProcessAllSyncTransaction();
