@@ -594,6 +594,42 @@ HWTEST_F(RSColorPickerUtilsTest, DirtyInCurrentSurfaceInvalidCustomRect, TestSiz
 }
 
 /**
+ * @tc.name: DirtyInCurrentSurfaceMovedRectBoundaryOverflow
+ * @tc.desc: Test movedLeft+width and movedTop+height overflow falls back to node bounds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DirtyInCurrentSurfaceMovedRectBoundaryOverflow, TestSize.Level1)
+{
+    auto filterNode = CreatePreparingColorPickerNode(COLOR_PICKER_FILTER_NODE_ID, COLOR_PICKER_ABS_RECT);
+    auto& properties = filterNode->GetMutableRenderProperties();
+    ASSERT_NE(properties.colorPicker_, nullptr);
+
+    // movedLeft + width overflows int32_t: left+nodeAbsRect.left_ is valid, but movedLeft+width exceeds INT32_MAX
+    const RectI nearMaxAbsRect = { std::numeric_limits<int32_t>::max() - 100, 0, 5, 5 };
+    filterNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = nearMaxAbsRect;
+    properties.colorPicker_->rect = Drawing::Rect(50.f, 0.f, 150.f, 10.f);
+    EXPECT_TRUE(RSColorPickerUtils::DirtyInCurrentSurface(*filterNode, nearMaxAbsRect));
+
+    // movedTop + height overflows int32_t: top+nodeAbsRect.top_ is valid, but movedTop+height exceeds INT32_MAX
+    const RectI nearMaxTopAbsRect = { 0, std::numeric_limits<int32_t>::max() - 100, 5, 5 };
+    filterNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = nearMaxTopAbsRect;
+    properties.colorPicker_->rect = Drawing::Rect(0.f, 50.f, 10.f, 150.f);
+    EXPECT_TRUE(RSColorPickerUtils::DirtyInCurrentSurface(*filterNode, nearMaxTopAbsRect));
+
+    // movedLeft + width underflows int32_t: left+nodeAbsRect.left_ is valid, but movedLeft+width below INT32_MIN
+    const RectI nearMinAbsRect = { std::numeric_limits<int32_t>::min() + 100, 0, 5, 5 };
+    filterNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = nearMinAbsRect;
+    properties.colorPicker_->rect = Drawing::Rect(-50.f, 0.f, -150.f, 10.f);
+    EXPECT_TRUE(RSColorPickerUtils::DirtyInCurrentSurface(*filterNode, nearMinAbsRect));
+
+    // movedTop + height underflows int32_t: top+nodeAbsRect.top_ is valid, but movedTop+height below INT32_MIN
+    const RectI nearMinTopAbsRect = { 0, std::numeric_limits<int32_t>::min() + 100, 5, 5 };
+    filterNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = nearMinTopAbsRect;
+    properties.colorPicker_->rect = Drawing::Rect(0.f, -50.f, 10.f, -150.f);
+    EXPECT_TRUE(RSColorPickerUtils::DirtyInCurrentSurface(*filterNode, nearMinTopAbsRect));
+}
+
+/**
  * @tc.name: DirtyInCurrentSurfaceNotPreparing
  * @tc.desc: Test DirtyInCurrentSurface returns false when the drawable is missing or not preparing
  * @tc.type: FUNC

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <cmath>
+
 #include "ge_sdf_uber_shader_shape.h"
 #include "gtest/gtest.h"
 #include "params/rs_render_params.h"
@@ -70,6 +72,30 @@ HWTEST_F(RSUnionRenderNodeTest, CreateSDFOpShapeWithBaseInitialization002, TestS
     auto unionNode = std::make_shared<RSUnionRenderNode>(id, context);
     auto ret = unionNode->CreateSDFOpShapeWithBaseInitialization(RSNGEffectType::SDF_UNION_OP_SHAPE);
     ASSERT_NE(ret, nullptr);
+}
+
+/**
+ * @tc.name: CalcBoundingBoxBoundedExtendZone
+ * @tc.desc: CalcBoundingBox bounds extendZone to avoid MakeOutset overflow
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUnionRenderNodeTest, CalcBoundingBoxBoundedExtendZone, TestSize.Level1)
+{
+    auto unionNode = std::make_shared<RSUnionRenderNode>(id, context);
+    unionNode->boundingBox_ = RectI(0, 0, 100, 100); // 100 is bounding box width/height
+    unionNode->gravityHotZone_ = 2e9f;  // 2e9 exceeds (INT_MAX - 100) / 2, must be bounded
+    unionNode->gravityStrength_ = 2e9f;
+    unionNode->renderProperties_.SetSDFUnionMode(1); // gravityPullUnionMode branch returns MakeOutset result
+    RectF rect = unionNode->CalcBoundingBox();
+    EXPECT_TRUE(std::isfinite(rect.GetLeft()));
+    EXPECT_TRUE(std::isfinite(rect.GetTop()));
+    EXPECT_TRUE(std::isfinite(rect.GetWidth()));
+    EXPECT_TRUE(std::isfinite(rect.GetHeight()));
+    // extendZonePx is bounded by safeHalfMargin, so MakeOutset width/height must not overflow int32
+    EXPECT_GT(rect.GetWidth(), 100.0f);
+    EXPECT_GT(rect.GetHeight(), 100.0f);
+    EXPECT_LE(rect.GetWidth(), static_cast<float>(std::numeric_limits<int32_t>::max()));
+    EXPECT_LE(rect.GetHeight(), static_cast<float>(std::numeric_limits<int32_t>::max()));
 }
 
 /**

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <cmath>
+
 #include "gtest/gtest.h"
 #include "include/render/rs_color_picker.h"
 
@@ -78,6 +80,96 @@ HWTEST_F(RSColorPickerTest, CreateColorPickerTest002, TestSize.Level1)
     pixmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
     auto picker2 = std::make_shared<RSColorPicker>(pixmap);
     EXPECT_NE(picker2->CreateColorPicker(pixmap, &coordinates, errorCode), nullptr);
+}
+
+/**
+ * @tc.name: CreateColorPickerWithNullCoordinates
+ * @tc.desc: CreateColorPicker rejects null coordinates
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerTest, CreateColorPickerWithNullCoordinates, TestSize.Level1)
+{
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
+    uint32_t pixels[width * height] = { 0 };
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
+    uint32_t errorCode = 0;
+    EXPECT_EQ(RSColorPicker::CreateColorPicker(pixmap, nullptr, errorCode), nullptr);
+    EXPECT_NE(errorCode, RS_COLOR_PICKER_SUCCESS);
+}
+
+/**
+ * @tc.name: CreateColorPickerWithNaNCoordinates
+ * @tc.desc: CreateColorPicker sanitizes NaN coordinates to 0 and still succeeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerTest, CreateColorPickerWithNaNCoordinates, TestSize.Level1)
+{
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
+    uint32_t pixels[width * height];
+    for (int32_t i = 0; i < width * height; ++i) {
+        pixels[i] = 0xFF0000FF; // opaque blue
+    }
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
+    double coords[4] = { std::nan(""), 0.0, 1.0, 1.0 }; // left is NaN, clamped to 0
+    uint32_t errorCode = 0;
+    auto picker = RSColorPicker::CreateColorPicker(pixmap, coords, errorCode);
+    EXPECT_NE(picker, nullptr);
+    EXPECT_EQ(errorCode, RS_COLOR_PICKER_SUCCESS);
+    Drawing::ColorQuad color = 0;
+    EXPECT_EQ(picker->GetLargestProportionColor(color), RS_COLOR_PICKER_SUCCESS);
+}
+
+/**
+ * @tc.name: CreateColorPickerWithOutOfRangeCoordinates
+ * @tc.desc: CreateColorPicker clamps out-of-range coordinates to [0, 1]
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerTest, CreateColorPickerWithOutOfRangeCoordinates, TestSize.Level1)
+{
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
+    uint32_t pixels[width * height];
+    for (int32_t i = 0; i < width * height; ++i) {
+        pixels[i] = 0xFF0000FF;
+    }
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
+    double coords[4] = { 0.0, 0.0, 2.0, 2.0 }; // right/bottom exceed 1.0, clamped to 1.0
+    uint32_t errorCode = 0;
+    auto picker = RSColorPicker::CreateColorPicker(pixmap, coords, errorCode);
+    EXPECT_NE(picker, nullptr);
+    EXPECT_EQ(errorCode, RS_COLOR_PICKER_SUCCESS);
+    Drawing::ColorQuad color = 0;
+    EXPECT_EQ(picker->GetLargestProportionColor(color), RS_COLOR_PICKER_SUCCESS);
+}
+
+/**
+ * @tc.name: CreateColorPickerWithInvertedRegion
+ * @tc.desc: CreateColorPicker with inverted region yields empty feature colors
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerTest, CreateColorPickerWithInvertedRegion, TestSize.Level1)
+{
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
+    uint32_t pixels[width * height] = { 0 };
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
+    double coords[4] = { 0.8, 0.8, 0.2, 0.2 }; // left > right, top > bottom
+    uint32_t errorCode = 0;
+    auto picker = RSColorPicker::CreateColorPicker(pixmap, coords, errorCode);
+    EXPECT_NE(picker, nullptr);
+    EXPECT_EQ(errorCode, RS_COLOR_PICKER_SUCCESS);
+    Drawing::ColorQuad color = 0;
+    EXPECT_EQ(picker->GetLargestProportionColor(color), RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE);
 }
 
 /**

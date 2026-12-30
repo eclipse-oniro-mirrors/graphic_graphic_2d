@@ -70,7 +70,13 @@ RSCanvasNode::RSCanvasNode(bool isRenderServiceNode, NodeId id, bool isTextureEx
     shadowNodeFlag_ = true;
 }
 
-RSCanvasNode::~RSCanvasNode() {}
+RSCanvasNode::~RSCanvasNode()
+{
+    if (recordingCanvas_ != nullptr) {
+        delete recordingCanvas_;
+        recordingCanvas_ = nullptr;
+    }
+}
 
 void RSCanvasNode::CreateRenderNode()
 {

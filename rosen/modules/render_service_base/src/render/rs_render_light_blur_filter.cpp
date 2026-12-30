@@ -29,9 +29,9 @@ const int DOWN_SAMPLE_BOUNDARY_PIXEL_SIZE = 100;
 const int DOWN_SAMPLE_STEP = 4;
 const float DOWN_SAMPLE_4X_OFFSET = 0.25f;
 const Drawing::SamplingOptions SAMPLING_OPTIONS(Drawing::FilterMode::LINEAR, Drawing::MipmapMode::NONE);
+thread_local std::shared_ptr<Drawing::RuntimeEffect> downSample4xAndMixShader_ = nullptr;
+thread_local std::shared_ptr<Drawing::RuntimeEffect> downSample4xShader_ = nullptr;
 }
-std::shared_ptr<Drawing::RuntimeEffect> RSLightBlurShaderFilter::downSample4xAndMixShader_ = nullptr;
-std::shared_ptr<Drawing::RuntimeEffect> RSLightBlurShaderFilter::downSample4xShader_ = nullptr;
 
 bool RSLightBlurShaderFilter::InitDownSample4xAndMixShader()
 {

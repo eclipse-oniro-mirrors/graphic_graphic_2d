@@ -15,6 +15,7 @@
 
 #include "render/rs_drawing_filter.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "ge_render.h"
@@ -77,33 +78,41 @@ RSDrawingFilter::RSDrawingFilter(std::shared_ptr<Drawing::ImageFilter> imageFilt
 
 RSDrawingFilter::RSDrawingFilter(std::shared_ptr<RSRenderFilterParaBase> shaderFilter)
 {
-    hash_ = shaderFilter->Hash();
     shaderFilters_.reserve(SHADER_FILTERS_SIZE);
-    shaderFilters_.emplace_back(shaderFilter);
+    if (shaderFilter != nullptr) {
+        hash_ = shaderFilter->Hash();
+        shaderFilters_.emplace_back(shaderFilter);
+    }
     imageFilterHash_ = static_cast<uint32_t>(0);
 }
 
 RSDrawingFilter::RSDrawingFilter(std::shared_ptr<Drawing::ImageFilter> imageFilter,
     std::shared_ptr<RSRenderFilterParaBase> shaderFilter, uint32_t hash) : RSFilter(), imageFilter_(imageFilter)
 {
-    hash_ = shaderFilter->Hash();
     imageFilterHash_ = hash;
     shaderFilters_.reserve(SHADER_FILTERS_SIZE);
-    shaderFilters_.emplace_back(shaderFilter);
+    if (shaderFilter != nullptr) {
+        hash_ = shaderFilter->Hash();
+        shaderFilters_.emplace_back(shaderFilter);
+    }
 }
 
 RSDrawingFilter::RSDrawingFilter(std::shared_ptr<Drawing::ImageFilter> imageFilter,
     std::vector<std::shared_ptr<RSRenderFilterParaBase>> shaderFilters, uint32_t hash)
     : RSFilter(), imageFilter_(imageFilter)
 {
-    shaderFilters_ = shaderFilters;
-    for (const auto& shaderFilter : shaderFilters_) {
-        uint32_t hash = shaderFilter->Hash();
+    shaderFilters_.reserve(SHADER_FILTERS_SIZE);
 #ifdef USE_M133_SKIA
-        const auto hashFunc = SkChecksum::Hash32;
+    const auto hashFunc = SkChecksum::Hash32;
 #else
-        const auto hashFunc = SkOpts::hash;
+    const auto hashFunc = SkOpts::hash;
 #endif
+    for (const auto& shaderFilter : shaderFilters) {
+        if (shaderFilter == nullptr) {
+            continue;
+        }
+        shaderFilters_.emplace_back(shaderFilter);
+        uint32_t hash = shaderFilter->Hash();
         hash_ = hashFunc(&hash, sizeof(hash), hash_);
     }
     imageFilterHash_ = hash;
@@ -240,6 +249,9 @@ void RSDrawingFilter::GenerateAndUpdateGEVisualEffect()
 {
     visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
     for (const auto& filter : shaderFilters_) {
+        if (filter == nullptr) {
+            continue;
+        }
         filter->GenerateGEVisualEffect(visualEffectContainer_);
     }
     if (!renderFilter_) {
@@ -392,6 +404,10 @@ std::vector<std::shared_ptr<RSRenderFilterParaBase>> RSDrawingFilter::GetShaderF
 
 void RSDrawingFilter::InsertShaderFilter(std::shared_ptr<RSRenderFilterParaBase> shaderFilter)
 {
+    if (shaderFilter == nullptr) {
+        ROSEN_LOGE("RSDrawingFilter::InsertShaderFilter shaderFilter is nullptr");
+        return;
+    }
     shaderFilters_.emplace_back(shaderFilter);
 }
 

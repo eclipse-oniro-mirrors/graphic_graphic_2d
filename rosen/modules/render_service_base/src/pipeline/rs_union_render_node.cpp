@@ -15,6 +15,8 @@
 
 #include "pipeline/rs_union_render_node.h"
 
+#include <limits>
+
 #include "common/rs_optional_trace.h"
 #include "ge_sdf_uber_shader_shape.h"
 #include "memory/rs_memory_track.h"
@@ -413,8 +415,16 @@ RectF RSUnionRenderNode::CalcBoundingBox() const
 {
     // need to change it to enum
     static const int gravityPullUnionMode = 1;
-    auto extendZone = std::min(std::abs(gravityHotZone_), std::abs(gravityStrength_));
-    auto realBoundingBox = boundingBox_.MakeOutset(extendZone);
+    float hotZone = std::isfinite(gravityHotZone_) ? gravityHotZone_ : 0.f;
+    float strength = std::isfinite(gravityStrength_) ? gravityStrength_ : 0.f;
+    auto safeHalfMargin = [](int32_t dim) -> int32_t {
+        return dim >= 0 ? (std::numeric_limits<int32_t>::max() - dim) / 2 : 0;
+    };
+    int32_t maxExtend = std::min(safeHalfMargin(boundingBox_.GetWidth()), safeHalfMargin(boundingBox_.GetHeight()));
+
+    auto extendZone = std::min(std::abs(hotZone), std::abs(strength));
+    int32_t extendZonePx = static_cast<int32_t>(std::min<double>(extendZone, maxExtend));
+    auto realBoundingBox = boundingBox_.MakeOutset(Vector4<int32_t>(extendZonePx));
     return GetRenderProperties().GetSDFUnionMode() == gravityPullUnionMode
         ? RectF(realBoundingBox.GetLeft(), realBoundingBox.GetTop(),
                 realBoundingBox.GetWidth(), realBoundingBox.GetHeight())

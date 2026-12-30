@@ -390,12 +390,14 @@ float ColorExtract::CalcContrastToWhite() const
 
 void ColorExtract::GetNFeatureColors(int colorNum)
 {
-    if (colorValLen_ == 0) {
+    if (colorValLen_ == 0 || colorNum < 0) {
         return;
     }
     uint32_t *colorVal = const_cast<uint32_t *>(colorVal_.data());
     uint32_t histLen = (1 << (QUANTIZE_WORD_WIDTH * 3));
-    hist_.resize(histLen);
+    hist_.assign(histLen, 0);
+    distinctColorCount_ = 0;
+    featureColors_.clear();
     uint32_t *hist = hist_.data();
     if (format_ == Media::PixelFormat::RGBA_1010102) {
         for (uint32_t i = 0; i < colorValLen_; i++) {

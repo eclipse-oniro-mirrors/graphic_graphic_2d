@@ -325,7 +325,12 @@ std::shared_ptr<Drawing::Image> KawaseBlurFilter::ExecutePingPongBlur(Drawing::C
     bool isUsingAF = IS_ADVANCED_FILTER_USABLE_CHECK_ONCE && blurEffectAF_ != nullptr;
     Drawing::RuntimeShaderBuilder blurBuilder(isUsingAF ? blurEffectAF_ : blurEffect_);
     if (RSSystemProperties::GetBlurExtraFilterEnabled() && simpleFilter_) {
-        blurBuilder.SetChild("imageInput", ApplySimpleFilter(canvas, input, blurMatrix, scaledInfo, linear));
+        auto simpleShader = ApplySimpleFilter(canvas, input, blurMatrix, scaledInfo, linear);
+        if (simpleShader == nullptr) {
+            ROSEN_LOGE("KawaseBlurFilter::ExecutePingPongBlur simpleShader is nullptr.");
+            return nullptr;
+        }
+        blurBuilder.SetChild("imageInput", simpleShader);
     } else {
         blurBuilder.SetChild("imageInput", Drawing::ShaderEffect::CreateImageShader(*input, Drawing::TileMode::CLAMP,
             Drawing::TileMode::CLAMP, linear, blurMatrix));
@@ -429,24 +434,23 @@ bool KawaseBlurFilter::ApplyBlur(Drawing::Canvas& canvas, const std::shared_ptr<
 
 void KawaseBlurFilter::ComputeRadiusAndScale(int radius)
 {
-    blurRadius_ = radius * 4; // 4 : scale between gauss radius and kawase
+    blurRadius_ = static_cast<float>(radius) * 4; // 4 : scale between gauss radius and kawase
     AdjustRadiusAndScale();
 }
 
 void KawaseBlurFilter::AdjustRadiusAndScale()
 {
-    static constexpr int radiusStep1 = 50; // 50 : radius step1
-    static constexpr int radiusStep2 = 150; // 150 : radius step2
-    static constexpr int radiusStep3 = 400; // 400 : radius step3
+    static constexpr float radiusStep1 = 50.f; // 50 : radius step1
+    static constexpr float radiusStep2 = 150.f; // 150 : radius step2
+    static constexpr float radiusStep3 = 400.f; // 400 : radius step3
     static constexpr float scaleFactor1 = 0.25f; // 0.25 : downSample scale for step1
     static constexpr float scaleFactor2 = 0.125f; // 0.125 : downSample scale for step2
     static constexpr float scaleFactor3 = 0.0625f; // 0.0625 : downSample scale for step3
-    auto radius = static_cast<int>(blurRadius_);
-    if (radius > radiusStep3) {
+    if (blurRadius_ > radiusStep3) {
         blurScale_ = scaleFactor3;
-    } else if (radius > radiusStep2) {
+    } else if (blurRadius_ > radiusStep2) {
         blurScale_ = scaleFactor2;
-    } else if (radius > radiusStep1) {
+    } else if (blurRadius_ > radiusStep1) {
         blurScale_ = scaleFactor1;
     } else {
         blurScale_ = baseBlurScale;

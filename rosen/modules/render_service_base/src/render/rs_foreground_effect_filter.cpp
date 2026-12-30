@@ -29,16 +29,17 @@
 
 namespace OHOS {
 namespace Rosen {
-
-std::mutex RSForegroundEffectFilter::blurEffectMutex_;
-std::shared_ptr<Drawing::RuntimeEffect> RSForegroundEffectFilter::blurEffect_ = nullptr;
+namespace {
+thread_local std::shared_ptr<Drawing::RuntimeEffect> blurEffect_ = nullptr;
+}
 
 RSForegroundEffectFilter::RSForegroundEffectFilter(float blurRadius)
     : RSDrawingFilterOriginal(nullptr)
 {
     type_ = FilterType::FOREGROUND_EFFECT;
     MakeForegroundEffect();
-    ComputeParamter(blurRadius);
+    float clampedRadius = std::isnan(blurRadius) ? 0.f : std::clamp(blurRadius, 0.f, BLUR_RADIUS_LIMIT);
+    ComputeParamter(static_cast<int>(clampedRadius));
 
 #ifdef USE_M133_SKIA
     const auto hashFunc = SkChecksum::Hash32;
@@ -91,13 +92,10 @@ std::shared_ptr<Drawing::RuntimeShaderBuilder> RSForegroundEffectFilter::MakeFor
     )");
 
     if (blurEffect_ == nullptr) {
-        std::lock_guard<std::mutex> lock(blurEffectMutex_);
+        blurEffect_ = Drawing::RuntimeEffect::CreateForShader(blurString);
         if (blurEffect_ == nullptr) {
-            blurEffect_ = Drawing::RuntimeEffect::CreateForShader(blurString);
-            if (blurEffect_ == nullptr) {
-                ROSEN_LOGE("RSForegroundEffect::RuntimeShader blurEffect create failed");
-                return nullptr;
-            }
+            ROSEN_LOGE("RSForegroundEffect::RuntimeShader blurEffect create failed");
+            return nullptr;
         }
     }
 

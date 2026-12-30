@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 #include "render/rs_color_extract.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <vector>
 #include <memory>
 
@@ -43,18 +45,31 @@ RSColorExtract::RSColorExtract(std::shared_ptr<Drawing::Pixmap> pixmap)
 
 RSColorExtract::RSColorExtract(std::shared_ptr<Drawing::Pixmap> pixmap, double* coordinates)
 {
-    if (pixmap == nullptr) {
+    if (pixmap == nullptr || coordinates == nullptr) {
         return;
     }
     pixelmap_ = pixmap;
-    uint32_t left = static_cast<uint32_t>(pixmap->GetWidth() * coordinates[0]); // 0 is index of left
-    uint32_t top = static_cast<uint32_t>(pixmap->GetHeight() * coordinates[1]); // 1 is index of top
-    uint32_t right = static_cast<uint32_t>(pixmap->GetWidth() * coordinates[2]); // 2 is index of right
-    uint32_t bottom = static_cast<uint32_t>(pixmap->GetHeight() * coordinates[3]); // 3 is index of bottom
-    colorValLen_ = (right - left) * (bottom -top);
-    if (colorValLen_ <= 0) {
+    int32_t imgWidth = pixmap->GetWidth();
+    int32_t imgHeight = pixmap->GetHeight();
+    if (imgWidth <= 0 || imgHeight <= 0) {
         return;
     }
+    auto normalizeCoord = [](double coord) {
+        return std::isnan(coord) ? 0.0 : std::clamp(coord, 0.0, 1.0);
+    };
+    uint32_t left = static_cast<uint32_t>(imgWidth * normalizeCoord(coordinates[0])); // 0 is index of left
+    uint32_t top = static_cast<uint32_t>(imgHeight * normalizeCoord(coordinates[1])); // 1 is index of top
+    uint32_t right = static_cast<uint32_t>(imgWidth * normalizeCoord(coordinates[2])); // 2 is index of right
+    uint32_t bottom = static_cast<uint32_t>(imgHeight * normalizeCoord(coordinates[3])); // 3 is index of bottom
+    if (left >= right || top >= bottom) {
+        return;
+    }
+    uint32_t regionWidth = right - left;
+    uint32_t regionHeight = bottom - top;
+    if (regionWidth > std::numeric_limits<uint32_t>::max() / regionHeight) {
+        return;
+    }
+    colorValLen_ = regionWidth * regionHeight;
     auto colorVal = new uint32_t[colorValLen_]();
     std::shared_ptr<uint32_t> colorShared(colorVal, [](uint32_t *ptr) {
         delete[] ptr;

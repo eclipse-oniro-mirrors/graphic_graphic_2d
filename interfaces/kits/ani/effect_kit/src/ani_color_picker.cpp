@@ -459,8 +459,13 @@ ani_object AniColorPicker::CreateColorPickerWithRegion(ani_env* env, ani_object 
 
     static const char* className = ANI_CLASS_COLOR_PICKER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(env, className, methodSig,
-        reinterpret_cast<ani_long>(colorPicker.release()));
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(colorPicker.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        colorPicker.release();
+    }
+    return result;
 }
 
 ani_ref AniColorPicker::GetAlphaZeroTransparentProportion(ani_env* env, ani_object obj)

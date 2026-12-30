@@ -26,6 +26,7 @@
 #include "drawable/rs_property_drawable_background.h"
 #include "drawable/rs_property_drawable_foreground.h"
 #include "effect/rs_render_filter_base.h"
+#include "pipeline/rs_effect_render_node.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "render/rs_drawing_filter.h"
@@ -563,7 +564,7 @@ bool RSDrawable::CanFusePixelStretch(const Vec &drawableVec)
 bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
 {
     // fuze the pixel stretch with MESA blur
-    if (!RSSystemProperties::GetMESABlurFuzedEnabled() ||
+    if (!RSSystemProperties::GetMESABlurFuzedEnabled() || node.IsInstanceOf<RSEffectRenderNode>() ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)) ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER))) {
         return false;

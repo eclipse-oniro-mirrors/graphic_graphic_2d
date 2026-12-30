@@ -23,6 +23,7 @@
 #include "render/rs_render_linear_gradient_blur_filter.h"
 #include "render/rs_render_maskcolor_filter.h"
 #include "render/rs_render_mesa_blur_filter.h"
+#include "render/rs_render_grey_filter.h"
 #include "render/rs_render_light_blur_filter.h"
 #include "render/rs_render_water_ripple_filter.h"
 #include "render_context/render_context.h"
@@ -1239,5 +1240,100 @@ HWTEST_F(RSDrawingFilterTest, RSDrawingFilterGetMemorySizeNullShaderFilter, Test
     // imageFilter_ describes a GPU-side effect and must not change CPU accounting.
     filter.imageFilter_ = std::make_shared<Drawing::ImageFilter>();
     EXPECT_EQ(filter.GetMemorySize(), expected);
+}
+
+/**
+ * @tc.name: InsertShaderFilterNull
+ * @tc.desc: InsertShaderFilter rejects nullptr and leaves shaderFilters_ empty.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawingFilterTest, InsertShaderFilterNull, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    filter.InsertShaderFilter(nullptr);
+    EXPECT_EQ(filter.shaderFilters_.size(), 0u);
+
+    auto shader = std::make_shared<RSRenderFilterParaBase>();
+    filter.InsertShaderFilter(shader);
+    filter.InsertShaderFilter(nullptr);
+    EXPECT_EQ(filter.shaderFilters_.size(), 1u);
+}
+
+/**
+ * @tc.name: GenerateAndUpdateGEVisualEffectWithNullShaderFilter
+ * @tc.desc: GenerateAndUpdateGEVisualEffect skips null entries without crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawingFilterTest, GenerateAndUpdateGEVisualEffectWithNullShaderFilter, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    auto shader = std::make_shared<RSRenderFilterParaBase>();
+    filter.shaderFilters_.push_back(shader);
+    filter.shaderFilters_.push_back(nullptr);
+    filter.GenerateAndUpdateGEVisualEffect();
+    EXPECT_NE(filter.visualEffectContainer_, nullptr);
+}
+
+/**
+ * @tc.name: TestConstructorShaderFilterWithNull
+ * @tc.desc: test RSDrawingFilter constructor with null ShaderFilter, shaderFilters_ stays empty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, TestConstructorShaderFilterWithNull, TestSize.Level1)
+{
+    RSDrawingFilter drawingFilter(std::shared_ptr<RSRenderFilterParaBase>(nullptr));
+
+    EXPECT_TRUE(drawingFilter.GetShaderFilters().empty());
+    EXPECT_EQ(drawingFilter.ShaderHash(), 0u);
+    EXPECT_EQ(drawingFilter.ImageHash(), 0u);
+    EXPECT_EQ(drawingFilter.GetImageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: TestConstructorBothFiltersWithNullShader
+ * @tc.desc: test RSDrawingFilter constructor with ImageFilter and null ShaderFilter, shaderFilters_ stays empty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, TestConstructorBothFiltersWithNullShader, TestSize.Level1)
+{
+    auto imageFilter = std::make_shared<Drawing::ImageFilter>();
+    uint32_t hash = 12345;
+    RSDrawingFilter drawingFilter(imageFilter, std::shared_ptr<RSRenderFilterParaBase>(nullptr), hash);
+
+    EXPECT_EQ(drawingFilter.GetImageFilter(), imageFilter);
+    EXPECT_EQ(drawingFilter.ImageHash(), hash);
+    EXPECT_TRUE(drawingFilter.GetShaderFilters().empty());
+    EXPECT_EQ(drawingFilter.ShaderHash(), 0u);
+}
+
+/**
+ * @tc.name: TestConstructorVectorWithNullElement
+ * @tc.desc: test RSDrawingFilter constructor with vector containing null elements, null entries are skipped
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawingFilterTest, TestConstructorVectorWithNullElement, TestSize.Level1)
+{
+    auto imageFilter = std::make_shared<Drawing::ImageFilter>();
+    auto kawaseFilter = std::make_shared<RSKawaseBlurShaderFilter>(10);
+    auto greyFilter = std::make_shared<RSGreyShaderFilter>(0.1f, 0.9f);
+
+    std::vector<std::shared_ptr<RSRenderFilterParaBase>> shaderFilters;
+    shaderFilters.push_back(kawaseFilter);
+    shaderFilters.push_back(nullptr);
+    shaderFilters.push_back(greyFilter);
+    shaderFilters.push_back(nullptr);
+
+    uint32_t hash = 12345;
+    RSDrawingFilter drawingFilter(imageFilter, shaderFilters, hash);
+
+    EXPECT_EQ(drawingFilter.GetImageFilter(), imageFilter);
+    EXPECT_EQ(drawingFilter.ImageHash(), hash);
+    ASSERT_EQ(drawingFilter.GetShaderFilters().size(), 2);
+    EXPECT_EQ(drawingFilter.GetShaderFilters()[0], kawaseFilter);
+    EXPECT_EQ(drawingFilter.GetShaderFilters()[1], greyFilter);
+    EXPECT_NE(drawingFilter.ShaderHash(), 0u);
 }
 } // namespace OHOS::Rosen

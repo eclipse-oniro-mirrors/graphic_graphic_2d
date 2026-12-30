@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#include <cmath>
+#include <limits>
+
 #include "gtest/gtest.h"
 #include "include/render/rs_color_extract.h"
 
@@ -343,6 +346,132 @@ HWTEST_F(RSColorExtractTest, GetNFeatureColorsTest, TestSize.Level1)
     extract2->GetNFeatureColors(0);
     extract2->GetNFeatureColors(1);
     EXPECT_NE(extract2->colorValLen_, 0);
+}
+
+/**
+ * @tc.name: RSColorExtractWithCoordinatesZeroDimension
+ * @tc.desc: Verify constructor returns early when pixmap width or height is <= 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorExtractTest, RSColorExtractWithCoordinatesZeroDimension, TestSize.Level1)
+{
+    Drawing::ImageInfo zeroWidthInfo(0, 10, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 0;
+    size_t rowBytes = 1;
+    auto zeroWidthPixmap = std::make_shared<Drawing::Pixmap>(zeroWidthInfo, &addr, rowBytes);
+    double coords[4] = {0.0, 0.0, 1.0, 1.0};
+    auto zeroWidthExtract = std::make_shared<RSColorExtract>(zeroWidthPixmap, coords);
+    EXPECT_EQ(zeroWidthExtract->pixelmap_, zeroWidthPixmap);
+    EXPECT_EQ(zeroWidthExtract->colorVal_, nullptr);
+
+    Drawing::ImageInfo zeroHeightInfo(10, 0, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    auto zeroHeightPixmap = std::make_shared<Drawing::Pixmap>(zeroHeightInfo, &addr, rowBytes);
+    auto zeroHeightExtract = std::make_shared<RSColorExtract>(zeroHeightPixmap, coords);
+    EXPECT_EQ(zeroHeightExtract->colorVal_, nullptr);
+}
+
+/**
+ * @tc.name: RSColorExtractWithCoordinatesOverflow
+ * @tc.desc: Verify constructor returns early when regionWidth * regionHeight overflows uint32_t
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorExtractTest, RSColorExtractWithCoordinatesOverflow, TestSize.Level1)
+{
+    Drawing::ImageInfo bigInfo(65536, 65536, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 0;
+    size_t rowBytes = 1;
+    auto bigPixmap = std::make_shared<Drawing::Pixmap>(bigInfo, &addr, rowBytes);
+    double coords[4] = {0.0, 0.0, 1.0, 1.0};
+    auto overflowExtract = std::make_shared<RSColorExtract>(bigPixmap, coords);
+    EXPECT_EQ(overflowExtract->pixelmap_, bigPixmap);
+    EXPECT_EQ(overflowExtract->colorVal_, nullptr);
+}
+
+/**
+ * @tc.name: RSColorExtractWithNonFiniteCoordinates
+ * @tc.desc: Verify constructor normalizes NaN to 0.0, +Inf to 1.0, -Inf to 0.0 and still constructs
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorExtractTest, RSColorExtractWithNonFiniteCoordinates, TestSize.Level1)
+{
+    Drawing::ImageInfo imageInfo(1, 1, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 1;
+    size_t rowBytes = 1;
+    auto pixelmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
+
+    double nanCoords[4] = {std::nan(""), std::nan(""), 1.0, 1.0};
+    auto nanExtract = std::make_shared<RSColorExtract>(pixelmap, nanCoords);
+    EXPECT_EQ(nanExtract->pixelmap_, pixelmap);
+    EXPECT_NE(nanExtract->colorVal_, nullptr);
+
+    double posInfCoords[4] = {0.0, 0.0, std::numeric_limits<double>::infinity(), 1.0};
+    auto posInfExtract = std::make_shared<RSColorExtract>(pixelmap, posInfCoords);
+    EXPECT_EQ(posInfExtract->pixelmap_, pixelmap);
+    EXPECT_NE(posInfExtract->colorVal_, nullptr);
+
+    double negInfCoords[4] = {std::numeric_limits<double>::infinity() * -1, 0.0, 1.0, 1.0};
+    auto negInfExtract = std::make_shared<RSColorExtract>(pixelmap, negInfCoords);
+    EXPECT_EQ(negInfExtract->pixelmap_, pixelmap);
+    EXPECT_NE(negInfExtract->colorVal_, nullptr);
+}
+
+/**
+ * @tc.name: RSColorExtractWithNullCoordinates
+ * @tc.desc: Verify constructor returns early when coordinates is null but pixmap is valid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorExtractTest, RSColorExtractWithNullCoordinates, TestSize.Level1)
+{
+    Drawing::ImageInfo imageInfo(1, 1, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 1;
+    size_t rowBytes = 1;
+    auto pixelmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
+    auto extract = std::make_shared<RSColorExtract>(pixelmap, nullptr);
+    EXPECT_EQ(extract->pixelmap_, nullptr);
+    EXPECT_EQ(extract->colorVal_, nullptr);
+}
+
+/**
+ * @tc.name: RSColorExtractWithNegativeFiniteCoordinates
+ * @tc.desc: Verify constructor clamps negative finite coordinates to 0.0 and still constructs
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorExtractTest, RSColorExtractWithNegativeFiniteCoordinates, TestSize.Level1)
+{
+    Drawing::ImageInfo imageInfo(1, 1, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 1;
+    size_t rowBytes = 1;
+    auto pixelmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
+    double coords[4] = {-0.5, -0.5, 1.0, 1.0};
+    auto extract = std::make_shared<RSColorExtract>(pixelmap, coords);
+    EXPECT_EQ(extract->pixelmap_, pixelmap);
+    EXPECT_NE(extract->colorVal_, nullptr);
+}
+
+/**
+ * @tc.name: RSColorExtractWithTopGeBottom
+ * @tc.desc: Verify constructor returns early when top >= bottom but left < right
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorExtractTest, RSColorExtractWithTopGeBottom, TestSize.Level1)
+{
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo imageInfo(width, height, Drawing::ColorType::COLORTYPE_UNKNOWN,
+        Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 0;
+    size_t rowBytes = 1;
+    auto pixelmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
+    double coords[4] = {0.0, 0.8, 1.0, 0.2};
+    auto extract = std::make_shared<RSColorExtract>(pixelmap, coords);
+    EXPECT_EQ(extract->pixelmap_, pixelmap);
+    EXPECT_EQ(extract->colorVal_, nullptr);
 }
 
 } // namespace OHOS::Rosen

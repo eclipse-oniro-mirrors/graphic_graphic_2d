@@ -3839,6 +3839,28 @@ HWTEST_F(RSCanvasNodeTest, FlushCachedModifiers_EmptyModifiers_NoCrash001, TestS
     EXPECT_TRUE(node->modifiersNG_.empty());
 }
 
+/**
+ * @tc.name: DestroyWhileRecording001
+ * @tc.desc: Destroying a node while recording releases recordingCanvas_ and its DrawCmdList
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasNodeTest, DestroyWhileRecording001, TestSize.Level1)
+{
+    auto canvasNode = RSCanvasNode::Create();
+    ASSERT_NE(canvasNode, nullptr);
+    ExtendRecordingCanvas* canvas = canvasNode->BeginRecording(500, 400);
+    ASSERT_NE(canvas, nullptr);
+    auto drawCmdList = canvas->GetDrawCmdList();
+    ASSERT_NE(drawCmdList, nullptr);
+    std::weak_ptr<Drawing::DrawCmdList> weak = drawCmdList;
+    drawCmdList.reset(); // release the test's strong ref; only recordingCanvas_ holds one now
+    EXPECT_TRUE(canvasNode->IsRecording());
+    // Destroy without FinishRecording; destructor must delete recordingCanvas_,
+    // releasing the last strong ref to the DrawCmdList.
+    canvasNode.reset();
+    EXPECT_TRUE(weak.expired());
+}
+
 // CreateRenderNode series: cover RSCanvasNode::CreateRenderNode branches.
 // IsTextureExportNode controls RSCanvasNodeCreate arg, IsRenderServiceNode
 // controls AddCommand flag.

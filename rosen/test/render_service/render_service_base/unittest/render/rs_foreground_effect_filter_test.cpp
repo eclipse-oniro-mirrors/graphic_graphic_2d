@@ -17,6 +17,9 @@
 #include "skia_image.h"
 #include "skia_image_info.h"
 
+#include <cmath>
+#include <limits>
+
 #include "draw/color.h"
 #include "draw/surface.h"
 #include "image/image_info.h"
@@ -179,10 +182,10 @@ HWTEST_F(RSForegroundEffectFilterTest, DrawImageRectTest, TestSize.Level1)
     Drawing::Rect src;
     Drawing::Rect dst;
     rsForegroundEffectFilter->DrawImageRect(canvas, image, src, dst);
-    EXPECT_NE(rsForegroundEffectFilter->blurEffect_, nullptr);
+    EXPECT_NE(rsForegroundEffectFilter->MakeForegroundEffect(), nullptr);
     rsForegroundEffectFilter->colorPreprocess_ = true;
     rsForegroundEffectFilter->DrawImageRect(canvas, image, src, dst);
-    EXPECT_NE(rsForegroundEffectFilter->blurEffect_, nullptr);
+    EXPECT_NE(rsForegroundEffectFilter->MakeForegroundEffect(), nullptr);
 }
 
 /**
@@ -224,6 +227,36 @@ HWTEST_F(RSForegroundEffectFilterTest, MakeImageWithNullCanvas, TestSize.Level1)
     Drawing::Matrix matrix;
 
     EXPECT_EQ(filter->MakeImage(surface, &matrix, blurBuilder), nullptr);
+}
+
+/**
+ * @tc.name: ConstructorWithInvalidRadiusTest
+ * @tc.desc: Verify constructor handles NaN and infinite blurRadius gracefully.
+ *           NaN → 0 (guard), +inf → BLUR_RADIUS_LIMIT (clamp upper bound),
+ *           -inf → 0 (clamp lower bound).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithInvalidRadiusTest, TestSize.Level1)
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+
+    // NaN breaks std::clamp; guard returns 0, filter invalid.
+    auto nanFilter = std::make_shared<RSForegroundEffectFilter>(std::nanf(""));
+    EXPECT_EQ(nanFilter->GetRadius(), 0.0f);
+    EXPECT_FALSE(nanFilter->IsValid());
+    EXPECT_FALSE(nanFilter->GetDescription().empty());
+
+    // +inf is handled by std::clamp → BLUR_RADIUS_LIMIT, filter valid.
+    auto infFilter = std::make_shared<RSForegroundEffectFilter>(inf);
+    EXPECT_EQ(infFilter->GetRadius(), 10000.0f);
+    EXPECT_TRUE(infFilter->IsValid());
+    EXPECT_FALSE(infFilter->GetDescription().empty());
+
+    // -inf is handled by std::clamp → 0 (lower bound), filter invalid.
+    auto negInfFilter = std::make_shared<RSForegroundEffectFilter>(-inf);
+    EXPECT_EQ(negInfFilter->GetRadius(), 0.0f);
+    EXPECT_FALSE(negInfFilter->IsValid());
+    EXPECT_FALSE(negInfFilter->GetDescription().empty());
 }
 } // namespace Rosen
 } // namespace OHOS

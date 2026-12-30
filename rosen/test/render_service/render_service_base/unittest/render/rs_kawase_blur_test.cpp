@@ -15,8 +15,11 @@
 
 #include "gtest/gtest.h"
 
+#include <cmath>
+#include <limits>
 #include <thread>
 
+#include "platform/common/rs_system_properties.h"
 #include "render/rs_kawase_blur.h"
 #include "skia_adapter/skia_image.h"
 
@@ -273,6 +276,52 @@ HWTEST_F(KawaseBlurFilterTest, ExecutePingPongBlurTest, TestSize.Level1)
     kawaseBlurFilter->SetupSimpleFilter();
     kawaseBlurFilter->ExecutePingPongBlur(canvas, input, inParam, blur);
     EXPECT_EQ(kawaseBlurFilter->blurEffectAF_, nullptr);
+}
+
+/**
+ * @tc.name: ComputeRadiusAndScaleBoundaryTest
+ * @tc.desc: Verify ComputeRadiusAndScale avoids overflow with extreme radius via float multiplication
+ * @tc.type: FUNC
+ */
+HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleBoundaryTest, TestSize.Level1)
+{
+    auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
+
+    // extreme radius avoids int overflow; float multiplication yields finite value selecting scaleFactor3
+    constexpr int extremeRadius = std::numeric_limits<int>::max();
+    kawaseBlurFilter->ComputeRadiusAndScale(extremeRadius);
+    EXPECT_TRUE(std::isfinite(kawaseBlurFilter->blurRadius_));
+    EXPECT_GT(kawaseBlurFilter->blurRadius_, 400.f); // exceeds radiusStep3
+    EXPECT_FLOAT_EQ(kawaseBlurFilter->blurScale_, 0.0625f); // 0.0625 : scaleFactor3
+}
+
+/**
+ * @tc.name: ExecutePingPongBlurSimpleShaderNullTest
+ * @tc.desc: Verify ExecutePingPongBlur returns nullptr when ApplySimpleFilter fails (no GPU context)
+ * @tc.type: FUNC
+ */
+HWTEST_F(KawaseBlurFilterTest, ExecutePingPongBlurSimpleShaderNullTest, TestSize.Level1)
+{
+    auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
+    kawaseBlurFilter->SetupSimpleFilter();
+    ASSERT_NE(kawaseBlurFilter->simpleFilter_, nullptr);
+
+    Drawing::Canvas canvas;
+    auto input = CreateDimensionImage(100, 100);
+    Drawing::Rect srcRect(0, 0, 100, 100);
+    Drawing::Rect dstRect(0, 0, 100, 100);
+    auto colorFilter = std::make_shared<Drawing::ColorFilter>();
+    KawaseParameter inParam(srcRect, dstRect, 1, colorFilter, 0.f);
+    KawaseBlurFilter::BlurParams blur;
+    blur.numberOfPasses = 2;
+    blur.width = 100;
+    blur.height = 100;
+    blur.radiusByPass = 1.0f;
+
+    auto result = kawaseBlurFilter->ExecutePingPongBlur(canvas, input, inParam, blur);
+    if (RSSystemProperties::GetBlurExtraFilterEnabled()) {
+        EXPECT_EQ(result, nullptr);
+    }
 }
 
 } // namespace Rosen

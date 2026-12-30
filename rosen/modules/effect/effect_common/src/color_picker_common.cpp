@@ -15,6 +15,8 @@
 
 #include "color_picker_common.h"
 
+#include <cmath>
+
 #include "effect_errors.h"
 #include "effect_utils.h"
 namespace OHOS {
@@ -83,15 +85,18 @@ uint32_t ColorPickerCommon::GetMainColor(ColorManager::Color& color)
 {
     uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (sConstructor_ != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetMainColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetMainColor(color);
+    if (thisColorPicker == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetMainColor, empty ColorPickerCommon");
+        errorCode = ERROR;
+        return errorCode;
     }
+    thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetMainColor, empty native ColorPicker");
+        errorCode = ERROR;
+        return errorCode;
+    }
+    errorCode = thisColorPicker->nativeColorPicker_->GetMainColor(color);
     return errorCode;
 }
 
@@ -99,15 +104,18 @@ uint32_t ColorPickerCommon::GetLargestProportionColor(ColorManager::Color& color
 {
     uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (thisColorPicker != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetLargestProportionColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetLargestProportionColor(color);
+    if (thisColorPicker == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetLargestProportionColor, empty ColorPickerCommon");
+        errorCode = ERROR;
+        return errorCode;
     }
+    thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetLargestProportionColor, empty native ColorPicker");
+        errorCode = ERROR;
+        return errorCode;
+    }
+    errorCode = thisColorPicker->nativeColorPicker_->GetLargestProportionColor(color);
     return errorCode;
 }
 
@@ -134,16 +142,18 @@ uint32_t ColorPickerCommon::GetAverageColor(ColorManager::Color& color)
 {
     uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (thisColorPicker != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetAverageColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetAverageColor(color);
+    if (thisColorPicker == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetAverageColor, empty ColorPickerCommon");
+        errorCode = ERROR;
+        return errorCode;
     }
-
+    thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetAverageColor, empty native ColorPicker");
+        errorCode = ERROR;
+        return errorCode;
+    }
+    errorCode = thisColorPicker->nativeColorPicker_->GetAverageColor(color);
     return errorCode;
 }
 
@@ -174,6 +184,11 @@ std::vector<ColorManager::Color> ColorPickerCommon::GetTopProportionColors(doubl
     if (thisColorPicker == nullptr || thisColorPicker->sColorPicker_ == nullptr) {
         EFFECT_LOG_E("[ColorPickerCommon]GetTopProportionColors, empty ColorPicker");
         errorCode = ERROR;
+        return colors;
+    }
+    if (std::isnan(colorCount)) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetTopProportionColors, invalid colorCount");
+        errorCode = ERR_EFFECT_INVALID_VALUE;
         return colors;
     }
     colorsNum = static_cast<unsigned int>(std::clamp(colorCount, 0.0, PROPORTION_COLORS_NUM_LIMIT));
