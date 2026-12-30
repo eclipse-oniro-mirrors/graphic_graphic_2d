@@ -578,7 +578,8 @@ sptr<IRemoteObject> RSRenderService::ScreenManagerListener::OnScreenConnected(Sc
         [agent, screenId](uint64_t time) { agent->SetTaskEndWithTime(time, screenId); },
         [agent, screenId](uint64_t time, int64_t& preTime) {
             return agent->GetRealTimeOffsetOfDvsync(time, preTime, screenId);
-        });
+        },
+        [agent, screenId]() { return agent->GetVSyncOffset(screenId); });
 #ifdef RS_MULTI_DISPLAY_FEATURES
     if (RSMultiDisplayFeatureParam::IsCrossDomainFeatureEnable() &&
         RSMultiDisplayFeatureParam::IsScreenInCrossDomain(screenId)) {

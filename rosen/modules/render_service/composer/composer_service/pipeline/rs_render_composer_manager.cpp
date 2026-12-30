@@ -322,7 +322,8 @@ void RSRenderComposerManager::SetAFBCEnabled(ScreenId screenId, bool enabled)
 void RSRenderComposerManager::RegisterVsyncManagerCallbacks(ScreenId screenId,
     const SetHardwareTaskNumCallback& setHardwareTaskNumCb,
     const SetTaskEndWithTimeCallback& setTaskEndWithTimeCb,
-    const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb)
+    const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb,
+    const GetVSyncOffsetCallback& getVSyncOffsetCb)
 {
     RS_OPTIONAL_TRACE_NAME_FMT("%s: screenId %u", __func__, screenId);
     std::shared_ptr<RSRenderComposerAgent> renderComposerAgent;
@@ -340,7 +341,7 @@ void RSRenderComposerManager::RegisterVsyncManagerCallbacks(ScreenId screenId,
         return;
     }
     renderComposerAgent->SetVsyncManagerCallbacks(setHardwareTaskNumCb,
-        setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+        setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
 }
 
 void RSRenderComposerManager::DumpVKImageInfo(std::string& dumpString)

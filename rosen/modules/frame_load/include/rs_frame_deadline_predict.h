@@ -21,13 +21,13 @@
 #include "hgm_core.h"
 #include "rs_frame_report.h"
 #include "rs_trace.h"
-#include "vsync_generator.h"
 
 namespace OHOS::Rosen {
 class RsFrameDeadlinePredict {
 public:
     static RsFrameDeadlinePredict& GetInstance();
-    void ReportRsFrameDeadline(uint32_t rate, int64_t period, bool ltpoEnabled, bool forceRefreshFlag);
+    void ReportRsFrameDeadline(uint32_t rate, int64_t period, bool ltpoEnabled,
+        bool forceRefreshFlag, int64_t vsyncOffset);
 
 private:
     RsFrameDeadlinePredict();

@@ -10709,5 +10709,76 @@ HWTEST_F(RsRenderComposerTest, CalculateDelayTime_DvsyncCbNull_NoInvoke, TestSiz
     hgmCore.isLtpoMode_.store(isLtpoMode);
     tmpRsRenderComposer->uniRenderEngine_ = nullptr;
 }
+
+/**
+ * Function: CalculateDelayTime_VSyncOffsetCbNotNull_Invoked
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer and set getVSyncOffsetCb
+ *                  2. call CalculateDelayTime in LTPO mode
+ *                  3. verify callback is invoked and delay time is non-negative
+ *                     (getVSyncOffsetCb != nullptr true branch)
+ */
+HWTEST_F(RsRenderComposerTest, CalculateDelayTime_VSyncOffsetCbNotNull_Invoked, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(29u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 29u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+
+    tmpRsRenderComposer->getRealTimeOffsetOfDvsyncCb_ = [](uint64_t, int64_t&) -> uint64_t { return 0u; };
+    std::atomic<bool> callbackInvoked { false };
+    tmpRsRenderComposer->getVSyncOffsetCb_ = [&callbackInvoked]() -> int64_t {
+        callbackInvoked.store(true);
+        return 0;
+    };
+
+    PipelineParam param;
+    auto& hgmCore = HgmCore::Instance();
+    bool isLtpoMode = hgmCore.isLtpoMode_.load();
+    hgmCore.isLtpoMode_.store(true);
+    int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, 60, 0, param);
+    EXPECT_TRUE(callbackInvoked.load());
+    EXPECT_GE(delayTime, 0);
+
+    hgmCore.isLtpoMode_.store(isLtpoMode);
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: CalculateDelayTime_VSyncOffsetCbNull_NoInvoke
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer without registering getVSyncOffsetCb
+ *                  2. call CalculateDelayTime in LTPO mode
+ *                  3. verify delay time is computed without invoking callback and no crash
+ *                     (getVSyncOffsetCb != nullptr false branch)
+ */
+HWTEST_F(RsRenderComposerTest, CalculateDelayTime_VSyncOffsetCbNull_NoInvoke, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(30u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 30u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+
+    tmpRsRenderComposer->getRealTimeOffsetOfDvsyncCb_ = [](uint64_t, int64_t&) -> uint64_t { return 0u; };
+    EXPECT_EQ(tmpRsRenderComposer->getVSyncOffsetCb_, nullptr);
+
+    PipelineParam param;
+    auto& hgmCore = HgmCore::Instance();
+    bool isLtpoMode = hgmCore.isLtpoMode_.load();
+    hgmCore.isLtpoMode_.store(true);
+    int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, 60, 0, param);
+    EXPECT_GE(delayTime, 0);
+
+    hgmCore.isLtpoMode_.store(isLtpoMode);
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
 } // namespace Rosen
 } // namespace OHOS

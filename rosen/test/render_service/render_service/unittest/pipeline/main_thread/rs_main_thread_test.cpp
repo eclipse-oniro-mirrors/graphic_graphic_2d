@@ -11655,6 +11655,28 @@ HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandard
     EXPECT_FALSE(skipDelayWithoutLib);
 }
 
+/**
+ * @tc.name: SetFrameInfo_NullVsyncManagerAgent_NoCrash
+ * @tc.desc: Test SetFrameInfo does not crash when rsVsyncManagerAgent_ is null (vsyncOffset falls back to 0).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, SetFrameInfo_NullVsyncManagerAgent_NoCrash, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    if (mainThread->hgmRenderContext_ == nullptr) {
+        GTEST_SKIP() << "SetFrameInfo_NullVsyncManagerAgent_NoCrash requires hgm render context";
+    }
+
+    auto savedAgent = mainThread->rsVsyncManagerAgent_;
+    mainThread->rsVsyncManagerAgent_ = nullptr;
+
+    EXPECT_NO_FATAL_FAILURE(mainThread->SetFrameInfo(0, false));
+
+    mainThread->rsVsyncManagerAgent_ = savedAgent;
+}
+
 namespace {
 // create an active screen node (with one child) for multi-screen direct composition tests;
 // dualScreenFlag marks it as reporting dual-screen simultaneous display state

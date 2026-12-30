@@ -649,9 +649,11 @@ int64_t RSRenderComposer::CalculateDelayTime(HgmCore& hgmCore, uint32_t currentR
     int64_t preTime = 0; // DVSyncRSPretime
 
     GetRealTimeOffsetOfDvsyncCallback getRealTimeOffsetOfDvsyncCb;
+    GetVSyncOffsetCallback getVSyncOffsetCb;
     {
         std::lock_guard<std::mutex> lock(callbackMutex_);
         getRealTimeOffsetOfDvsyncCb = getRealTimeOffsetOfDvsyncCb_;
+        getVSyncOffsetCb = getVSyncOffsetCb_;
     }
     if (getRealTimeOffsetOfDvsyncCb != nullptr) {
         dvsyncOffset = getRealTimeOffsetOfDvsyncCb(pipelineParam.frameTimestamp, preTime);
@@ -669,7 +671,9 @@ int64_t RSRenderComposer::CalculateDelayTime(HgmCore& hgmCore, uint32_t currentR
             idealPulse = IDEAL_PULSE;
         }
         pipelineOffset = hgmCore.GetPipelineOffset();
-        vsyncOffset = CreateVSyncGenerator()->GetVSyncOffset();
+        if (getVSyncOffsetCb != nullptr) {
+            vsyncOffset = getVSyncOffsetCb();
+        }
         periodNum = idealPeriod == 0 ? 0 : idealPipelineOffset / idealPeriod;
 
         if (vsyncOffset >= period) {
@@ -1641,12 +1645,14 @@ void RSRenderComposer::SetSkipDelay(bool skipDelay)
 
 void RSRenderComposer::SetVsyncManagerCallbacks(const SetHardwareTaskNumCallback& setHardwareTaskNumCb,
     const SetTaskEndWithTimeCallback& setTaskEndWithTimeCb,
-    const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb)
+    const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb,
+    const GetVSyncOffsetCallback& getVSyncOffsetCb)
 {
     std::lock_guard<std::mutex> lock(callbackMutex_);
     setHardwareTaskNumCb_ = setHardwareTaskNumCb;
     setTaskEndWithTimeCb_ = setTaskEndWithTimeCb;
     getRealTimeOffsetOfDvsyncCb_ = getRealTimeOffsetOfDvsyncCb;
+    getVSyncOffsetCb_ = getVSyncOffsetCb;
 }
 
 void RSRenderComposer::DumpVKImageInfo(std::string& dumpString)
