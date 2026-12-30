@@ -18,13 +18,13 @@
 
 #include "foundation/graphic/graphic_2d/utils/log/rs_trace.h"
 #include "rs_profiler.h"
+#include "effect/rs_render_filter_base.h"
 #include "rs_profiler_json.h"
 #include "rs_profiler_log.h"
 #include "rs_profiler_network.h"
 #include "rs_profiler_utils.h"
 
 #include "common/rs_obj_geometry.h"
-#include "effect/rs_render_filter_base.h"
 #include "params/rs_render_params.h"
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_root_render_node.h"

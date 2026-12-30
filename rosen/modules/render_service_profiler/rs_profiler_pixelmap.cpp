@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-#include <cinttypes>
 #include <cstdint>
 #include <message_parcel.h>
 #include <securec.h>

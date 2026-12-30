@@ -22,6 +22,10 @@
 #include "common/rs_macros.h"
 #include "transaction/rs_hrp_service.h"
 
+namespace trace3d::api {
+    class DebugScope;
+} // namespace trace3d::api
+
 struct TRACE3D_CORE_API_TABLE;
 
 struct Trace3DGPUMeasureState {
@@ -46,10 +50,6 @@ struct Trace3DGPUMeasureState {
 #include "params/rs_screen_render_params.h"
 
 #include "rs_profiler_utils.h"
-
-namespace trace3d::api {
-    class DebugScope;
-} // namespace trace3d::api
 
 RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 
@@ -87,6 +87,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_SKIP_PARCEL_DATA(parcel, size) RSProfiler::SkipParcelData(parcel, size)
 #define RS_PROFILER_WRITE_SHARED_TYPEFACE(parcel, typeface) RSProfiler::WriteSharedTypeface(parcel, typeface)
 #define RS_PROFILER_READ_SHARED_TYPEFACE(parcel, typeface) RSProfiler::ReadSharedTypeface(parcel, typeface)
+#define RS_PROFILER_READ_SYNC_FENCE(parcel, readSafeFdFunc) RSProfiler::ReadSyncFence(parcel, readSafeFdFunc)
 #define RS_PROFILER_IS_GPU_MEASURE_MODE() RSProfiler::IsGPUMeasureMode()
 #define RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(watchdogTime) RSProfiler::GetPatchedWatchdogTime(watchdogTime)
 #define RS_PROFILER_GET_FRAME_NUMBER() RSProfiler::GetFrameNumber()
@@ -104,6 +105,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_PROCESS_ADD_CHILD(parent, child, index) RSProfiler::ProcessAddChild(parent, child, index)
 #define RS_PROFILER_IF_NEED_TO_SKIP_DRAWCMD_SURFACE(parcel, skipBytes) \
     RSProfiler::IfNeedToSkipDuringReplay(parcel, skipBytes)
+#define RS_PROFILER_HRP_SERVICE_ENABLED() RSProfiler::IsHrpServiceEnabled()
 #define RS_PROFILER_IS_FIRST_FRAME_PARCEL(parcel) RSProfiler::IsFirstFrameParcel(parcel)
 #define RS_PROFILER_KILL_PID(pid) RSProfiler::JobMarshallingKillPid(pid)
 #define RS_PROFILER_KILL_PID_END() RSProfiler::JobMarshallingKillPidEnd()
@@ -127,7 +129,6 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_ANIMATION_NODE(type, pixels) RSProfiler::AddAnimationNodeMetrics(type, pixels)
 #define RS_PROFILER_ANIMATION_DURATION_START(id, timestamp_ns) RSProfiler::AddAnimationStart(id, timestamp_ns)
 #define RS_PROFILER_ANIMATION_DURATION_STOP(id, timestamp_ns) RSProfiler::AddAnimationFinish(id, timestamp_ns)
-#define RS_PROFILER_HRP_SERVICE_ENABLED() RSProfiler::IsHrpServiceEnabled()
 #else
 #define Trace3DCoreInitRS() nullptr
 #define RS_PROFILER_GET_RENDER_FRAME_NUMBER() 0
@@ -164,6 +165,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_WRITE_SHARED_TYPEFACE(parcel, typeface)
 #define RS_PROFILER_READ_SHARED_TYPEFACE(parcel, typeface) \
     ((typeface).fd_ = static_cast<MessageParcel*>(&(parcel))->ReadFileDescriptor())
+#define RS_PROFILER_READ_SYNC_FENCE(parcel, readSafeFdFunc) SyncFence::ReadFromMessageParcel(parcel, readSafeFdFunc)
 #define RS_PROFILER_IS_GPU_MEASURE_MODE() false
 #define RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(watchdogTime) watchdogTime
 #define RS_PROFILER_GET_FRAME_NUMBER() 0
@@ -180,6 +182,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_KEEP_DRAW_CMD(drawCmdListNeedSync) drawCmdListNeedSync = true
 #define RS_PROFILER_PROCESS_ADD_CHILD(parent, child, index) false
 #define RS_PROFILER_IF_NEED_TO_SKIP_DRAWCMD_SURFACE(parcel, skipBytes) false
+#define RS_PROFILER_HRP_SERVICE_ENABLED() false
 #define RS_PROFILER_IS_FIRST_FRAME_PARCEL(parcel) false
 #define RS_PROFILER_KILL_PID(pid)
 #define RS_PROFILER_KILL_PID_END()
@@ -200,7 +203,6 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_ANIMATION_NODE(type, pixels)
 #define RS_PROFILER_ANIMATION_DURATION_START(id, timestamp_ns)
 #define RS_PROFILER_ANIMATION_DURATION_STOP(id, timestamp_ns)
-#define RS_PROFILER_HRP_SERVICE_ENABLED() false
 #endif
 
 #ifdef RS_PROFILER_ENABLED
@@ -562,6 +564,8 @@ public:
     RSB_EXPORT static bool SkipParcelData(Parcel& parcel, size_t size);
     RSB_EXPORT static void WriteSharedTypeface(Parcel& parcel, const Drawing::SharedTypeface& typeface);
     RSB_EXPORT static void ReadSharedTypeface(Parcel& parcel, Drawing::SharedTypeface& typeface);
+    RSB_EXPORT static sptr<SyncFence> ReadSyncFence(Parcel& parcel,
+        std::function<int(Parcel& parcel, std::function<int(Parcel&)> readFdDefaultFunc)> readSafeFdFunc = nullptr);
     RSB_EXPORT static bool IsGPUMeasureMode();
     RSB_EXPORT static bool IsTrace3DProfilerEnabled();
     RSB_EXPORT static uint32_t GetPatchedWatchdogTime(uint32_t watchdogTime);
@@ -573,6 +577,12 @@ public:
     RSB_EXPORT static std::vector<std::pair<uint64_t, int64_t>> AnimeGetStartTimesFlattened(double recordStartTime);
     RSB_EXPORT static int64_t AnimeSetStartTime(AnimationId id, int64_t nanoTime);
     RSB_EXPORT static void ReplayFixTrIndex(uint64_t curIndex, uint64_t& lastIndex);
+
+    RSB_EXPORT static RetCodeHrpService HrpServiceOpenFile(const HrpServiceDirInfo& dirInfo,
+        const std::string& fileName, uint32_t flags, int& outFd);
+    RSB_EXPORT static RetCodeHrpService HrpServicePopulateFiles(const HrpServiceDirInfo& dirInfo,
+        uint32_t firstFileIndex, std::vector<HrpServiceFileInfo>& outFiles);
+    RSB_EXPORT static bool IsSecureScreen();
 
     RSB_EXPORT static void MarshallingTouch(NodeId nodeId);
 
@@ -590,11 +600,6 @@ public:
     RSB_EXPORT static void AddAnimationNodeMetrics(RSRenderNodeType type, int32_t size);
     RSB_EXPORT static void AddAnimationStart(AnimationId id, int64_t timestamp_ns);
     RSB_EXPORT static void AddAnimationFinish(AnimationId id, int64_t timestamp_ns);
-
-    RSB_EXPORT static RetCodeHrpService HrpServiceOpenFile(const HrpServiceDirInfo& dirInfo,
-        const std::string& fileName, uint32_t flags, int& outFd);
-    RSB_EXPORT static RetCodeHrpService HrpServicePopulateFiles(const HrpServiceDirInfo& dirInfo,
-        uint32_t firstFileIndex, std::vector<HrpServiceFileInfo>& outFiles);
 
     RSB_EXPORT static bool IsParcelMock(const Parcel& parcel);
     RSB_EXPORT static bool IsPlaybackParcel(const Parcel& parcel);
@@ -713,7 +718,6 @@ private:
     RSB_EXPORT static void TimePauseClear();
     RSB_EXPORT static uint64_t TimePauseGet();
 
-    RSB_EXPORT static bool IsSecureScreen();
     RSB_EXPORT static bool IsPowerOffScreen();
 
     RSB_EXPORT static std::shared_ptr<RSScreenRenderNode> GetScreenNode(const RSContext& context);
@@ -725,6 +729,8 @@ private:
     RSB_EXPORT static std::vector<RSRenderNode::SharedPtr> GetRenderNodes(const RSContext& context);
     RSB_EXPORT static size_t GetRenderNodeCount(const RSContext& context);
     RSB_EXPORT static NodeId GetRandomSurfaceNode(const RSContext& context);
+    RSB_EXPORT static std::shared_ptr<ModifierNG::RSRenderModifier> CreateSnapshotModifier(
+        const RSRenderNode& node, uint32_t version);
 
     RSB_EXPORT static void MarshalNodes(const RSContext& context, std::stringstream& data, uint32_t fileVersion,
         const std::shared_ptr<ProfilerMarshallingJob>& job);
@@ -977,7 +983,6 @@ private:
     RSB_EXPORT static std::unordered_map<AnimationId, int64_t> animationsTimes_;
 
     friend class TestTreeBuilder;
-    friend class RSClientToServiceConnection;
 
     using LogicalDisplayChildren =
         std::unordered_map<std::shared_ptr<RSLogicalDisplayRenderNode>, std::vector<RSRenderNode::SharedPtr>>;
