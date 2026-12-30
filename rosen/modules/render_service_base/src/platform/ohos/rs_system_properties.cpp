@@ -1427,7 +1427,7 @@ int RSSystemProperties::GetVirtualScreenScaleModeDFX()
 {
     static int scaleModeDFX =
         std::atoi((system::GetParameter("persist.rosen.virtualScreenScaleMode.debugType", "2")).c_str());
-    return (scaleModeDFX > DEFAULT_SCALE_MODE) ? DEFAULT_SCALE_MODE : scaleModeDFX;
+    return (scaleModeDFX < 0 || scaleModeDFX > DEFAULT_SCALE_MODE) ? DEFAULT_SCALE_MODE : scaleModeDFX;
 }
 
 SubTreePrepareCheckType RSSystemProperties::GetSubTreePrepareCheckType()

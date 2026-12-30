@@ -16,6 +16,7 @@
 #ifndef RENDER_SERVICE_PIPELINE_RS_UNI_RENDER_THREAD_H
 #define RENDER_SERVICE_PIPELINE_RS_UNI_RENDER_THREAD_H
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <utility>
@@ -360,7 +361,7 @@ private:
     // Those variable is used to manage memory.
     bool clearMemoryFinished_ = true;
     bool clearMemDeeply_ = false;
-    bool isDefaultCleanTaskFinished_ = true;
+    std::atomic_bool isDefaultCleanTaskFinished_ = true;
     bool postImageReleaseTaskFlag_ = false;
     std::atomic_bool isTimeToReclaim_ = false;
     // vma cache
@@ -370,7 +371,7 @@ private:
     std::atomic_bool enableVisibleRect_ = false;
     pid_t tid_ = 0;
     ClearMemoryMoment clearMoment_ = ClearMemoryMoment::NO_CLEAR;
-    int imageReleaseCount_ = 0;
+    std::atomic<int> imageReleaseCount_ = 0;
     uint32_t vmaCacheCount_ = 0;
     ScreenId screenNodeScreenId_ = 0;
     std::atomic<uint64_t> frameCount_ = 0;

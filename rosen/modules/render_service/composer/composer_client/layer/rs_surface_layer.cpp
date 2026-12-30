@@ -851,6 +851,20 @@ void RSSurfaceLayer::SetDelegateMode(bool isDelegateMode)
     SetRSLayerCmd<RSRenderLayerDelegateModeCmd>(isDelegateMode);
 }
 
+bool RSSurfaceLayer::GetHdrLive() const
+{
+    return isHdrLive_;
+}
+
+void RSSurfaceLayer::SetHdrLive(bool isHdrLive)
+{
+    if (isHdrLive_ == isHdrLive) {
+        return;
+    }
+    isHdrLive_ = isHdrLive;
+    SetRSLayerCmd<RSRenderLayerHdrLiveCmd>(isHdrLive);
+}
+
 bool RSSurfaceLayer::IsAncoNative() const
 {
     static constexpr uint32_t ANCO_NATIVE_NODE_FLAG = static_cast<uint32_t>(AncoFlags::ANCO_NATIVE_NODE);
@@ -1123,6 +1137,7 @@ void RSSurfaceLayer::Dump(std::string& result) const
         " Zorder = " + std::to_string(solidColorLayerProperty_.zOrder) + ", ";
     result += "useDeviceOffline" + std::to_string(useDeviceOffline_) + ", ";
     result += "ignoreAlpha" + std::to_string(ignoreAlpha_) + ", ";
+    result += "isHdrLive = " + std::to_string(isHdrLive_) + ", ";
     result += "ancoSrcRect = [" + std::to_string(ancoSrcRect_.x) + ", " + std::to_string(ancoSrcRect_.y) + ", " +
         std::to_string(ancoSrcRect_.w) + ", " + std::to_string(ancoSrcRect_.h) + "]" + ";\n";
 }

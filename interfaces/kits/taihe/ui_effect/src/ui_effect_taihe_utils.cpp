@@ -15,6 +15,10 @@
 
 #include "ui_effect_taihe_utils.h"
 
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+
 #include "ani.h"
 #include "common/rs_vector3.h"
 #include "effect/include/brightness_blender.h"
@@ -575,6 +579,87 @@ bool ParseBrightnessParam(OHOS::Rosen::HarmoniumEffectPara& harmoniumPara,
         return false;
     }
     harmoniumPara.SetFraction(brightnessParam->fraction);
+    return true;
+}
+
+float ClampDoubleToFloat(double value)
+{
+    if (std::isnan(value)) {
+        return 0.f;
+    }
+    if (value > static_cast<double>(FLT_MAX)) {
+        return FLT_MAX;
+    }
+    if (value < static_cast<double>(-FLT_MAX)) {
+        return -FLT_MAX;
+    }
+    return static_cast<float>(value);
+}
+
+bool ParseEmbossParam(OHOS::Rosen::StickerEmbossPara& embossPara,
+    const ::ohos::graphics::uiEffect::uiEffect::EmbossParam& embossParam)
+{
+    embossPara.SetRefractionRate(ClampDoubleToFloat(embossParam.refractionRate));
+    embossPara.SetDirIntensity(ClampDoubleToFloat(embossParam.dirIntensity));
+    embossPara.SetEdgeLightWidth(ClampDoubleToFloat(embossParam.edgeLightWidth));
+    embossPara.SetEdgeLightFeatherRate(ClampDoubleToFloat(embossParam.edgeLightFeatherRate));
+    embossPara.SetEdgeLightIntensity(OHOS::Rosen::Vector2f(ClampDoubleToFloat(embossParam.edgeLightIntensity),
+        ClampDoubleToFloat(embossParam.edgeDarkIntensity)));
+    OHOS::Rosen::Vector2f spotLightCenter;
+    if (!ConvertVector2fFromAniPoint(embossParam.spotLightCenter, spotLightCenter)) {
+        UIEFFECT_LOG_E("ParseEmbossParam parse spotLightCenter failed");
+        return false;
+    }
+    embossPara.SetSpotLightCenter(spotLightCenter);
+    embossPara.SetSpotLightIntensity(ClampDoubleToFloat(embossParam.spotLightIntensity));
+    embossPara.SetSpecPow(ClampDoubleToFloat(embossParam.specPow));
+    embossPara.SetSpecIntensity(ClampDoubleToFloat(embossParam.specIntensity));
+    return true;
+}
+
+bool ParseIridescenceParam(OHOS::Rosen::StickerLaserShaderEffectPara& laserShaderPara,
+    const ::ohos::graphics::uiEffect::uiEffect::IridescenceParam& iridescenceParam)
+{
+    OHOS::Rosen::Vector2f direction;
+    if (!ConvertVector2fFromAniPoint(iridescenceParam.direction, direction)) {
+        UIEFFECT_LOG_E("ParseIridescenceParam parse direction failed");
+        return false;
+    }
+    laserShaderPara.SetFrequency(ClampDoubleToFloat(iridescenceParam.frequency));
+    laserShaderPara.SetDirection(direction);
+    laserShaderPara.SetProgress(ClampDoubleToFloat(iridescenceParam.progress));
+    return true;
+}
+
+bool ParseShadowOptions(OHOS::Rosen::StickerLaserShaderEffectPara& laserShaderPara,
+    optional_view<::ohos::graphics::uiEffect::uiEffect::ShadowOptions> shadowOptions)
+{
+    if (!shadowOptions.has_value()) {
+        return true;
+    }
+    if (shadowOptions->radius.has_value()) {
+        laserShaderPara.SetElevationShadowRadius(std::max(0.0f, ClampDoubleToFloat(shadowOptions->radius.value())));
+    }
+    if (shadowOptions->lightDirection.has_value()) {
+        OHOS::Rosen::Vector2f lightDir;
+        if (ConvertVector2fFromAniPoint(shadowOptions->lightDirection.value(), lightDir)) {
+            laserShaderPara.SetLightDir(lightDir);
+        } else {
+            UIEFFECT_LOG_E("ParseShadowOptions parse lightDirection failed, keep default");
+        }
+    }
+    if (shadowOptions->shadowDistance.has_value()) {
+        laserShaderPara.SetElevationShadowDistance(
+            std::max(0.0f, ClampDoubleToFloat(shadowOptions->shadowDistance.value())));
+    }
+    if (shadowOptions->color.has_value()) {
+        OHOS::Rosen::Vector4f color;
+        if (ConvertVector4fFromAniColor(shadowOptions->color.value(), color)) {
+            laserShaderPara.SetElevationShadowColor(color);
+        } else {
+            UIEFFECT_LOG_E("ParseShadowOptions parse color failed, keep default");
+        }
+    }
     return true;
 }
 } // namespace ANI::UIEffect

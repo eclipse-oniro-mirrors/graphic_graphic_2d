@@ -58,6 +58,7 @@ public:
     std::string ExtractPropertyValue(const std::string &propName, xmlNode &node);
     int32_t GetXmlNodeAsInt(xmlNode &node);
     static bool IsNumber(const std::string& str);
+    static bool ParseInt32(const std::string& str, int32_t& value);
 
 private:
     int32_t LoadSysConfiguration(const std::string& fileDir);

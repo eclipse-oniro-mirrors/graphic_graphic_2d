@@ -45,6 +45,7 @@
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "render/rs_typeface_cache.h"
+#include "surface_capture_param.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_client_to_service_connection.h"
 #include "transaction/rs_service_to_render_connection.h"
@@ -618,8 +619,9 @@ void RSProfiler::PurgeMockConnections()
 {
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     // Make the connections destruction threaded due to its extreme cost
-    std::thread([connections = connections_]() {}).detach();
-    connections_.clear();
+    if (!connections_.empty()) {
+        std::thread([connections = std::move(connections_)]() {}).detach();
+    }
 }
 
 sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid, const std::u16string& type)

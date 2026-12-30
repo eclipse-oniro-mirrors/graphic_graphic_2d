@@ -37,9 +37,9 @@ public:
 
     virtual void SetUpdateCode(const std::string& code) = 0;
 
-    virtual std::shared_ptr<ParticleEffect> MakeParticleEffect(uint32_t maxParticleSize) = 0;
+    virtual std::shared_ptr<ParticleEffect> MakeParticleEffect(const ParticleEffectInfo& info) = 0;
 };
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS
-#endif
+#endif

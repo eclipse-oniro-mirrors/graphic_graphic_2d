@@ -14,6 +14,7 @@
  */
 
 #include "filter_taihe.h"
+#include <algorithm>
 #include <cstdint>
 #include <cfloat>
 #include <cmath>
@@ -23,27 +24,13 @@
 #include "ui_effect_taihe_utils.h"
 #include "stdexcept"
 #include "mask_taihe.h"
+#include "pixel_map_taihe.h"
 
 using namespace ANI::UIEffect;
 
 namespace ANI::UIEffect {
 
 static const std::string HDR_BRIGHTNESS_PERMISSION = "ohos.permission.HDR_BRIGHTNESS";
-
-// Clamp double to float: NaN yields 0, values beyond float range saturate to +/-FLT_MAX.
-static float ClampDoubleToFloat(double value)
-{
-    if (std::isnan(value)) {
-        return 0.f;
-    }
-    if (value > static_cast<double>(FLT_MAX)) {
-        return FLT_MAX;
-    }
-    if (value < static_cast<double>(-FLT_MAX)) {
-        return -FLT_MAX;
-    }
-    return static_cast<float>(value);
-}
 
 FilterImpl::FilterImpl()
 {
@@ -676,6 +663,29 @@ Filter FilterImpl::MapColorByBrightness(
     nativeFilter_->AddPara(para);
     auto filter = nativeFilter_;
     return make_holder<FilterImpl, Filter>(std::move(filter));
+}
+
+Filter FilterImpl::Emboss(ohos::multimedia::image::image::weak::PixelMap picture, double outlineWidth,
+    ::ohos::graphics::uiEffect::uiEffect::EmbossParam const& embossParam)
+{
+    if (!IsFilterValid()) {
+        UIEFFECT_LOG_E("FilterImpl::emboss failed, filter is invalid");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+    Image::PixelMapImpl* pixelMapImpl = reinterpret_cast<Image::PixelMapImpl*>(picture->GetImplPtr());
+    if (pixelMapImpl == nullptr || pixelMapImpl->GetNativePtr() == nullptr) {
+        UIEFFECT_LOG_E("FilterImpl::emboss failed, picture is invalid");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+    auto embossPara = std::make_shared<OHOS::Rosen::StickerEmbossPara>();
+    if (!ParseEmbossParam(*embossPara, embossParam)) {
+        UIEFFECT_LOG_E("FilterImpl::emboss parse embossParam failed");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+    embossPara->SetSticker(pixelMapImpl->GetNativePtr());
+    embossPara->SetOutlineWidth(std::max(0.0f, ClampDoubleToFloat(outlineWidth)));
+    nativeFilter_->AddPara(embossPara);
+    return make_holder<FilterImpl, Filter>(nativeFilter_);
 }
 
 bool FilterImpl::IsFilterValid() const

@@ -65,5 +65,6 @@ ohos_shared_library("libnative_color_space_manager") {
 
   part_name = "graphic_2d"
   subsystem_name = "graphic"
+  version_script = "native_color_space_manager.map"
 }
 ## Build libnative_color_space_manager.so

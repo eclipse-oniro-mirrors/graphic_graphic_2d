@@ -25,6 +25,7 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "drm/drm.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
 #include "feature/round_corner_display/rs_rcd_surface_render_node.h"
 #include "feature_cfg/feature_param/performance_feature/occlusion_culling_param.h"
 #include "metadata_helper.h"
@@ -1183,9 +1184,149 @@ RSLayerPtr RSUniRenderComposerAdapter::CreateLayer(DrawableV2::RSScreenRenderNod
         layer->SetUniRenderFlag(true);
         screenDrawable.SetRSLayer(screenInfo_.id, layer);
         SetComposeInfoToLayer(layer, info, surfaceHandler->GetConsumer(), !skipLayerCommit);
+        // Only restore rotation after live direct exit: HWC SetTransformMode skips
+        // GRAPHIC_ROTATE_BUTT (new layer default) and would keep the live direct rotation.
+        if (screenParams && UNLIKELY(screenParams->NeedRotationRestore())) {
+            LayerRotate(layer, screenDrawable);
+            screenParams->SetNeedRotationRestore(false);
+        }
         layer->SetNeedBilinearInterpolation(true);
+        layer->SetHdrLive(false);
     }
     // do not crop or scale down for displayNode's layer.
+    return layer;
+}
+
+static sptr<SurfaceBuffer> AcquireLiveDirectBuffer(const sptr<IConsumerSurface>& consumer,
+    IConsumerSurface::AcquireBufferReturnValue& returnValue, sptr<SyncFence>& fence)
+{
+    constexpr int64_t acquireTimestamp = 0; // CONSUME_DIRECTLY
+    int32_t ret = consumer->AcquireBuffer(returnValue, acquireTimestamp, false);
+    if (ret != 0 || returnValue.buffer == nullptr) {
+        RS_LOGE("CreateLiveDirectLayer: AcquireBuffer failed, ret:%{public}d", ret);
+        return nullptr;
+    }
+    fence = returnValue.fence;
+    return returnValue.buffer;
+}
+
+static std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> SetupBufferOwnerCount(
+    const sptr<SurfaceBuffer>& buffer, const sptr<IConsumerSurface>& consumer)
+{
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    bufferOwnerCount->bufferId_ = buffer->GetBufferId();
+    bufferOwnerCount->bufferReleaseCb_ = [](uint64_t id) {
+        RSUniRenderThread::Instance().ReleaseBufferById(id);
+    };
+    RSUniRenderThread::Instance().AddPendingReleaseBuffer(
+        consumer, buffer, SyncFence::InvalidFence(), bufferOwnerCount);
+    return bufferOwnerCount;
+}
+
+static ComposeInfo BuildLiveDirectComposeInfo(
+    const sptr<SurfaceBuffer>& buffer, const sptr<SyncFence>& fence,
+    RSScreenRenderParams& params, const ScreenInfo& screenInfo)
+{
+    ComposeInfo info {};
+    info.buffer = buffer;
+    info.fence = fence;
+    info.srcRect = GraphicIRect {0, 0, buffer->GetSurfaceBufferWidth(), buffer->GetSurfaceBufferHeight()};
+    info.dstRect = GraphicIRect {0, 0, static_cast<int32_t>(screenInfo.GetRotatedPhyWidth()),
+        static_cast<int32_t>(screenInfo.GetRotatedPhyHeight())};
+    info.boundRect = GraphicIRect {0, 0, info.dstRect.w, info.dstRect.h};
+    info.visibleRect = GraphicIRect {info.dstRect.x, info.dstRect.y, info.dstRect.w, info.dstRect.h};
+    info.dirtyRects = {info.srcRect};
+    info.zOrder = static_cast<int32_t>(params.GetGlobalZOrder());
+    info.alpha.enGlobalAlpha = true;
+    info.alpha.gAlpha = GLOBAL_ALPHA_MAX;
+    info.blendType = GraphicBlendType::GRAPHIC_BLEND_NONE;
+    info.matrix = GraphicMatrix {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+    info.gravity = static_cast<int32_t>(Gravity::CENTER);
+    info.needClient = RSSystemProperties::IsForceClient();
+    info.brightnessRatio = params.GetBrightnessRatio();
+    return info;
+}
+
+static void LogLiveDirectLayerInfo(const ComposeInfo& info, const sptr<SurfaceBuffer>& buffer)
+{
+    RS_LOGD("CreateLiveDirectLayer: buffer[%{public}dx%{public}d] dst[%{public}d %{public}d %{public}d %{public}d]"
+        " zOrder:%{public}d blend:%{public}d matrix[%{public}f %{public}f %{public}f] gravity:%{public}d"
+        " brightness:%{public}f needClient:%{public}d",
+        buffer->GetSurfaceBufferWidth(), buffer->GetSurfaceBufferHeight(),
+        info.dstRect.x, info.dstRect.y, info.dstRect.w, info.dstRect.h, info.zOrder,
+        static_cast<int32_t>(info.blendType), info.matrix.scaleX, info.matrix.skewY, info.matrix.scaleY,
+        info.gravity, info.brightnessRatio, static_cast<int32_t>(info.needClient));
+}
+
+RSLayerPtr RSUniRenderComposerAdapter::CreateLiveDirectLayer(
+    DrawableV2::RSScreenRenderNodeDrawable& screenDrawable)
+{
+    RS_TRACE_NAME("RSUniRenderComposerAdapter::CreateLiveDirectLayer");
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable.GetRenderParams().get());
+    if (params == nullptr) {
+        RS_LOGE("CreateLiveDirectLayer: params is nullptr");
+        return nullptr;
+    }
+    auto channel = params->GetLiveDirectChannel();
+    if (channel == nullptr) {
+        RS_LOGE("CreateLiveDirectLayer: liveDirectChannel is nullptr");
+        return nullptr;
+    }
+    auto consumer = channel->GetConsumerSurface();
+    if (consumer == nullptr) {
+        RS_LOGE("CreateLiveDirectLayer: consumer surface is nullptr");
+        return nullptr;
+    }
+
+    IConsumerSurface::AcquireBufferReturnValue returnValue;
+    sptr<SyncFence> fence;
+    auto buffer = AcquireLiveDirectBuffer(consumer, returnValue, fence);
+    if (buffer == nullptr) {
+        return nullptr;
+    }
+    auto bufferOwnerCount = SetupBufferOwnerCount(buffer, consumer);
+
+    const auto& config = channel->GetConfig();
+    ComposeInfo info = BuildLiveDirectComposeInfo(buffer, fence, *params, screenInfo_);
+    const auto liveDirectTransform = static_cast<GraphicTransformType>(config.rotation);
+    if (liveDirectTransform == GraphicTransformType::GRAPHIC_ROTATE_90 ||
+        liveDirectTransform == GraphicTransformType::GRAPHIC_ROTATE_270) {
+        info.dstRect = GraphicIRect {0, 0, buffer->GetSurfaceBufferHeight(), buffer->GetSurfaceBufferWidth()};
+        RS_LOGD("CreateLiveDirectLayer: rotation translate");
+    }
+    info.bufferOwnerCount = bufferOwnerCount;
+    LogLiveDirectLayerInfo(info, buffer);
+
+    if (composerClient_ == nullptr) {
+        RS_LOGE("CreateLiveDirectLayer: composerClient is nullptr");
+        return nullptr;
+    }
+    RSLayerPtr layer = RSSurfaceLayer::Create(screenDrawable.GetId(), composerClient_->GetComposerContext());
+    if (layer != nullptr) {
+        auto preBuffer = layer->GetBuffer();
+        if (preBuffer != nullptr) {
+            info.preBuffer = preBuffer;
+            auto preBufferOwnerCount = layer->GetBufferOwnerCount();
+            if (preBufferOwnerCount && preBufferOwnerCount->DecRef()) {
+                info.preBuffer = nullptr;
+            }
+        }
+        layer->SetNodeId(screenDrawable.GetId());
+        layer->SetUniRenderFlag(true);
+        layer->SetHdrLive(true);
+        screenDrawable.SetRSLayer(screenInfo_.id, layer);
+        SetComposeInfoToLayer(layer, info, consumer, true);
+        auto layerSize = layer->GetLayerSize();
+        RS_LOGD("CreateLiveDirectLayer: config.rotation=%{public}d transform=%{public}d "
+            "layerSize=[%{public}d %{public}d %{public}d %{public}d] "
+            "screenInfo w=%{public}u h=%{public}u phyW=%{public}u phyH=%{public}u "
+            "rotatedPhyW=%{public}u rotatedPhyH=%{public}u",
+            config.rotation, static_cast<int32_t>(liveDirectTransform),
+            layerSize.x, layerSize.y, layerSize.w, layerSize.h,
+            screenInfo_.width, screenInfo_.height, screenInfo_.phyWidth, screenInfo_.phyHeight,
+            screenInfo_.GetRotatedPhyWidth(), screenInfo_.GetRotatedPhyHeight());
+        layer->SetTransform(liveDirectTransform);
+    }
     return layer;
 }
 

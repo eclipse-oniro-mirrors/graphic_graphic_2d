@@ -26,6 +26,7 @@
 #include "feature/distortion_correction/rs_distortion_correction.h"
 #endif
 #include "feature/hpae/rs_hpae_manager.h"
+#include "feature/livedirect/rs_live_direct_screen_helper.h"
 #include "feature/multi_screen/rs_multi_screen_util.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "graphic_feature_param_manager.h"
@@ -453,7 +454,8 @@ bool RSScreenRenderNodeDrawable::CheckScreenNodeSkip(
             auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(drawable);
             auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
             // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr) {
+            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr &&
+                surfaceParams->GetIsHwcEnabledBySolidLayer()) {
                 RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: CheckScreenNodeSkip create solid color layer, "
                     "name:%s id:%" PRIu64, surfaceDrawable->GetName().c_str(), surfaceDrawable->GetId());
                 processor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
@@ -640,6 +642,15 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
         return false;
     }
     params = static_cast<RSScreenRenderParams*>(renderParams_.get());
+
+    // Handle live direct buffer lifecycle (surface release/rebuild)
+    RSLiveDirectScreenHelper::HandleBufferLifecycle(*this, *params);
+
+    // Live direct mode: skip normal rendering, layer is committed from listener callback
+    if (UNLIKELY(params->IsLiveDirectMode())) {
+        SetDrawSkipType(DrawSkipType::LIVE_DIRECT_MODE);
+        return false;
+    }
     if (params->GetChildDisplayCount() == 0) {
         SetDrawSkipType(DrawSkipType::NO_DISPLAY_NODE);
         return false;
@@ -1251,7 +1262,8 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         if (drawable->GetRenderParams()->GetHardwareEnabled()) {
             auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
             // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr) {
+            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr &&
+                surfaceParams->GetIsHwcEnabledBySolidLayer()) {
                 RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: CommitLayer create solid color layer, "
                     "name:%s id:%" PRIu64, surfaceDrawable->GetName().c_str(), surfaceDrawable->GetId());
                 processor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
@@ -1375,6 +1387,20 @@ bool RSScreenRenderNodeDrawable::CreateSurface(sptr<IBufferConsumerListener> lis
         surfaceHandler_->RegisterDeleteBufferListener(renderEngine->CreateBufferDeleteCallback());
     }
     return true;
+}
+
+void RSScreenRenderNodeDrawable::ForceReleaseSurface()
+{
+    if (!surfaceCreated_) {
+        return;
+    }
+    surface_ = nullptr;
+    if (surfaceHandler_ != nullptr) {
+        surfaceHandler_->SetConsumer(nullptr);
+    }
+    consumerListener_ = nullptr;
+    surfaceCreated_ = false;
+    RS_LOGI("RSScreenRenderNodeDrawable::ForceReleaseSurface success");
 }
 #endif
 

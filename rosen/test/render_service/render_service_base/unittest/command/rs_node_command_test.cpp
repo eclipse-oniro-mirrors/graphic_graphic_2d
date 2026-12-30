@@ -17,8 +17,6 @@
 #include "include/command/rs_canvas_node_command.h"
 #include "include/command/rs_node_command.h"
 #include "common/rs_atlas_info.h"
-#include "include/command/rs_surface_node_command.h"
-#include "include/pipeline/rs_surface_render_node.h"
 #include "modifier/rs_render_property.h"
 #include "params/rs_canvas_drawing_render_params.h"
 #include "params/rs_render_params.h"
@@ -322,10 +320,10 @@ HWTEST_F(RSNodeCommandTest, RegisterGeometryTransitionPairTest, TestSize.Level1)
 HWTEST_F(RSNodeCommandTest, SetFreezeTest001, TestSize.Level1)
 {
     RSContext context;
-    
+
     RSNodeCommandHelper::SetFreeze(context, 999, true, true);
     EXPECT_EQ(context.GetNodeMap().GetRenderNode<RSRenderNode>(999), nullptr);
-    
+
     RSNodeCommandHelper::SetFreeze(context, static_cast<NodeId>(-1), true, true);
     EXPECT_EQ(context.GetNodeMap().GetRenderNode<RSRenderNode>(static_cast<NodeId>(-1)), nullptr);
 }
@@ -338,32 +336,32 @@ HWTEST_F(RSNodeCommandTest, SetFreezeTest001, TestSize.Level1)
 HWTEST_F(RSNodeCommandTest, SetFreezeTest002, TestSize.Level1)
 {
     RSContext context;
-    
+
     RSCanvasNodeCommandHelper::Create(context, 0, false);
     RSCanvasNodeCommandHelper::Create(context, 1, false);
     RSCanvasNodeCommandHelper::Create(context, 2, false);
     RSCanvasNodeCommandHelper::Create(context, 3, false);
-    
+
     RSNodeCommandHelper::SetFreeze(context, 0, true, true);
     RSNodeCommandHelper::SetFreeze(context, 1, true, false);
     RSNodeCommandHelper::SetFreeze(context, 2, false, true);
     RSNodeCommandHelper::SetFreeze(context, 3, false, false);
-    
+
     auto node0 = context.GetNodeMap().GetRenderNode<RSRenderNode>(0);
     auto node1 = context.GetNodeMap().GetRenderNode<RSRenderNode>(1);
     auto node2 = context.GetNodeMap().GetRenderNode<RSRenderNode>(2);
     auto node3 = context.GetNodeMap().GetRenderNode<RSRenderNode>(3);
-    
+
     ASSERT_NE(node0, nullptr);
     ASSERT_NE(node1, nullptr);
     ASSERT_NE(node2, nullptr);
     ASSERT_NE(node3, nullptr);
-    
+
     EXPECT_TRUE(node0->IsStaticCached());
     EXPECT_TRUE(node1->IsStaticCached());
     EXPECT_FALSE(node2->IsStaticCached());
     EXPECT_FALSE(node3->IsStaticCached());
-    
+
     RSNodeCommandHelper::SetFreeze(context, 0, false, false);
     EXPECT_FALSE(node0->IsStaticCached());
 }
@@ -385,23 +383,6 @@ HWTEST_F(RSNodeCommandTest, SetNodeName001, TestSize.Level1)
     nodeId = 0;
     RSNodeCommandHelper::SetNodeName(context, nodeId, nodeName);
     EXPECT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
-}
-
-/**
- * @tc.name: MarkRepaintBoundary
- * @tc.desc: test results of MarkRepaintBoundary
- * @tc.type: FUNC
- * @tc.require: issuesIC50OX
- */
-HWTEST_F(RSNodeCommandTest, MarkRepaintBoundary, TestSize.Level1)
-{
-    RSContext context;
-    NodeId nodeId = 0;
-    RSNodeCommandHelper::MarkRepaintBoundary(context, nodeId, true);
-    ASSERT_EQ(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId)->isRepaintBoundary_, true);
-
-    RSNodeCommandHelper::MarkRepaintBoundary(context, nodeId, false);
-    ASSERT_EQ(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId)->isRepaintBoundary_, false);
 }
 
 /**
@@ -754,7 +735,7 @@ HWTEST_F(RSNodeCommandTest, SetNeedUseCmdlistDrawRegion, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issuesIC50OX
  */
-HWTEST_F(RSNodeCommandTest, MarkRepaintBoundary002, TestSize.Level1)
+HWTEST_F(RSNodeCommandTest, MarkRepaintBoundary, TestSize.Level1)
 {
     RSContext context;
     NodeId nodeId = 0;
@@ -851,36 +832,242 @@ HWTEST_F(RSNodeCommandTest, SetColorPickerCallbackProcessorTest, TestSize.Level1
 }
 
 /**
- * @tc.name: SetUIFirstSwitchTest001
- * @tc.desc: SetUIFirstSwitch test with valid RSSurfaceRenderNode.
+ * @tc.name: AddModifierNGWithDrawCmdListTest
+ * @tc.desc: Test AddModifierNG with DRAW_CMD_LIST property for improved LCOV coverage
  * @tc.type: FUNC
  */
-HWTEST_F(RSNodeCommandTest, SetUIFirstSwitchTest001, TestSize.Level1)
+HWTEST_F(RSNodeCommandTest, AddModifierNGWithDrawCmdListTest, TestSize.Level1)
 {
     RSContext context;
     NodeId nodeId = 1;
-    SurfaceNodeCommandHelper::Create(context, nodeId);
-    RSNodeCommandHelper::SetUIFirstSwitch(context, nodeId, RSUIFirstSwitch::FORCE_ENABLE);
-    auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
-    ASSERT_NE(surfaceNode, nullptr);
-    EXPECT_EQ(surfaceNode->GetUIFirstSwitch(), RSUIFirstSwitch::FORCE_ENABLE);
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Create a valid Drawing::DrawCmdList
+    auto drawCmdList = std::make_shared<Drawing::DrawCmdList>(100, 200);
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Create property with DrawCmdList
+    auto property = std::make_shared<RSRenderProperty<Drawing::DrawCmdListPtr>>(drawCmdList, 0);
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier<Drawing::DrawCmdListPtr>(
+        ModifierNG::RSModifierType::CONTENT_STYLE, property);
+    ASSERT_NE(modifier, nullptr);
+
+    // Call AddModifierNG - this exercises ConvertAllDrawCmdListProperty
+    RSNodeCommandHelper::AddModifierNG(context, nodeId, modifier);
 }
 
 /**
- * @tc.name: SetUIFirstSwitchTest002
- * @tc.desc: SetUIFirstSwitch test with RSRenderNode (not RSSurfaceRenderNode).
+ * @tc.name: ModifierNGAttachPropertyWithDrawCmdListTest
+ * @tc.desc: Test ModifierNGAttachProperty with DRAW_CMD_LIST property for improved LCOV coverage
  * @tc.type: FUNC
  */
-HWTEST_F(RSNodeCommandTest, SetUIFirstSwitchTest002, TestSize.Level1)
+HWTEST_F(RSNodeCommandTest, ModifierNGAttachPropertyWithDrawCmdListTest, TestSize.Level1)
 {
     RSContext context;
-    NodeId nodeId = 2;
+    NodeId nodeId = 1;
     RSCanvasNodeCommandHelper::Create(context, nodeId, false);
-    RSNodeCommandHelper::SetUIFirstSwitch(context, nodeId, RSUIFirstSwitch::FORCE_DISABLE);
-    auto canvasNode = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
-    ASSERT_NE(canvasNode, nullptr);
-    auto surfaceNode = context.GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(nodeId);
-    ASSERT_EQ(surfaceNode, nullptr);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Create a modifier and add it to the node
+    ModifierId modifierId = 100;
+    ModifierNG::RSModifierType modifierType = ModifierNG::RSModifierType::CONTENT_STYLE;
+    ModifierNG::RSPropertyType propertyType = ModifierNG::RSPropertyType::CONTENT_STYLE;
+    auto property = std::make_shared<RSRenderProperty<Drawing::DrawCmdListPtr>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        modifierType, property, modifierId, propertyType);
+    ASSERT_NE(modifier, nullptr);
+
+    // Add modifier to node first
+    auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
+    node->AddModifier(modifier);
+
+    // Create a DRAW_CMD_LIST property for AttachProperty
+    auto drawCmdList = std::make_shared<Drawing::DrawCmdList>(100, 200);
+    ASSERT_NE(drawCmdList, nullptr);
+    auto drawProperty = std::make_shared<RSRenderProperty<Drawing::DrawCmdListPtr>>(drawCmdList, 0);
+
+    // Call ModifierNGAttachProperty - this exercises the DRAW_CMD_LIST branch (line 294-296)
+    RSNodeCommandHelper::ModifierNGAttachProperty(
+        context, nodeId, modifierId, modifierType, propertyType, drawProperty);
+}
+
+/**
+ * @tc.name: ModifierNGAttachPropertyNonDrawCmdListTest
+ * @tc.desc: Test ModifierNGAttachProperty with non-DRAW_CMD_LIST property type
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, ModifierNGAttachPropertyNonDrawCmdListTest, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Create a modifier and add it to the node
+    ModifierId modifierId = 100;
+    ModifierNG::RSModifierType modifierType = ModifierNG::RSModifierType::FOREGROUND_COLOR;
+    ModifierNG::RSPropertyType propertyType = ModifierNG::RSPropertyType::FOREGROUND_COLOR;
+    auto property = std::make_shared<RSRenderProperty<float>>(1.0f, 0);
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        modifierType, property, modifierId, propertyType);
+    ASSERT_NE(modifier, nullptr);
+
+    // Add modifier to node first
+    auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
+    node->AddModifier(modifier);
+
+    // Create a non-DRAW_CMD_LIST property (FLOAT type)
+    auto floatProperty = std::make_shared<RSRenderProperty<float>>(2.0f, 0);
+
+    // Call ModifierNGAttachProperty - this exercises the else branch (line 297-298)
+    RSNodeCommandHelper::ModifierNGAttachProperty(
+        context, nodeId, modifierId, modifierType, propertyType, floatProperty);
+}
+
+/**
+ * @tc.name: UpdateModifierNGDrawCmdList001
+ * @tc.desc: Test UpdateModifierNGDrawCmdList with valid DrawCmdList
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, UpdateModifierNGDrawCmdList001, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Create a valid RSSimpleDrawCmdList
+    auto drawCmdList = std::make_shared<RSSimpleDrawCmdList>(100, 200);
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Create property and add it to node first
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdList, 0);
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier<SimpleDrawCmdListPtr>(
+        ModifierNG::RSModifierType::CONTENT_STYLE, property);
+    ASSERT_NE(modifier, nullptr);
+
+    auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
+    node->AddModifier(modifier);
+
+    // Get the propertyId
+    PropertyId propId = property->GetId();
+
+    // Create Drawing::DrawCmdListPtr
+    Drawing::DrawCmdListPtr value = nullptr;
+    // Test with value == nullptr - should return early
+    RSNodeCommandHelper::UpdateModifierNGDrawCmdList(context, nodeId, value, propId);
+}
+
+/**
+ * @tc.name: UpdateModifierNGDrawCmdList002
+ * @tc.desc: Test UpdateModifierNGDrawCmdList with null value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, UpdateModifierNGDrawCmdList002, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Test with invalid nodeId
+    Drawing::DrawCmdListPtr value = nullptr;
+    RSNodeCommandHelper::UpdateModifierNGDrawCmdList(context, 0, value, 0);
+}
+
+/**
+ * @tc.name: UpdateModifierNGDrawCmdList003
+ * @tc.desc: Test UpdateModifierNGDrawCmdList with non-null DrawCmdList to cover value != nullptr branch
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, UpdateModifierNGDrawCmdList003, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Create a valid RSSimpleDrawCmdList
+    auto drawCmdList = std::make_shared<RSSimpleDrawCmdList>(100, 200);
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Create property and add it to node first
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdList, 0);
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier<SimpleDrawCmdListPtr>(
+        ModifierNG::RSModifierType::CONTENT_STYLE, property);
+    ASSERT_NE(modifier, nullptr);
+
+    auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
+    node->AddModifier(modifier);
+
+    // Get the propertyId
+    PropertyId propId = property->GetId();
+
+    // Create non-null Drawing::DrawCmdListPtr to cover value != nullptr branch
+    auto value = std::make_shared<Drawing::DrawCmdList>(100, 200, Drawing::DrawCmdList::UnmarshalMode::IMMEDIATE);
+    RSNodeCommandHelper::UpdateModifierNGDrawCmdList(context, nodeId, value, propId);
+}
+
+/**
+ * @tc.name: UpdatePropertyDrawCmdList001
+ * @tc.desc: Test UpdatePropertyDrawCmdList with valid value and valid node
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, UpdatePropertyDrawCmdList001, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Test with invalid nodeId - should return early at !node
+    Drawing::DrawCmdListPtr value = nullptr;
+    RSNodeCommandHelper::UpdatePropertyDrawCmdList(context, 0, value, 0, UPDATE_TYPE_FORCE_OVERWRITE);
+}
+
+/**
+ * @tc.name: UpdatePropertyDrawCmdList002
+ * @tc.desc: Test UpdatePropertyDrawCmdList with UPDATE_TYPE_FORCE_OVERWRITE
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, UpdatePropertyDrawCmdList002, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Test with null value - should return early
+    Drawing::DrawCmdListPtr value = nullptr;
+    RSNodeCommandHelper::UpdatePropertyDrawCmdList(context, nodeId, value, 0, UPDATE_TYPE_FORCE_OVERWRITE);
+}
+
+/**
+ * @tc.name: UpdatePropertyDrawCmdList003
+ * @tc.desc: Test UpdatePropertyDrawCmdList with non-null value to cover ToSimpleDrawCmdList and property Set branches
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeCommandTest, UpdatePropertyDrawCmdList003, TestSize.Level1)
+{
+    RSContext context;
+    NodeId nodeId = 1;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    ASSERT_NE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId), nullptr);
+
+    // Create a valid node with modifier
+    auto simpleDrawCmdList = std::make_shared<RSSimpleDrawCmdList>(100, 200);
+    ASSERT_NE(simpleDrawCmdList, nullptr);
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(simpleDrawCmdList, 0);
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier<SimpleDrawCmdListPtr>(
+        ModifierNG::RSModifierType::CONTENT_STYLE, property);
+    ASSERT_NE(modifier, nullptr);
+    auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
+    node->AddModifier(modifier);
+
+    // Create non-null Drawing::DrawCmdListPtr to cover ToSimpleDrawCmdList and Set branches
+    auto value = std::make_shared<Drawing::DrawCmdList>(100, 200, Drawing::DrawCmdList::UnmarshalMode::IMMEDIATE);
+    RSNodeCommandHelper::UpdatePropertyDrawCmdList(context, nodeId, value, 0, UPDATE_TYPE_FORCE_OVERWRITE);
 }
 
 /**
@@ -1048,10 +1235,10 @@ HWTEST_F(RSNodeCommandTest, SetNodeTargetRateTest001, TestSize.Level1)
     RSCanvasNodeCommandHelper::Create(context, nodeId, false);
     auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
     ASSERT_NE(node, nullptr);
-
+ 
     // registered node dispatches app rate to filter drawables without crash
     RSNodeCommandHelper::SetNodeTargetRate(context, nodeId, 60);
-
+ 
     // unregistered node id should not crash
     RSNodeCommandHelper::SetNodeTargetRate(context, 930099, 30);
 }

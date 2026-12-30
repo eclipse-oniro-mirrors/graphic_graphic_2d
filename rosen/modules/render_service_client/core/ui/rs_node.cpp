@@ -4032,7 +4032,9 @@ void RSNode::SetIsOnTheTree(bool flag)
     }
     isOnTheTreeInit_ = true;
     isOnTheTree_ = flag;
-    for (auto child : children_) {
+    // Copy the child list because recursive SetIsOnTheTree() callbacks may add or remove children.
+    auto children = GetChildren();
+    for (auto child : children) {
         auto childPtr = child.lock();
         if (childPtr == nullptr) {
             continue;
@@ -4403,7 +4405,9 @@ void RSNode::ClearChildren()
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
     RS_OPTIONAL_TRACE_NAME_FMT("RSNode::ClearChildren id:%" PRIu64 "", GetId());
-    for (auto child : children_) {
+    // Copy the child list because SetIsOnTheTree(false) callbacks may add or remove children.
+    auto children = GetChildren();
+    for (auto child : children) {
         auto childPtr = child.lock();
         if (childPtr) {
             childPtr->SetIsOnTheTree(false);

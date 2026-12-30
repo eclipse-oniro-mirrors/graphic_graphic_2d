@@ -1116,4 +1116,4 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogClip_NullBufferColorLayers001, Tes
 
     EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
-}
+} // namespace OHOS::Rosen

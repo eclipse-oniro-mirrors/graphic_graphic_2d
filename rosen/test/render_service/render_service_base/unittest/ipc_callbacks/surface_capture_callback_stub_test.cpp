@@ -28,7 +28,7 @@ public:
     RSSurfaceCaptureCallbackStubMock() = default;
     virtual ~RSSurfaceCaptureCallbackStubMock() = default;
     void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
-        Media::PixelMap* pixelmap, CaptureError captureErrCode = CaptureError::CAPTURE_OK,
+        Media::PixelMap* pixelmap, CaptureError captureErrorCode = CaptureError::CAPTURE_OK,
         Media::PixelMap* pixelmapHDR = nullptr) override {};
 };
 
@@ -54,7 +54,6 @@ void RSSurfaceCaptureCallbackStubTest::TearDownTestCase()
 void RSSurfaceCaptureCallbackStubTest::SetUp() {}
 void RSSurfaceCaptureCallbackStubTest::TearDown() {}
 
-#ifdef RS_ENABLE_UNI_RENDER
 /**
  * @tc.name: OnRemoteRequest001
  * @tc.desc: Verify function OnRemoteRequest if code exist and data has no content
@@ -109,9 +108,9 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest003, TestSize.Level1)
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-
+ 
     uint32_t code = static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE);
-
+ 
     auto ret = data.WriteInterfaceToken(RSISurfaceCaptureCallback::GetDescriptor());
     EXPECT_EQ(ret, true);
     ret = data.WriteUint64(0);
@@ -123,7 +122,7 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest003, TestSize.Level1)
     EXPECT_EQ(ret, true);
     ret = data.WriteUint8(100);
     EXPECT_EQ(ret, true);
-
+ 
     auto res = stub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
@@ -139,9 +138,9 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest004, TestSize.Level1)
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-
+ 
     uint32_t code = static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE);
-
+ 
     auto ret = data.WriteInterfaceToken(RSISurfaceCaptureCallback::GetDescriptor());
     EXPECT_EQ(ret, true);
     ret = data.WriteUint64(0);
@@ -153,11 +152,11 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest004, TestSize.Level1)
     EXPECT_EQ(ret, true);
     ret = data.WriteUint8(0);
     EXPECT_EQ(ret, true);
-
+ 
     auto res = stub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
-
+ 
 /**
  * @tc.name: OnRemoteRequest005
  * @tc.desc: Verify function OnRemoteRequest if code ON_SURFACE_CAPTURE and data has no captureErrCode
@@ -175,9 +174,9 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest005, TestSize.Level1)
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-
+ 
     uint32_t code = static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE);
-
+ 
     auto ret = data.WriteInterfaceToken(RSISurfaceCaptureCallback::GetDescriptor());
     EXPECT_EQ(ret, true);
     ret = data.WriteUint64(0);
@@ -186,11 +185,11 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest005, TestSize.Level1)
     EXPECT_EQ(ret, true);
     Media::PixelMap* pixelmap = nullptr;
     ret = data.WriteParcelable(pixelmap);
-
+ 
     auto res = stub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
-
+ 
 /**
  * @tc.name: OnRemoteRequest006
  * @tc.desc: Verify function OnRemoteRequest if code ON_SURFACE_CAPTURE_HDR and data has wrong captureErrCode
@@ -208,9 +207,9 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest006, TestSize.Level1)
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-
+ 
     uint32_t code = static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE_HDR);
-
+ 
     auto ret = data.WriteInterfaceToken(RSISurfaceCaptureCallback::GetDescriptor());
     EXPECT_EQ(ret, true);
     ret = data.WriteUint64(0);
@@ -222,11 +221,11 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest006, TestSize.Level1)
     EXPECT_EQ(ret, true);
     ret = data.WriteUint8(100);
     EXPECT_EQ(ret, true);
-
+ 
     auto res = stub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
-
+ 
 /**
  * @tc.name: OnRemoteRequest007
  * @tc.desc: Verify function OnRemoteRequest if code ON_SURFACE_CAPTURE_HDR and data has right captureErrCode
@@ -244,9 +243,9 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest007, TestSize.Level1)
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-
+ 
     uint32_t code = static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE_HDR);
-
+ 
     auto ret = data.WriteInterfaceToken(RSISurfaceCaptureCallback::GetDescriptor());
     EXPECT_EQ(ret, true);
     ret = data.WriteUint64(0);
@@ -260,7 +259,7 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest007, TestSize.Level1)
     EXPECT_EQ(ret, true);
     ret = data.WriteParcelable(pixelmap);
     EXPECT_EQ(ret, true);
-
+ 
     auto res = stub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
@@ -282,9 +281,9 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest008, TestSize.Level1)
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-
+ 
     uint32_t code = static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE_HDR);
-
+ 
     auto ret = data.WriteInterfaceToken(RSISurfaceCaptureCallback::GetDescriptor());
     EXPECT_EQ(ret, true);
     ret = data.WriteUint64(0);
@@ -294,7 +293,7 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, OnRemoteRequest008, TestSize.Level1)
     Media::PixelMap* pixelmap = nullptr;
     ret = data.WriteParcelable(pixelmap);
     EXPECT_EQ(ret, true);
-
+ 
     int res = stub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
@@ -373,5 +372,5 @@ HWTEST_F(RSSurfaceCaptureCallbackStubTest, ReadSurfaceCaptureConfigCaptureTypeTe
     res = stub->ReadSurfaceCaptureConfig(captureConfig, data);
     ASSERT_EQ(res, false);
 }
-#endif
+
 } // namespace OHOS::Rosen

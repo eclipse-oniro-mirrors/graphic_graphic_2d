@@ -444,6 +444,32 @@ HWTEST_F(RSSurfaceNodeTest, GetSecurityLayer001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetSolidLayerEnabled001
+ * @tc.desc: Test SetSolidLayerEnabled with true, verify no crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceNodeTest, SetSolidLayerEnabled001, TestSize.Level1)
+{
+    RSSurfaceNodeConfig c;
+    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(c);
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetSolidLayerEnabled(true);
+}
+
+/**
+ * @tc.name: SetSolidLayerEnabled002
+ * @tc.desc: Test SetSolidLayerEnabled with false, verify no crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceNodeTest, SetSolidLayerEnabled002, TestSize.Level1)
+{
+    RSSurfaceNodeConfig c;
+    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(c);
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetSolidLayerEnabled(false);
+}
+
+/**
  * @tc.name: SetSKipLayer001
  * @tc.desc:
  * @tc.type:FUNC

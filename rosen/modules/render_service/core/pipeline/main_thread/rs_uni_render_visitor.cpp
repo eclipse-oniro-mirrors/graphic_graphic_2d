@@ -3225,8 +3225,13 @@ void RSUniRenderVisitor::UpdateHwcNodeDirtyRegionAndCreateLayer(
         hwcNodePtr->UpdateHwcNodeLayerInfo(transform);
     }
     if (nodeMap.GetProtectiveSolidNodeMapSize() > 0) {
-        nodeMap.TraverseProtectiveSolidNodes([this](const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode) {
+        auto curScreenNodeId = curScreenNode_->GetId();
+        nodeMap.TraverseProtectiveSolidNodes([this, curScreenNodeId](
+            const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode) {
             if (!surfaceNode) {
+                return;
+            }
+            if (surfaceNode->GetScreenNodeId() != curScreenNodeId) {
                 return;
             }
             auto node = std::static_pointer_cast<RSProtectiveSolidRenderNode>(surfaceNode);

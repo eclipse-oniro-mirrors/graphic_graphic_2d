@@ -561,6 +561,7 @@ void RSUniHwcComputeUtil::UpdateHwcNodeAbsRotation(const std::shared_ptr<RSRende
     }
 }
 
+// ONLY for HWC
 float RSUniHwcComputeUtil::GetYawFromQuaternion(const Quaternion& q)
 {
     // Normalized quaternion

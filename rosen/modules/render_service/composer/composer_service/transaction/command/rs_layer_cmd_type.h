@@ -102,6 +102,7 @@ enum class RSLayerCmdType : uint16_t {
     SPLIT_LAYER_TAG,
     DELEGATE_MODE_SRC_RECT,
     DELEGATE_MODE,
+    HDR_LIVE,
 
     LAYER_CMD = 254,
     MAX_RS_LAYER_CMD_TYPE = 255,

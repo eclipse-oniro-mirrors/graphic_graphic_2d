@@ -697,6 +697,19 @@ void RSUniRenderProcessor::ProcessScreenSurfaceForRenderThread(
     RSUniRenderThread::Instance().SetAcquireFence(surfaceHandler->GetAcquireFence());
 }
 
+void RSUniRenderProcessor::ProcessLiveDirectScreen(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable)
+{
+    auto layer = uniComposerAdapter_->CreateLiveDirectLayer(screenDrawable);
+    if (layer == nullptr) {
+        RS_LOGE("RSUniRenderProcessor::ProcessLiveDirectScreen: failed to create live direct layer"
+            " for node(id: %{public}" PRIu64 ")", screenDrawable.GetId());
+        return;
+    }
+    uniLayer_ = layer;
+    layer->SetLayerMaskInfo(LayerMask::LAYER_MASK_NORMAL);
+    layers_.emplace_back(layer);
+}
+
 void RSUniRenderProcessor::ProcessRcdSurface(RSRcdSurfaceRenderNode& node)
 {
     auto layer = uniComposerAdapter_->CreateLayer(node);
@@ -809,9 +822,7 @@ void RSUniRenderProcessor::ConfigureSolidColorLayer(RSLayerPtr& layer, NodeId no
     layer->SetBlendType(GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
     layer->SetLayerSize(boundsDst);
     layer->SetCropRect(boundsSrc);
-    std::vector<GraphicIRect> visibleRegions;
-    visibleRegions.emplace_back(boundsDst);
-    layer->SetVisibleRegions(visibleRegions);
+    layer->SetVisibleRegions({boundsDst});
     layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR);
     // RSColor channels are signed int16; clamp before narrowing to uint8_t HDI
     // fields so out-of-range values saturate instead of wrapping around.
@@ -864,7 +875,7 @@ void RSUniRenderProcessor::CreateSolidColorLayerDirectForRenderThread(
         return;
     }
     auto& paramsSp = drawable.GetRenderParams();
-    if (paramsSp == nullptr) {
+    if (!paramsSp) {
         RS_LOGE("RSUniRenderProcessor::CreateSolidColorLayerDirectForRenderThread params is nullptr");
         return;
     }

@@ -62,13 +62,12 @@ int32_t SubtreeParallelParamParse::ParseFeatureParam(FeatureParamMapType& featur
 
 int32_t SubtreeParallelParamParse::ParseFeatureSingleParam(std::string name, std::string val)
 {
-    int num = -1;
-    if (!IsNumber(val)) {
-        RS_LOGE("SubtreeParallelParamParse failed, val is not number, name[%{public}s], value[%{public}s]",
+    int32_t num = 0;
+    if (!ParseInt32(val, num)) {
+        RS_LOGE("SubtreeParallelParamParse failed, name[%{public}s], value[%{public}s]",
             name.c_str(), val.c_str());
         return PARSE_ERROR;
     }
-    num = std::stoi(val);
     switch (GetSubtreeSwitchType(name)) {
         case SubtreeSwitchType::MULTIWIN_POLICY_SURFACE_NUMBER:
             SubtreeParallelParam::SetMultiWinSurfaceNum(num);

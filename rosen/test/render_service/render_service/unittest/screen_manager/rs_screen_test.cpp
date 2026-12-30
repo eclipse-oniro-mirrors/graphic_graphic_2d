@@ -1159,6 +1159,28 @@ HWTEST_F(RSScreenTest, SetActiveMode_007, testing::ext::TestSize.Level1)
 }
 
 /*
+ * @tc.name: SetActiveMode_RestoreStateWhenActiveModeMissing
+ * @tc.desc: Test SetActiveMode restores screen state when resolution changes but active mode is unavailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenTest, SetActiveMode_RestoreStateWhenActiveModeMissing, testing::ext::TestSize.Level1)
+{
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    ASSERT_NE(nullptr, rsScreen);
+    rsScreen->property_.SetPhysicalModeParams(0, 0, 0);
+    const auto preState = rsScreen->property_.GetState();
+    ASSERT_NE(preState, ScreenState::DISABLED);
+    rsScreen->supportedModes_.resize(1);
+    rsScreen->supportedModes_[0] = { .width = 100, .height = 100, .freshRate = 60, .id = 1 };
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    EXPECT_CALL(*hdiDeviceMock_, SetScreenMode).WillOnce(testing::Return(0));
+    EXPECT_CALL(*hdiDeviceMock_, GetScreenMode).WillOnce(testing::Return(-1));
+
+    EXPECT_EQ(rsScreen->SetActiveMode(0), StatusCode::SUCCESS);
+    EXPECT_EQ(rsScreen->property_.GetState(), preState);
+}
+
+/*
  * @tc.name: SetScreenActiveRect001
  * @tc.desc: SetScreenActiveRect Test
  * @tc.type: FUNC
@@ -1968,6 +1990,33 @@ HWTEST_F(RSScreenTest, GetScreenGamutMap_002, testing::ext::TestSize.Level1)
 }
 
 /*
+ * @tc.name: GetScreenGamutMap_InvalidHdiMode
+ * @tc.desc: Test GetScreenGamutMap rejects an out-of-range hdi mode
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenTest, GetScreenGamutMap_InvalidHdiMode, testing::ext::TestSize.Level1)
+{
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    ASSERT_NE(nullptr, rsScreen);
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    EXPECT_CALL(*hdiDeviceMock_, GetScreenGamutMap(_, _)).Times(2)
+        .WillOnce([](uint32_t, GraphicGamutMap& gamutMap) {
+            gamutMap = static_cast<GraphicGamutMap>(-1);
+            return GRAPHIC_DISPLAY_SUCCESS;
+        })
+        .WillOnce([](uint32_t, GraphicGamutMap& gamutMap) {
+            gamutMap = static_cast<GraphicGamutMap>(GRAPHIC_GAMUT_MAP_HDR_EXPANSION + 1);
+            return GRAPHIC_DISPLAY_SUCCESS;
+        });
+
+    ScreenGamutMap mode = ScreenGamutMap::GAMUT_MAP_CONSTANT;
+    EXPECT_EQ(rsScreen->GetScreenGamutMap(mode), StatusCode::HDI_ERROR);
+    EXPECT_EQ(mode, ScreenGamutMap::GAMUT_MAP_CONSTANT);
+    EXPECT_EQ(rsScreen->GetScreenGamutMap(mode), StatusCode::HDI_ERROR);
+    EXPECT_EQ(mode, ScreenGamutMap::GAMUT_MAP_CONSTANT);
+}
+
+/*
  * @tc.name: SetVirtualMirrorScreenCanvasRotation_001
  * @tc.desc: SetVirtualMirrorScreenCanvasRotation Test, not virtual, expect false.
  * @tc.type: FUNC
@@ -2294,6 +2343,25 @@ HWTEST_F(RSScreenTest, GetScreenSupportedColorSpaces_003, testing::ext::TestSize
     colorSpaces.resize(2);
     rsScreen->supportedPhysicalColorGamuts_.resize(2);
     ASSERT_EQ(rsScreen->GetScreenSupportedColorSpaces(colorSpaces), StatusCode::SUCCESS);
+}
+
+/*
+ * @tc.name: GetScreenSupportedColorSpaces_UnknownGamut
+ * @tc.desc: Test GetScreenSupportedColorSpaces maps an unknown gamut to COLORSPACE_NONE
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenTest, GetScreenSupportedColorSpaces_UnknownGamut, testing::ext::TestSize.Level1)
+{
+    VirtualScreenConfigs config;
+    auto virtualScreen = std::make_shared<RSScreen>(config);
+    ASSERT_NE(nullptr, virtualScreen);
+    virtualScreen->supportedVirtualColorGamuts_ = { COLOR_GAMUT_SRGB, COLOR_GAMUT_DCI_P3 };
+    std::vector<GraphicCM_ColorSpaceType> colorSpaces;
+
+    ASSERT_EQ(virtualScreen->GetScreenSupportedColorSpaces(colorSpaces), StatusCode::SUCCESS);
+    ASSERT_EQ(colorSpaces.size(), 2u);
+    EXPECT_EQ(colorSpaces[0], GraphicCM_ColorSpaceType::GRAPHIC_CM_SRGB_FULL);
+    EXPECT_EQ(colorSpaces[1], GraphicCM_ColorSpaceType::GRAPHIC_CM_COLORSPACE_NONE);
 }
 
 /*

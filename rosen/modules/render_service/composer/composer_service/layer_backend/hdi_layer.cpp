@@ -40,6 +40,7 @@ const std::string GENERIC_METADATA_KEY_LAYER_LINEAR_MATRIX = "LayerLinearMatrix"
 const std::string GENERIC_METADATA_KEY_SOURCE_CROP_TUNING = "SourceCropTuning";
 const std::string GENERIC_METADATA_KEY_VCLD_PARAM = "VcldParam";
 const std::string GENERIC_METADATA_KEY_SOLID_FILL = "SolidFill";
+const std::string GENERIC_METADATA_KEY_HDR_LIVE = "HdrLive";
 const std::string GENERIC_METADATA_KEY_ARSR_PRE_NEEDED = "ArsrDoEnhance";
 }
 
@@ -918,6 +919,9 @@ int32_t HdiLayer::SetPerFrameParameters()
         } else if (key == GENERIC_METADATA_KEY_SOLID_FILL) {
             ret = SetPerFrameLayerSolidFillParam();
             CheckRet(ret, "SetLayerSolidFillParam");
+        } else if (key == GENERIC_METADATA_KEY_HDR_LIVE) {
+            ret = SetPerFrameLayerHdrLive();
+            CheckRet(ret, "SetLayerHdrLive");
         } else if (key == GENERIC_METADATA_KEY_ARSR_PRE_NEEDED) {
             ret = SetPerFrameLayerARSRParam();
             CheckRet(ret, "SetLayerARSRParam");
@@ -1064,6 +1068,23 @@ int32_t HdiLayer::SetPerFrameLayerSolidFillParam()
     *reinterpret_cast<int32_t*>(valueBlob.data()) = rsLayer_->IsSolidFilledColorLayer();
     return device_->SetLayerPerFrameParameterSmq(
         screenId_, layerId_, GENERIC_METADATA_KEY_SOLID_FILL, valueBlob);
+}
+
+int32_t HdiLayer::SetPerFrameLayerHdrLive()
+{
+    if (prevRSLayer_ != nullptr) {
+        if (rsLayer_->GetHdrLive() == prevRSLayer_->GetHdrLive()) {
+            HLOGD("SetPerFrameLayerHdrLive skip, layerId:%{public}u, hdrLive unchanged:%{public}d",
+                layerId_, rsLayer_->GetHdrLive());
+            return GRAPHIC_DISPLAY_SUCCESS;
+        }
+    }
+    std::vector<int8_t> valueBlob(sizeof(bool));
+    *reinterpret_cast<bool*>(valueBlob.data()) = rsLayer_->GetHdrLive();
+    HLOGI("SetPerFrameLayerHdrLive send, layerId:%{public}u, hdrLive:%{public}d",
+        layerId_, rsLayer_->GetHdrLive());
+    return device_->SetLayerPerFrameParameterSmq(
+        screenId_, layerId_, GENERIC_METADATA_KEY_HDR_LIVE, valueBlob);
 }
 
 void HdiLayer::ClearBufferCache()

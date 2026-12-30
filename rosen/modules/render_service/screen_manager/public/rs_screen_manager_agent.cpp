@@ -208,9 +208,9 @@ ScreenId RSScreenManagerAgent::CreateVirtualScreen(const RSVirtualScreenOption& 
         errorCode = StatusCode::INVALID_ARGUMENTS;
         return INVALID_SCREEN_ID;
     }
+    std::lock_guard<std::mutex> lock(mutex_);
     auto screenId = screenManager_->CreateVirtualScreen(vsOption, errorCode);
     if (screenId != INVALID_SCREEN_ID) {
-        std::lock_guard<std::mutex> lock(mutex_);
         virtualScreenIds_.insert(screenId);
     }
     return screenId;
@@ -222,8 +222,8 @@ void RSScreenManagerAgent::RemoveVirtualScreen(ScreenId id)
         RS_LOGW("%{public}s screenManager_ is nullptr", __func__);
         return;
     }
-    screenManager_->RemoveVirtualScreen(id);
     std::lock_guard<std::mutex> lock(mutex_);
+    screenManager_->RemoveVirtualScreen(id);
     virtualScreenIds_.erase(id);
 }
 
@@ -684,7 +684,7 @@ bool RSScreenManagerAgent::SetVirtualMirrorScreenCanvasRotation(ScreenId id, boo
 {
     if (!screenManager_) {
         RS_LOGW("%{public}s screenManager_ is nullptr", __func__);
-        return StatusCode::SCREEN_NOT_FOUND;
+        return false;
     }
     return screenManager_->SetVirtualMirrorScreenCanvasRotation(id, canvasRotation);
 }
@@ -702,7 +702,7 @@ bool RSScreenManagerAgent::SetVirtualMirrorScreenScaleMode(ScreenId id, ScreenSc
 {
     if (!screenManager_) {
         RS_LOGW("%{public}s screenManager_ is nullptr", __func__);
-        return StatusCode::SCREEN_NOT_FOUND;
+        return false;
     }
     return screenManager_->SetVirtualMirrorScreenScaleMode(id, scaleMode);
 }

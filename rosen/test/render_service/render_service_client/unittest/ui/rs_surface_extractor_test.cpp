@@ -16,7 +16,10 @@
 #include "gtest/gtest.h"
 #include "ui/rs_surface_extractor.h"
 #include "ui/rs_surface_node.h"
-
+#include "transaction/rs_interfaces.h"
+#include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
+#include "ui/rs_ui_director.h"
 using namespace testing;
 using namespace testing::ext;
 
@@ -25,6 +28,14 @@ class RSSurfaceExtractorTest : public testing::Test {
 public:
     static void SetUpTestCase();
     static void TearDownTestCase();
+    std::shared_ptr<RSUIDirector> CreateRSUIDirector() const
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
+    }
     void SetUp() override;
     void TearDown() override;
 };
@@ -46,7 +57,8 @@ HWTEST_F(RSSurfaceExtractorTest, ExtractRSSurface001, TestSize.Level1)
     //      Only use its static function.
     RSSurfaceNodeConfig c;
 
-    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(c);
+
+    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(c, true, CreateRSUIDirector()->GetRSUIContext());
     ASSERT_TRUE(surfaceNode != nullptr);
 
     RSSurfaceExtractor::ExtractRSSurface(surfaceNode);

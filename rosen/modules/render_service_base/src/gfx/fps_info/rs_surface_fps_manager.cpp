@@ -15,8 +15,6 @@
 
 #include <memory>
 #include <string>
-#include <codecvt>
-#include <locale>
 #include "rs_trace.h"
 #include "common/rs_common_def.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
@@ -80,7 +78,7 @@ std::shared_ptr<RSSurfaceFps> RSSurfaceFpsManager::GetSurfaceFps(const std::stri
 {
     std::shared_lock<std::shared_mutex> lock(smtx);
     std::shared_ptr<RSSurfaceFps> surfaceFpsPtr = nullptr;
-    uint8_t sameNameNumber = 0;
+    size_t sameNameNumber = 0;
     for (auto [id, surfaceFps] : surfaceFpsMap_) {
         if (surfaceFps->GetName() == name) {
             surfaceFpsPtr = surfaceFps;
@@ -118,7 +116,7 @@ void RSSurfaceFpsManager::RecordFlushTime(NodeId id, uint64_t vsyncId, uint64_t 
 void RSSurfaceFpsManager::RecordPresentFd(uint64_t vsyncId, int32_t presentFd)
 {
     std::unique_lock<std::shared_mutex> lock(smtx);
-    RS_TRACE_NAME_FMT("RecordPresentFd vsyncId:%llu, presentFd:%llu", vsyncId, presentFd);
+    RS_TRACE_NAME_FMT("RecordPresentFd vsyncId:%llu, presentFd:%d", vsyncId, presentFd);
     vsyncIdWithPresentFdMap_.Put(presentFd, vsyncId);
 }
 
@@ -267,8 +265,7 @@ void RSSurfaceFpsManager::ProcessParam(
         option = PARAM_NAME;
     }
     for (const std::u16string& arg : argSets) {
-        std::string str = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> {}
-            .to_bytes(arg);
+        std::string str(arg.begin(), arg.end());
         if (options.find(str) != options.end()) {
             option = str;
         } else {

@@ -100,6 +100,31 @@ public:
     }
 };
 
+class ReentrantClearChildrenRenderNode : public RSRenderNode {
+public:
+    ReentrantClearChildrenRenderNode(NodeId id, const std::weak_ptr<RSContext>& context)
+        : RSRenderNode(id, context)
+    {}
+    ~ReentrantClearChildrenRenderNode() override = default;
+
+    void SetOnResetParent(std::function<void()> callback)
+    {
+        onResetParent_ = std::move(callback);
+    }
+
+protected:
+    void OnResetParent() override
+    {
+        if (onResetParent_) {
+            auto callback = std::move(onResetParent_);
+            callback();
+        }
+    }
+
+private:
+    std::function<void()> onResetParent_;
+};
+
 class RSRenderNodeTest : public testing::Test {
 public:
     constexpr static float floatData[] = {
@@ -790,6 +815,47 @@ HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionTest, TestSize.Level1)
     auto parent = node1->weak_from_this();
     node->SetParent(parent);
     EXPECT_FALSE(node->HasDisappearingTransition(true));
+}
+
+/**
+ * @tc.name: HasDisappearingTransitionParentBranch001
+ * @tc.desc: Cover parent->isOnTheTree_ false, parent->disappearingTransitionCount_ > 0, depth limit
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionParentBranch001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(id, context);
+    node->isOnTheTree_ = true;
+    node->disappearingTransitionCount_ = 0;
+
+    // parent->isOnTheTree_ == false → return false (line 4334)
+    auto parentOff = std::make_shared<RSRenderNode>(id + 1, context);
+    parentOff->isOnTheTree_ = false;
+    node->SetParent(parentOff->weak_from_this());
+    EXPECT_FALSE(node->HasDisappearingTransition(true));
+
+    // parent->isOnTheTree_ == true, parent->disappearingTransitionCount_ > 0 → return true (line 4337)
+    auto parentWithTransition = std::make_shared<RSRenderNode>(id + 2, context);
+    parentWithTransition->isOnTheTree_ = true;
+    parentWithTransition->disappearingTransitionCount_ = 1;
+    node->SetParent(parentWithTransition->weak_from_this());
+    EXPECT_TRUE(node->HasDisappearingTransition(true));
+
+    // depth >= MAX_DISAPPEARING_TRANSITION_DEPTH → return false (line 4329)
+    // Build a chain of 4001 nodes
+    auto deepNode = std::make_shared<RSRenderNode>(id + 3, context);
+    deepNode->isOnTheTree_ = true;
+    deepNode->disappearingTransitionCount_ = 0;
+    auto current = deepNode;
+    constexpr int32_t maxDepth = 8192;
+    for (int32_t i = 0; i <= maxDepth; i++) {
+        auto parent = std::make_shared<RSRenderNode>(id + 4 + i, context);
+        parent->isOnTheTree_ = true;
+        parent->disappearingTransitionCount_ = 0;
+        current->SetParent(parent->weak_from_this());
+        current = parent;
+    }
+    EXPECT_FALSE(deepNode->HasDisappearingTransition(true));
 }
 
 /**
@@ -3540,6 +3606,81 @@ HWTEST_F(RSRenderNodeTest, ClearChildrenTest011, TestSize.Level1)
     EXPECT_EQ(nodeTest->children_.size(), 1);
     nodeTest->ClearChildren();
     EXPECT_EQ(nodeTest->children_.size(), 0);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantAddChild001
+ * @tc.desc: ClearChildren uses a snapshot and detaches children before ResetParent callbacks run, so a child
+ *           re-adding a sibling during ResetParent does not corrupt iteration or get cleared afterwards.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantAddChild001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    auto addedDuringClear = std::make_shared<RSRenderNode>(id + 3, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    ASSERT_NE(addedDuringClear, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, addedDuringClear, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->AddChild(addedDuringClear);
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 1u);
+    EXPECT_EQ(parent->children_.front().lock(), addedDuringClear);
+    EXPECT_EQ(addedDuringClear->GetParent().lock(), parent);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
+    EXPECT_FALSE(parent->isFullChildrenListValid_);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantClear001
+ * @tc.desc: ClearChildren tolerates a child re-entering ClearChildren from OnResetParent and still resets every
+ *           remaining child in the snapshot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantClear001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->ClearChildren();
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 0u);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
 }
 
 /**
@@ -6671,24 +6812,24 @@ HWTEST_F(RSRenderNodeTest, HasInfiniteGroupAnimationChild003, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsContentDirty_IgnorePropertiesContentDirty001
- * @tc.desc: Test IsContentDirty short-circuits via IgnorePropertiesContentDirty
+ * @tc.name: IsContentDirty001
+ * @tc.desc: Test IsContentDirty reports the node flag or the properties contentDirty_ flag
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderNodeTest, IsContentDirty_IgnorePropertiesContentDirty001, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, IsContentDirty001, TestSize.Level1)
 {
     RSRenderNode node(id, context);
-    // avoid the base isContentDirty_ early short-circuit so the properties logic is exercised
-    node.isContentDirty_ = false;
     auto& props = node.GetMutableRenderProperties();
-    props.contentDirty_ = true;
-    // force effectProperties_ creation, then set cache content ignore true
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
-    // isContentDirty_ == false, IsContentDirty() == true, IgnorePropertiesContentDirty() == true
+    // neither the node flag nor the properties flag is set
     EXPECT_FALSE(node.IsContentDirty());
 
-    // restore ignore false -> IsContentDirty true again
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // the properties contentDirty_ flag alone makes the node content dirty
+    props.contentDirty_ = true;
+    EXPECT_TRUE(node.IsContentDirty());
+
+    // the node flag alone makes the node content dirty once the properties flag is cleared
+    props.contentDirty_ = false;
+    node.SetContentDirty();
     EXPECT_TRUE(node.IsContentDirty());
 }
 

@@ -82,6 +82,7 @@
 #endif
 #include "feature/hpae/rs_hpae_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "feature/livedirect/rs_live_direct_service.h"
 #include "frame_report.h"
 #include "gfx/performance/rs_perfmonitor_reporter.h"
 #include "gpuComposition/rs_gpu_cache_manager.h"
@@ -3668,14 +3669,9 @@ bool RSMainThread::ProcessSolidLayerInDirectComposition(
     if (params == nullptr) {
         return false;
     }
-    // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-    if (!params->GetSolidLayerEnabled() || surfaceHandler.GetBuffer() != nullptr) {
-        return false;
-    }
     RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: DoDirectComposition create solid color layer, "
         "name:%s id:%" PRIu64, surfaceNode.GetName().c_str(), surfaceNode.GetId());
     processor.CreateSolidColorLayerDirect(surfaceNode, *params);
-    params->SetBufferSynced(true);
     return true;
 }
 
@@ -6514,6 +6510,9 @@ void RSMainThread::DestroyScreenNode(ScreenId screenId)
     });
     if (screenNode == nullptr) {
         return;
+    }
+    if (UNLIKELY(screenNode->GetLiveDirectChannel() != nullptr)) {
+        RSLiveDirectService::Instance().OnScreenDestroyed(screenNode);
     }
     ScreenSpecialLayerInfo::ClearByScreenId(screenId);
     screenNode->ResetMirrorSource();

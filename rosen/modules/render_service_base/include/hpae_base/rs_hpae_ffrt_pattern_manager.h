@@ -100,6 +100,8 @@ public:
 
     void OpenDevice();
 
+    void Shutdown();
+
     bool IsUpdated();
 
     void SetUpdatedFlag()

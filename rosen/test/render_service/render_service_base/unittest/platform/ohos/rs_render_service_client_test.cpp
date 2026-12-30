@@ -554,14 +554,24 @@ HWTEST_F(RSServiceClientTest, SetScreenActiveRect001, Function | SmallTest | Lev
 {
     auto screenId = rsClient->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
+    auto modeInfo = rsClient->GetScreenActiveMode(screenId);
 
     Rect activeRect {
         .x = 0,
         .y = 0,
-        .w = 0,
-        .h = 0,
+        .w = static_cast<int32_t>(modeInfo.GetScreenWidth()),
+        .h = static_cast<int32_t>(modeInfo.GetScreenHeight()),
     };
     EXPECT_EQ(rsClient->SetScreenActiveRect(screenId, activeRect), StatusCode::SUCCESS);
+}
+
+HWTEST_F(RSServiceClientTest, SetScreenActiveRect_InvalidParams, TestSize.Level1)
+{
+    auto screenId = rsClient->GetDefaultScreenId();
+    ASSERT_NE(screenId, INVALID_SCREEN_ID);
+    Rect zeroRect {0, 0, 0, 0};
+    EXPECT_EQ(rsClient->SetScreenActiveRect(screenId, zeroRect), StatusCode::INVALID_ARGUMENTS);
+    EXPECT_EQ(rsClient->SetScreenActiveRect(INVALID_SCREEN_ID, zeroRect), StatusCode::SCREEN_NOT_FOUND);
 }
 
 /**

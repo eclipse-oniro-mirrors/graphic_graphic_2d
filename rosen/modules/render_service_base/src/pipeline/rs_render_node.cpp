@@ -1202,10 +1202,17 @@ void RSRenderNode::ClearChildren()
     if (children_.empty()) {
         return;
     }
+    // Keep the node alive while ResetParent() may release the last external owner.
+    [[maybe_unused]] auto self = weak_from_this().lock();
     // Cache the parent's transition state to avoid redundant recursively check
     bool parentHasDisappearingTransition = HasDisappearingTransition(true);
+    // Snapshot and detach children first: ResetParent() callbacks may re-enter this node and mutate children_.
+    std::vector<WeakPtr> childrenSnapshot(children_.begin(), children_.end());
+    children_.clear();
+    SetContentDirty();
+    isFullChildrenListValid_ = false;
     uint32_t pos = 0;
-    for (auto& childWeakPtr : children_) {
+    for (const auto& childWeakPtr : childrenSnapshot) {
         auto child = childWeakPtr.lock();
         if (child == nullptr) {
             ++pos;
@@ -1221,9 +1228,6 @@ void RSRenderNode::ClearChildren()
         }
         ++pos;
     }
-    children_.clear();
-    SetContentDirty();
-    isFullChildrenListValid_ = false;
 }
 
 void RSRenderNode::SetParent(WeakPtr parent)
@@ -2589,8 +2593,7 @@ void RSRenderNode::SetChildrenTreeStateChangeDirty()
 bool RSRenderNode::IsContentDirty() const
 {
     // Considering renderNode, it should consider both basenode's case and its properties
-    return isContentDirty_ || (GetRenderProperties().IsContentDirty() &&
-        !GetRenderProperties().IgnorePropertiesContentDirty());
+    return isContentDirty_ || GetRenderProperties().IsContentDirty();
 }
 
 bool RSRenderNode::UpdateRenderStatus(RectI& dirtyRegion, bool isPartialRenderEnabled)
@@ -2795,10 +2798,16 @@ void RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationChanged
             dirtySlots_.count(RSDrawableSlot::BACKGROUND_IMAGE) ||
             dirtySlots_.count(RSDrawableSlot::MATERIAL_FILTER) ||
             dirtySlots_.count(RSDrawableSlot::MATERIAL_SHADER);
+
+    auto materialFilterRelatedDirty = dirtySlots_.count(RSDrawableSlot::MASK) ||
+        dirtySlots_.count(RSDrawableSlot::TRANSITION) ||
+        dirtySlots_.count(RSDrawableSlot::COLOR_PICKER) ||
+        dirtySlots_.count(RSDrawableSlot::SPATIAL_EFFECT);
+
     const auto& properties = GetRenderProperties();
 
     RSCacheFilterParaArray filterCacheHandles {
-        RSCacheFilterPara{properties.GetMaterialFilter() != nullptr && rotationClear,
+        RSCacheFilterPara{properties.GetMaterialFilter() != nullptr && (rotationClear || materialFilterRelatedDirty),
             RSDrawableSlot::MATERIAL_FILTER},
         RSCacheFilterPara{properties.GetBackgroundFilter() != nullptr && (rotationClear || bgDirty),
             RSDrawableSlot::BACKGROUND_FILTER},
@@ -4345,11 +4354,25 @@ bool RSRenderNode::HasDisappearingTransition(bool recursive) const
     if (recursive == false) {
         return false;
     }
+    constexpr int32_t MAX_DISAPPEARING_TRANSITION_DEPTH = 8192;
+    int32_t depth = 0;
     auto parent = GetParent().lock();
-    if (parent == nullptr) {
-        return false;
+    while (parent != nullptr) {
+        if (depth >= MAX_DISAPPEARING_TRANSITION_DEPTH) {
+            RS_LOGE_LIMIT(__func__, __line__, "parent chain depth exceeds limit(%{public}d), "
+                "stop searching, nodeId:%{public}" PRIu64, MAX_DISAPPEARING_TRANSITION_DEPTH, GetId());
+            return false;
+        }
+        if (!parent->isOnTheTree_) {
+            return false;
+        }
+        if (parent->disappearingTransitionCount_ > 0) {
+            return true;
+        }
+        parent = parent->GetParent().lock();
+        ++depth;
     }
-    return parent->HasDisappearingTransition(true);
+    return false;
 }
 
 RSRenderNode::ChildrenListSharedPtr RSRenderNode::GetChildren() const

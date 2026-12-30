@@ -15,6 +15,8 @@
 
 #include "rs_fold_screen_manager.h"
 
+#include <cmath>
+
 #include <parameter.h>
 #include <parameters.h>
 #include <screen_manager/rs_screen_preprocessor.h>
@@ -72,7 +74,8 @@ void RSFoldScreenManager::Init()
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE
 void RSFoldScreenManager::HandleSensorData(float angle, float abAngle)
 {
-    if (std::isless(angle, ANGLE_MIN_VAL) || std::isgreater(angle, ANGLE_MAX_VAL) ||
+    if (!std::isfinite(angle) || !std::isfinite(abAngle) ||
+        std::isless(angle, ANGLE_MIN_VAL) || std::isgreater(angle, ANGLE_MAX_VAL) ||
         std::isless(abAngle, ANGLE_MIN_VAL) || std::isgreater(abAngle, ANGLE_MAX_VAL)) {
         RS_LOGW("%{public}s Invalid angle value, angle is %{public}f. abAngle:%{public}f", __func__, angle, abAngle);
         return;
