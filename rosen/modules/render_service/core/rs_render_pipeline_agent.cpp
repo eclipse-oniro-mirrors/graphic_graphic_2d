@@ -2495,11 +2495,14 @@ void RSRenderPipelineAgent::UpdateScreenNodesResolution(
     auto resolution = std::make_pair(width, height);
     auto resolutionProperty = sptr<ScreenProperty<resolutionValType>>::MakeSptr(resolution);
     auto samplingModeProperty = sptr<ScreenProperty<uint32_t>>::MakeSptr(static_cast<uint32_t>(samplingMode));
-    auto updateNode = [screenId, width, height, resolutionProperty, samplingMode, samplingModeProperty](
+    auto rogResolutionProperty = sptr<ScreenProperty<bool>>::MakeSptr(true);
+    auto updateNode = [screenId, width, height, resolutionProperty, samplingMode, samplingModeProperty,
+        rogResolutionProperty](
         const std::shared_ptr<RSScreenRenderNode>& node) {
         if (node && node->GetScreenId() == screenId) {
             node->UpdateScreenProperty(ScreenPropertyType::RENDER_RESOLUTION, resolutionProperty);
             node->UpdateScreenProperty(ScreenPropertyType::SAMPLING_MODE, samplingModeProperty);
+            node->UpdateScreenProperty(ScreenPropertyType::IS_ROG_RESOLUTION, rogResolutionProperty);
             auto screenInfo = node->GetScreenInfo();
             screenInfo.width = width;
             screenInfo.height = height;
