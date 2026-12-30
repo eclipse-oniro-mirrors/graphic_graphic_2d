@@ -90,6 +90,10 @@ bool RSBlurFilter::IsValid() const
 std::shared_ptr<RSDrawingFilterOriginal> RSBlurFilter::Compose(
     const std::shared_ptr<RSDrawingFilterOriginal>& other) const
 {
+    if (other == nullptr) {
+        ROSEN_LOGE("RSBlurFilter::Compose filter is nullptr");
+        return nullptr;
+    }
     std::shared_ptr<RSBlurFilter> result = std::make_shared<RSBlurFilter>(blurRadiusX_, blurRadiusY_,
         disableSystemAdaptation_);
     result->imageFilter_ = Drawing::ImageFilter::CreateComposeImageFilter(imageFilter_, other->GetImageFilter());

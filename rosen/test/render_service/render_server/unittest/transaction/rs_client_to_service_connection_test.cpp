@@ -56,6 +56,21 @@ public:
     }
 };
 
+class MockServiceToRenderConnection : public RSServiceToRenderConnection {
+public:
+    using RSServiceToRenderConnection::RSServiceToRenderConnection;
+
+    ErrCode GetBehindWindowFilterEnabled(bool& enabled) override
+    {
+        if (ret_ == ERR_OK) {
+            enabled = true;
+        }
+        return ret_;
+    }
+
+    ErrCode ret_ = ERR_OK;
+};
+
 RSRenderService renderService;
 sptr<RSRenderServiceAgent> renderServiceAgent;
 sptr<RSScreenManager> screenManager;
@@ -451,5 +466,42 @@ HWTEST_F(RSClientToServiceConnectionTest, CleanAllDiscardsUnpublishedConnection,
     g_conn->CleanAll(true);
     EXPECT_TRUE(g_conn->cleanDone_);
     EXPECT_FALSE(g_conn->isPublished_);
+}
+
+/**
+ * @tc.name: GetBehindWindowFilterEnabledTest
+ * @tc.desc: Verify return codes for successful and failed render process queries.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, GetBehindWindowFilterEnabledTest, TestSize.Level1)
+{
+    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
+    multiMgr->stateStore_.serviceToRenderConnections_.clear();
+
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
+    auto mockConn = sptr<MockServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    ASSERT_NE(mockConn, nullptr);
+    multiMgr->stateStore_.serviceToRenderConnections_.insert(
+        std::make_pair(ProcessUniqueId(TEST_PID), mockConn));
+
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    bool enabled = false;
+
+    mockConn->ret_ = ERR_OK;
+    EXPECT_EQ(g_conn->GetBehindWindowFilterEnabled(enabled), ERR_OK);
+
+    mockConn->ret_ = ERR_NO_INIT;
+    EXPECT_EQ(g_conn->GetBehindWindowFilterEnabled(enabled), ERR_NO_INIT);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+    multiMgr->stateStore_.serviceToRenderConnections_.clear();
 }
 } // namespace OHOS::Rosen

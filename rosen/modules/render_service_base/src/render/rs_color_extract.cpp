@@ -205,7 +205,9 @@ uint32_t RSColorExtract::CalcGrayMsd() const
     }
     uint32_t grayAve = graySum / colorValLen_;
     for (uint32_t i = 0; i < colorValLen_; i++) {
-        grayVar += pow(static_cast<unsigned long long int>(Rgb2Gray(colorVal[i])) - grayAve, 2); // 2 is square
+        const long long int diff =
+            static_cast<long long int>(Rgb2Gray(colorVal[i])) - grayAve;
+        grayVar += static_cast<unsigned long long int>(diff * diff);
     }
     grayVar /= colorValLen_;
     return static_cast<uint32_t>(grayVar);

@@ -69,6 +69,10 @@ std::string RSLightUpEffectFilter::GetDescription()
 std::shared_ptr<RSDrawingFilterOriginal> RSLightUpEffectFilter::Compose(
     const std::shared_ptr<RSDrawingFilterOriginal>& other) const
 {
+    if (other == nullptr) {
+        ROSEN_LOGE("RSLightUpEffectFilter::Compose filter is nullptr");
+        return nullptr;
+    }
     std::shared_ptr<RSLightUpEffectFilter> result = std::make_shared<RSLightUpEffectFilter>(lightUpDegree_);
     result->imageFilter_ = Drawing::ImageFilter::CreateComposeImageFilter(imageFilter_, other->GetImageFilter());
     auto otherHash = other->Hash();

@@ -1729,8 +1729,8 @@ void RSProperties::SetColorPickerInterval(int interval)
     if (!colorPicker_) {
         colorPicker_ = std::make_shared<ColorPickerParam>();
     }
-    static constexpr uint64_t MIN_INTERVAL = 180; // unit: ms
-    colorPicker_->interval = std::max(static_cast<uint64_t>(interval), MIN_INTERVAL);
+    static constexpr int MIN_INTERVAL = 180; // unit: ms
+    colorPicker_->interval = static_cast<uint64_t>(std::max(interval, MIN_INTERVAL));
     SetDirty();
 }
 

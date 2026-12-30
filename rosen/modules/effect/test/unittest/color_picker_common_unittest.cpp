@@ -649,5 +649,40 @@ HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNullColorPicker, TestS
     EXPECT_EQ(errorCode, ERROR);
     EXPECT_EQ(colors.size(), 0);
 }
+
+/**
+ * @tc.name: GetHighestSaturationColorNullConstructor
+ * @tc.desc: Ensure GetHighestSaturationColor returns error when sConstructor_ is nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ * @tc.author:
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetHighestSaturationColorNullConstructor, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetHighestSaturationColorNullConstructor start";
+    ColorPickerCommon::sConstructor_ = nullptr;
+
+    ColorManager::Color color;
+    uint32_t errorCode = ColorPickerCommon::GetHighestSaturationColor(color);
+    EXPECT_EQ(errorCode, ERROR);
+}
+
+/**
+ * @tc.name: IsBlackOrWhiteOrGrayColorNullConstructor
+ * @tc.desc: Ensure IsBlackOrWhiteOrGrayColor returns error and false when sConstructor_ is nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ * @tc.author:
+ */
+HWTEST_F(ColorPickerCommonUnittest, IsBlackOrWhiteOrGrayColorNullConstructor, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest IsBlackOrWhiteOrGrayColorNullConstructor start";
+    ColorPickerCommon::sConstructor_ = nullptr;
+
+    uint32_t errorCode = SUCCESS;
+    bool judgeRst = ColorPickerCommon::IsBlackOrWhiteOrGrayColor(0xFFFFFFFF, errorCode);
+    EXPECT_EQ(errorCode, ERROR);
+    EXPECT_FALSE(judgeRst);
+}
 } // namespace Rosen
 } // namespace OHOS

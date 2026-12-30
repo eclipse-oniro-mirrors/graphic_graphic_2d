@@ -15,8 +15,6 @@
 
 #include "render/rs_hps_blur.h"
 
-#include <mutex>
-
 #include "common/rs_common_def.h"
 #include "common/rs_optional_trace.h"
 #include "draw/surface.h"
@@ -27,11 +25,12 @@
 
 namespace OHOS {
 namespace Rosen {
+namespace {
+thread_local std::shared_ptr<Drawing::RuntimeEffect> g_mixEffect = nullptr;
+} // namespace
 
 static constexpr uint32_t MAX_SURFACE_SIZE = 10000;
 constexpr float MAX_ALPHA = 255.0f;
-static std::shared_ptr<Drawing::RuntimeEffect> g_mixEffect;
-std::mutex g_mixEffectMutex;
 
 Drawing::Matrix HpsBlurFilter::GetShaderTransform(const Drawing::Rect& blurRect, float scaleW, float scaleH)
 {
@@ -63,12 +62,10 @@ std::shared_ptr<Drawing::RuntimeEffect> HpsBlurFilter::GetMixEffect() const
     )");
 
     if (g_mixEffect == nullptr) {
-        std::unique_lock<std::mutex> lock(g_mixEffectMutex);
+        g_mixEffect = Drawing::RuntimeEffect::CreateForShader(mixString);
         if (g_mixEffect == nullptr) {
-            g_mixEffect = Drawing::RuntimeEffect::CreateForShader(mixString);
-            if (g_mixEffect == nullptr) {
-                return nullptr;
-            }
+            ROSEN_LOGE("HpsBlurFilter::GetMixEffect failed to create mix effect");
+            return nullptr;
         }
     }
     return g_mixEffect;
