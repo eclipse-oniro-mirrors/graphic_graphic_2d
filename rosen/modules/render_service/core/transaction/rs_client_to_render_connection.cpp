@@ -39,7 +39,7 @@
 #include "feature/capture/rs_ui_capture_task_parallel.h"
 #include "feature/capture/rs_ui_capture_solo_task_parallel.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
-#include "feature/pointer_window_manager/rs_pointer_window_manager.h"
+#include "feature/uifirst/rs_sub_thread_manager.h"
 #include "feature/uifirst/rs_uifirst_frame_rate_control.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
@@ -47,22 +47,14 @@
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
 #include "feature/overlay_display/rs_overlay_display_manager.h"
 #endif
-#include "info_collection/rs_hdr_collection.h"
-#ifdef RS_ENABLE_GPU
-#include "feature/uifirst/rs_sub_thread_manager.h"
-#endif
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 #include "feature_cfg/feature_param/performance_feature/node_mem_release_param.h"
-#include "memory/rs_canvas_dma_buffer_cache.h"
 #endif
 #include "memory/rs_memory_manager.h"
-#include "monitor/self_drawing_node_monitor.h"
-#include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_render_node_map.h"
-#include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/main_thread/rs_main_thread.h"
-#include "pipeline/rs_surface_buffer_callback_manager.h"
+#include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_task_dispatcher.h"
 #include "pipeline/rs_uni_render_judgement.h"
@@ -70,16 +62,10 @@
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "platform/ohos/rs_jank_stats_helper.h"
-#include "render/rs_typeface_cache.h"
 #include "transaction/rs_unmarshal_thread.h"
-#include "transaction/rs_transaction_data_callback_manager.h"
-#include "dirty_region/rs_optimize_canvas_dirty_collector.h"
-
 #include "hgm_config_callback_manager.h"
 #include "render_server/rs_render_service.h"
 
-#include "ipc_callbacks/buffer_available_callback.h"
-#include "ipc_callbacks/buffer_clear_callback.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "transaction/zidl/rs_client_to_render_connection_stub.h"
 
@@ -98,13 +84,11 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr int SLEEP_TIME_US = 1000;
-// The high 16 bits of listenerId encode the creator pid; keep in sync with
-// SurfaceTransactionListener::CreateUniqueId in render_service_client.
+// Only 16 pid bits are kept in listenerId, so remote pids are compared in the low 16 bits;
+// pids colliding there are indistinguishable, which is already assumed by listener routing.
 constexpr uint32_t LISTENER_ID_PID_SHIFT_BITS = 48;
 constexpr uint32_t PID_MASK_16BIT = 0xFFFF;
 
-// Only 16 pid bits are kept in listenerId, so remote pids are compared in the low 16 bits;
-// pids colliding there are indistinguishable, which is already assumed by listener routing.
 bool IsListenerIdOwnedByRemote(uint64_t listenerId, pid_t remotePid)
 {
     return static_cast<uint32_t>(listenerId >> LISTENER_ID_PID_SHIFT_BITS) ==
@@ -362,7 +346,7 @@ ErrCode RSClientToRenderConnection::ExecuteSynchronousTask(
     const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel)
 {
     if (renderPipelineAgent_ == nullptr) {
-        return ERR_INVALID_VALUE;
+        return ERR_INVALID_STATE;
     }
     return renderPipelineAgent_->ExecuteSynchronousTask(task, replyParcel);
 }
@@ -516,8 +500,7 @@ ErrCode RSClientToRenderConnection::SetHidePrivacyContent(NodeId id, bool needHi
 ErrCode RSClientToRenderConnection::SetFocusAppInfo(const FocusAppInfo& info, int32_t& repCode)
 {
     if (renderPipelineAgent_ == nullptr) {
-        repCode = INVALID_ARGUMENTS;
-        return ERR_INVALID_VALUE;
+        return INVALID_ARGUMENTS;
     }
     return renderPipelineAgent_->SetFocusAppInfo(info, repCode);
 }
