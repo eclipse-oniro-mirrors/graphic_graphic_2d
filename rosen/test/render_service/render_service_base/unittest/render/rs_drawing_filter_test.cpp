@@ -1276,7 +1276,7 @@ HWTEST_F(RSDrawingFilterTest, GenerateAndUpdateGEVisualEffectWithNullShaderFilte
 
 /**
  * @tc.name: TestConstructorShaderFilterWithNull
- * @tc.desc: 单个 ShaderFilter 构造函数传入 nullptr 时 shaderFilters_ 为空且各字段为默认值
+ * @tc.desc: test RSDrawingFilter constructor with null ShaderFilter, shaderFilters_ stays empty
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -1292,7 +1292,7 @@ HWTEST_F(RSDrawingFilterTest, TestConstructorShaderFilterWithNull, TestSize.Leve
 
 /**
  * @tc.name: TestConstructorBothFiltersWithNullShader
- * @tc.desc: ImageFilter + ShaderFilter 构造函数中 shaderFilter 为 nullptr 时 shaderFilters_ 为空且 ShaderHash 为 0
+ * @tc.desc: test RSDrawingFilter constructor with ImageFilter and null ShaderFilter, shaderFilters_ stays empty
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -1310,7 +1310,7 @@ HWTEST_F(RSDrawingFilterTest, TestConstructorBothFiltersWithNullShader, TestSize
 
 /**
  * @tc.name: TestConstructorVectorWithNullElement
- * @tc.desc: vector 中包含 nullptr 元素时被跳过且仅保留有效元素
+ * @tc.desc: test RSDrawingFilter constructor with vector containing null elements, null entries are skipped
  * @tc.type: FUNC
  * @tc.require:
  */
