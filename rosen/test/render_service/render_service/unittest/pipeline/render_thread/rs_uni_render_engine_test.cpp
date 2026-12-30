@@ -804,8 +804,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_SolidFilledColorLayer_GetLayerSolidFi
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
-        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
 
 /**
@@ -837,8 +836,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_SolidFilledColorLayer_GetLayerSolidFi
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
-        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
 
 /**
@@ -872,8 +870,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_NotSolidFilledColorLayer_NonBlackColo
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
-        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
 
 /**
@@ -907,8 +904,7 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_NotSolidFilledColorLayer_BlackColor00
     ASSERT_NE(output, nullptr);
     
     ComposerScreenInfo screenInfo;
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
-        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
 
 /**
@@ -1118,7 +1114,6 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogClip_NullBufferColorLayers001, Tes
     screenInfo.phyHeight = 100;
     screenInfo.skipRogPostScale = true;
 
-    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo,
-        GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, output));
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
 }
 }

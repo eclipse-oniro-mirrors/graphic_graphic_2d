@@ -152,7 +152,7 @@ void RSLogicalDisplayRenderNodeDrawableTest::TearDownTestCase()
         mainThread.context_->nodeMap.residentSurfaceNodeMap_.clear();
         mainThread.context_->nodeMap.protectiveSolidNodeMap_.clear();
         mainThread.context_->nodeMap.screenNodeMap_.clear();
-        mainThread.context_->nodeMap.logicaldisplayNodeMap_.clear();
+        mainThread.context_->nodeMap.logicalDisplayNodeMap_.clear();
         mainThread.context_->nodeMap.canvasDrawingNodeMap_.clear();
     }
     auto& rtThread = RSUniRenderThread::Instance();
