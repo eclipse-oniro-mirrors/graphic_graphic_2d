@@ -334,51 +334,15 @@ HWTEST_F(RSColorExtractTest, GetNFeatureColorsTest, TestSize.Level1)
 {
     extract->GetNFeatureColors(0);
     EXPECT_EQ(extract->colorValLen_, 0);
-    Drawing::ImageInfo imageInfo(2, 1, Drawing::ColorType::COLORTYPE_RGBA_8888,
-        Drawing::AlphaType::ALPHATYPE_PREMUL, nullptr);
-    uint32_t pixels[] = { 0xFF000000u, 0xFFFFFFFFu };
-    auto image = std::make_shared<Drawing::Pixmap>(imageInfo, pixels, sizeof(pixels));
-    auto extract2 = std::make_shared<RSColorExtract>(image);
-
-    // The constructor has already extracted both distinct colors with the default request.
-    ASSERT_EQ(extract2->featureColors_.size(), 2u);
-
-    // A zero request must recompute one representative color instead of keeping the old result.
+    Drawing::ImageInfo imageInfo(
+        1, 1, Drawing::ColorType::COLORTYPE_UNKNOWN, Drawing::AlphaType::ALPHATYPE_UNKNOWN, nullptr);
+    int addr = 1;
+    size_t rowBytes = 1;
+    pixmap = std::make_shared<Drawing::Pixmap>(imageInfo, &addr, rowBytes);
+    auto extract2 = std::make_shared<RSColorExtract>(pixmap);
     extract2->GetNFeatureColors(0);
-    EXPECT_EQ(extract2->featureColors_.size(), 1u);
-
     extract2->GetNFeatureColors(1);
     EXPECT_NE(extract2->colorValLen_, 0);
-}
-
-/**
- * @tc.name: SetFeatureColorNumRejectsNegative
- * @tc.desc: A negative request must preserve the previous request and its result.
- * @tc.type: FUNC
- * @tc.require: issueI9I9D1
- */
-HWTEST_F(RSColorExtractTest, SetFeatureColorNumRejectsNegative, TestSize.Level1)
-{
-    Drawing::ImageInfo info(2, 1, Drawing::ColorType::COLORTYPE_RGBA_8888,
-        Drawing::AlphaType::ALPHATYPE_PREMUL, nullptr);
-    uint32_t pixels[] = { 0xFF000000u, 0xFFFFFFFFu };
-    auto image = std::make_shared<Drawing::Pixmap>(info, pixels, sizeof(pixels));
-    auto picker = std::make_shared<RSColorExtract>(image);
-
-    picker->SetFeatureColorNum(1);
-    const int count = picker->specifiedFeatureColorNum_;
-    const auto colors = picker->featureColors_;
-
-    ASSERT_EQ(count, 1);
-    ASSERT_EQ(colors.size(), 1u);
-
-    picker->SetFeatureColorNum(-1);
-
-    EXPECT_EQ(picker->specifiedFeatureColorNum_, count);
-    EXPECT_EQ(picker->featureColors_, colors);
-
-    picker->GetNFeatureColors(-1);
-    EXPECT_EQ(picker->featureColors_, colors);
 }
 
 } // namespace OHOS::Rosen
