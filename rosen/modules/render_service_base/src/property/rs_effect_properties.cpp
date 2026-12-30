@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 #include "common/rs_optional_trace.h"
 #include "draw/color.h"
@@ -1099,40 +1098,12 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
             ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode)) {
         return RectI();
     }
-    // Accumulate in double: float drops the small side stretch when the opposite side is beyond 2^24 magnitude.
-    auto scaledBounds = RectT<double>(
-        static_cast<double>(dirtyRect.left_) - pixelStretch.x_,
-        static_cast<double>(dirtyRect.top_) - pixelStretch.y_,
-        static_cast<double>(dirtyRect.width_) + pixelStretch.x_ + pixelStretch.z_,
-        static_cast<double>(dirtyRect.height_) + pixelStretch.y_ + pixelStretch.w_);
-    constexpr double safeIntMin = std::numeric_limits<int>::min();
-    constexpr double safeIntMax = std::numeric_limits<int>::max();
-    if (!scaledBounds.IsValid()) {
-        return dirtyRect;
-    }
-    const double width = std::ceil(scaledBounds.width_) + 1.0;
-    const double height = std::ceil(scaledBounds.height_) + 1.0;
-    if (scaledBounds.left_ < safeIntMin || scaledBounds.left_ > safeIntMax ||
-        scaledBounds.top_ < safeIntMin || scaledBounds.top_ > safeIntMax ||
-        width < safeIntMin || width > safeIntMax ||
-        height < safeIntMin || height > safeIntMax) {
-        return dirtyRect;
-    }
-    const RectI scaledIBounds(static_cast<int>(std::floor(scaledBounds.left_)),
-        static_cast<int>(std::floor(scaledBounds.top_)),
-        static_cast<int>(width), static_cast<int>(height));
-    if (static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ < safeIntMin ||
-        static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ > safeIntMax ||
-        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ < safeIntMin ||
-        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ > safeIntMax) {
-        return dirtyRect;
-    }
-    const auto merged = dirtyRect.ConvertTo<int64_t>().JoinRect(
-        scaledIBounds.ConvertTo<int64_t>());
-    if (merged.width_ > safeIntMax || merged.height_ > safeIntMax) {
-        return dirtyRect;
-    }
-    return merged.ConvertTo<int>();
+    auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
+        dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
+        dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
+    auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
+        std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
+    return dirtyRect.JoinRect(scaledIBounds);
 }
 
 void RSEffectProperties::SetMaterialNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)
