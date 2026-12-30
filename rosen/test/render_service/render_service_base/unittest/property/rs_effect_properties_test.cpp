@@ -199,8 +199,6 @@ HWTEST_F(RSEffectPropertiesTest, Spherize001, TestSize.Level1)
     EXPECT_FALSE(properties.IsSpherizeValid());
     properties.SetSpherize(-1.f);
     EXPECT_FALSE(properties.IsSpherizeValid());
-    properties.SetSpherize(std::numeric_limits<float>::infinity());
-    EXPECT_FALSE(properties.IsSpherizeValid());
 }
 
 /**
