@@ -44,7 +44,10 @@ const uint8_t DO_SET_SCREEN_CHANGE_CALLBACK = 13;
 const uint8_t DO_SET_SCREEN_FRAME_GRAVITY = 14;
 const uint8_t DO_SET_AS_MAIN_SCREEN = 15;
 const uint8_t DO_SET_POST_PROCESSING_SHADER = 16;
-const uint8_t TARGET_SIZE = 17;
+const uint8_t DO_ENTER_LIVE_DIRECT_MODE = 17;
+const uint8_t DO_EXIT_LIVE_DIRECT_MODE = 18;
+const uint8_t DO_SET_LIVE_DIRECT_ROTATION = 19;
+const uint8_t TARGET_SIZE = 20;
 
 void DoSetScreenPowerStatus(FuzzedDataProvider& fdp)
 {
@@ -195,6 +198,38 @@ void DoSetPostProcessingShader(FuzzedDataProvider& fdp)
     g_rsInterfaces->SetPostProcessingShader(id, param);
 }
 
+void DoEnterLiveDirectMode(FuzzedDataProvider& fdp)
+{
+    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
+    RSLiveDirectConfig config;
+    config.width = fdp.ConsumeIntegral<uint32_t>();
+    config.height = fdp.ConsumeIntegral<uint32_t>();
+    config.queueSize = fdp.ConsumeIntegral<uint32_t>();
+    config.usage = fdp.ConsumeIntegral<uint64_t>();
+    config.pixelFormat = fdp.ConsumeIntegral<int32_t>();
+    config.colorSpace = fdp.ConsumeIntegral<int32_t>();
+    config.rotation = fdp.ConsumeIntegral<int32_t>();
+    config.refreshRate = fdp.ConsumeIntegral<uint32_t>();
+    sptr<Surface> producerSurface;
+    int32_t ret = g_rsInterfaces->EnterLiveDirectMode(id, config, producerSurface);
+    if (ret == LIVE_DIRECT_ERR_OK) {
+        g_rsInterfaces->ExitLiveDirectMode(id);
+    }
+}
+
+void DoExitLiveDirectMode(FuzzedDataProvider& fdp)
+{
+    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
+    g_rsInterfaces->ExitLiveDirectMode(id);
+}
+
+void DoSetLiveDirectRotation(FuzzedDataProvider& fdp)
+{
+    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
+    ScreenRotation rotation = static_cast<ScreenRotation>(fdp.ConsumeIntegral<uint32_t>());
+    g_rsInterfaces->SetLiveDirectRotation(id, rotation);
+}
+
 } // namespace
 
 } // namespace Rosen
@@ -270,6 +305,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             break;
         case OHOS::Rosen::DO_SET_POST_PROCESSING_SHADER:
             OHOS::Rosen::DoSetPostProcessingShader(fdp);
+            break;
+        case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
+            OHOS::Rosen::DoEnterLiveDirectMode(fdp);
+            break;
+        case OHOS::Rosen::DO_EXIT_LIVE_DIRECT_MODE:
+            OHOS::Rosen::DoExitLiveDirectMode(fdp);
+            break;
+        case OHOS::Rosen::DO_SET_LIVE_DIRECT_ROTATION:
+            OHOS::Rosen::DoSetLiveDirectRotation(fdp);
             break;
         default:
             return -1;

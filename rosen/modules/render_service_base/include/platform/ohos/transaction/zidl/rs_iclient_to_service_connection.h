@@ -53,6 +53,7 @@
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/rs_virtual_screen_resolution.h"
+#include "common/rs_live_direct_def.h"
 #include "transaction/rs_hrp_service.h"
 #include "transaction/rs_transaction_data.h"
 #include "ivsync_connection.h"
@@ -141,6 +142,14 @@ public:
     virtual int32_t SetVirtualScreenSurface(ScreenId screenId, sptr<Surface> surface) = 0;
 
     virtual void RemoveVirtualScreen(ScreenId id) = 0;
+
+    // Live direct mode
+    virtual int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface) = 0;
+
+    virtual int32_t ExitLiveDirectMode(ScreenId id) = 0;
+
+    virtual int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation) = 0;
 
     virtual int32_t SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback) = 0;
 

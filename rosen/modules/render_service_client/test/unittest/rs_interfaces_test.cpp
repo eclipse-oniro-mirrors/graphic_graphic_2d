@@ -3276,5 +3276,105 @@ HWTEST_F(RSInterfacesTest, SetLogicalCameraRotationCorrection, Function | SmallT
     ScreenRotation logicalRotation = ScreenRotation::ROTATION_90;
     EXPECT_EQ(rsInterfaces->SetLogicalCameraRotationCorrection(screenId, logicalRotation), SUCCESS);
 }
+
+/*
+ * @tc.name: EnterLiveDirectMode001
+ * @tc.desc: Test EnterLiveDirectMode with null renderServiceClient_ returns SERVICE_UNAVAILABLE
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, EnterLiveDirectMode001, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    auto savedClient = std::move(rsInterfaces->renderServiceClient_);
+    rsInterfaces->renderServiceClient_ = nullptr;
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface = nullptr;
+    auto ret = rsInterfaces->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE);
+    rsInterfaces->renderServiceClient_ = std::move(savedClient);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode002
+ * @tc.desc: Test EnterLiveDirectMode with valid renderServiceClient_ delegates to client
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, EnterLiveDirectMode002, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    ASSERT_NE(rsInterfaces->renderServiceClient_, nullptr);
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface = nullptr;
+    auto ret = rsInterfaces->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_NE(ret, LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE);
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode001
+ * @tc.desc: Test ExitLiveDirectMode with null renderServiceClient_ returns SERVICE_UNAVAILABLE
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, ExitLiveDirectMode001, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    auto savedClient = std::move(rsInterfaces->renderServiceClient_);
+    rsInterfaces->renderServiceClient_ = nullptr;
+    auto ret = rsInterfaces->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE);
+    rsInterfaces->renderServiceClient_ = std::move(savedClient);
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode002
+ * @tc.desc: Test ExitLiveDirectMode with valid renderServiceClient_ delegates to client
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, ExitLiveDirectMode002, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    ASSERT_NE(rsInterfaces->renderServiceClient_, nullptr);
+    auto ret = rsInterfaces->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_NE(ret, LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE);
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation001
+ * @tc.desc: Test SetLiveDirectRotation with null renderServiceClient_ returns SERVICE_UNAVAILABLE
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, SetLiveDirectRotation001, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    auto savedClient = std::move(rsInterfaces->renderServiceClient_);
+    rsInterfaces->renderServiceClient_ = nullptr;
+    auto ret = rsInterfaces->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE);
+    rsInterfaces->renderServiceClient_ = std::move(savedClient);
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation002
+ * @tc.desc: Test SetLiveDirectRotation with valid renderServiceClient_ delegates to client
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, SetLiveDirectRotation002, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    ASSERT_NE(rsInterfaces->renderServiceClient_, nullptr);
+    auto ret = rsInterfaces->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_NE(ret, LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE);
+}
 } // namespace Rosen
 } // namespace OHOS

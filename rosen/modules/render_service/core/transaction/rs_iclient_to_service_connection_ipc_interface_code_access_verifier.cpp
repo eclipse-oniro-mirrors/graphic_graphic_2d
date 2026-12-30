@@ -292,6 +292,18 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
             hasPermission = IsFoundationCalling(codeEnumTypeName_ + "::SET_PHYSICAL_SCREEN_RESOLUTION");
             break;
         }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::ENTER_LIVE_DIRECT_MODE): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::ENTER_LIVE_DIRECT_MODE");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::EXIT_LIVE_DIRECT_MODE): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::EXIT_LIVE_DIRECT_MODE");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_LIVE_DIRECT_ROTATION): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_LIVE_DIRECT_ROTATION");
+            break;
+        }
         case static_cast<CodeUnderlyingType>(CodeEnumType::SET_VIRTUAL_SCREEN_RESOLUTION): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_VIRTUAL_SCREEN_RESOLUTION");
             break;

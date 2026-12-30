@@ -29,6 +29,7 @@
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "transaction/rs_render_service_client.h"
+#include "common/rs_live_direct_def.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_ui_director.h"
@@ -1422,6 +1423,31 @@ public:
      *        - >= bufferQueueSize: No frame dropping
      */
     void DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0);
+
+    /**
+     * @brief Enter live direct mode of the screen.
+     * @param id Id of the screen.
+     * @param config Live direct config, see RSLiveDirectConfig.
+     * @param producerSurface Output producer surface created by live direct mode.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface);
+
+    /**
+     * @brief Exit live direct mode of the screen.
+     * @param id Id of the screen.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t ExitLiveDirectMode(ScreenId id);
+
+    /**
+     * @brief Set the rotation of the live direct layer of the screen.
+     * @param id Id of the screen.
+     * @param rotation Live direct layer rotation, see ScreenRotation.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation);
 
     /**
      * @brief Get active dirty region info.

@@ -1174,6 +1174,37 @@ void RSInterfaces::DropFrameByPid(const std::vector<int32_t>& pidList, int32_t d
 {
 }
 
+int32_t RSInterfaces::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
+{
+    if (renderServiceClient_ == nullptr) {
+        RS_LOGE("RSInterfaces::EnterLiveDirectMode renderServiceClient_ is nullptr");
+        return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+    }
+    RS_TRACE_NAME("EnterLiveDirectMode");
+    return renderServiceClient_->EnterLiveDirectMode(id, config, producerSurface);
+}
+
+int32_t RSInterfaces::ExitLiveDirectMode(ScreenId id)
+{
+    if (renderServiceClient_ == nullptr) {
+        RS_LOGE("RSInterfaces::ExitLiveDirectMode renderServiceClient_ is nullptr");
+        return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+    }
+    RS_TRACE_NAME("ExitLiveDirectMode");
+    return renderServiceClient_->ExitLiveDirectMode(id);
+}
+
+int32_t RSInterfaces::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    if (renderServiceClient_ == nullptr) {
+        RS_LOGE("RSInterfaces::SetLiveDirectRotation renderServiceClient_ is nullptr");
+        return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+    }
+    RS_TRACE_NAME("SetLiveDirectRotation");
+    return renderServiceClient_->SetLiveDirectRotation(id, rotation);
+}
+
 int32_t RSInterfaces::RegisterUIExtensionCallback(uint64_t userId, const UIExtensionCallback& callback, bool unobscured)
 {
     return renderServiceClient_->RegisterUIExtensionCallback(userId, callback, unobscured);

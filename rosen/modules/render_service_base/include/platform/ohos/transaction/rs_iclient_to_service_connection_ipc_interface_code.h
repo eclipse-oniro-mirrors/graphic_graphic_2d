@@ -240,7 +240,12 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     SET_APS_CONFIG_PARAMS = 1015,
     NOTIFY_WINDOW_MODE_TYPE_EVENT = 1016,
     SET_HGM_EXCLUSIVE_SCREEN = 1017,
-    RELEASE_GPU_MEMORY = 1018,
+    
+    // Live direct mode control
+    ENTER_LIVE_DIRECT_MODE = 1018,
+    EXIT_LIVE_DIRECT_MODE = 1019,
+    SET_LIVE_DIRECT_ROTATION = 1020,
+    RELEASE_GPU_MEMORY = 1021,
 };
 } // namespace Rosen
 } // namespace OHOS

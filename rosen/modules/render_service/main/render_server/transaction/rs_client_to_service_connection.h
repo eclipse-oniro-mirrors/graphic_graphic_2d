@@ -127,6 +127,13 @@ private:
 
     ErrCode RemoveVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList, int32_t& repCode) override;
 
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface) override;
+
+    int32_t ExitLiveDirectMode(ScreenId id) override;
+
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation) override;
+
     ErrCode AddVirtualScreenWhiteList(ScreenId id, const std::vector<NodeId>& whiteList, int32_t& repCode) override;
 
     ErrCode RemoveVirtualScreenWhiteList(ScreenId id, const std::vector<NodeId>& whiteList, int32_t& repCode) override;
