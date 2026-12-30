@@ -57,7 +57,7 @@ RSSurfaceNodeConfig GetRSSurfaceNodeConfig(FuzzedDataProvider& fdp)
     return config;
 }
 
-void DoSendDataToRender(FuzzedDataProvider& fdp)
+void DoSendDateToRender(FuzzedDataProvider& fdp)
 {
     RSSurfaceNodeConfig config;
     config.SurfaceNodeName = fdp.ConsumeRandomLengthString(SURFACE_NAME_MAX_LENGTH);
@@ -312,7 +312,7 @@ void DoSetDamageRegion(FuzzedDataProvider& fdp)
 
 // Keep the order consistent with the original switch-case mapping.
 const FuzzFunc FUZZ_FUNC_TABLE[] = {
-    DoSendDataToRender,
+    DoSendDateToRender,
     DoCreateSurfaceNode,
     DoSetTextureExport,
     DoResetContextAlpha,
