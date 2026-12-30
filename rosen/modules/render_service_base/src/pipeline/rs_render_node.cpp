@@ -1202,10 +1202,17 @@ void RSRenderNode::ClearChildren()
     if (children_.empty()) {
         return;
     }
+    // Keep the node alive while ResetParent() may release the last external owner.
+    [[maybe_unused]] auto self = weak_from_this().lock();
     // Cache the parent's transition state to avoid redundant recursively check
     bool parentHasDisappearingTransition = HasDisappearingTransition(true);
+    // Snapshot and detach children first: ResetParent() callbacks may re-enter this node and mutate children_.
+    std::vector<WeakPtr> childrenSnapshot(children_.begin(), children_.end());
+    children_.clear();
+    SetContentDirty();
+    isFullChildrenListValid_ = false;
     uint32_t pos = 0;
-    for (auto& childWeakPtr : children_) {
+    for (const auto& childWeakPtr : childrenSnapshot) {
         auto child = childWeakPtr.lock();
         if (child == nullptr) {
             ++pos;
@@ -1221,9 +1228,6 @@ void RSRenderNode::ClearChildren()
         }
         ++pos;
     }
-    children_.clear();
-    SetContentDirty();
-    isFullChildrenListValid_ = false;
 }
 
 void RSRenderNode::SetParent(WeakPtr parent)
