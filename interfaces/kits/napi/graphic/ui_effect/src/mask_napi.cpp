@@ -509,6 +509,12 @@ napi_value MaskNapi::CreateWarpedRingMask(napi_env env, napi_callback_info info)
 
 napi_value MaskNapi::CreateRadialGradientMask(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        MASK_LOG_E("MaskNapi CreateRadialGradientMask failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "MaskNapi CreateRadialGradientMask failed, is not system app");
+        return nullptr;
+    }
     const size_t requireArgc = NUM_4;
     size_t realArgc = NUM_4;
     napi_value argv[requireArgc];
