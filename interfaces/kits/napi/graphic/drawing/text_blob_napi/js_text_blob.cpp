@@ -118,7 +118,7 @@ napi_value JsTextBlob::MakeFromRunBuffer(napi_env env, napi_callback_info info)
     }
     if (size > MAX_ELEMENTSIZE) {
         ROSEN_LOGE("JsTextBlob::MakeFromRunBuffer size exceeds the upper limit");
-        return NapiThrowError(env, DrawingErrorCode::ERROR_PARAM_VERIFICATION_FAILED,
+        return NapiThrowError(env, DrawingErrorCode::ERROR_INVALID_PARAM,
             "JsTextBlob::MakeFromRunBuffer size exceeds the upper limit");
     }
 
