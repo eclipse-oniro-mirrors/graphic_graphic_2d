@@ -44,13 +44,13 @@ void ParticleBuilder::SetUpdateCode(const std::string& code)
     }
 }
 
-std::shared_ptr<ParticleEffect> ParticleBuilder::MakeParticleEffect(uint32_t maxParticleSize)
+std::shared_ptr<ParticleEffect> ParticleBuilder::MakeParticleEffect(const ParticleEffectInfo& info)
 {
     if (impl_) {
-        return impl_->MakeParticleEffect(maxParticleSize);
+        return impl_->MakeParticleEffect(info);
     }
     return nullptr;
 }
 } // namespace Drawing
 } // namespace Rosen
-} // namespace OHOS
+} // namespace OHOS

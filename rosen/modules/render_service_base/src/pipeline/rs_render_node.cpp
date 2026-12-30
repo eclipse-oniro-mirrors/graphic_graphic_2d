@@ -2589,8 +2589,7 @@ void RSRenderNode::SetChildrenTreeStateChangeDirty()
 bool RSRenderNode::IsContentDirty() const
 {
     // Considering renderNode, it should consider both basenode's case and its properties
-    return isContentDirty_ || (GetRenderProperties().IsContentDirty() &&
-        !GetRenderProperties().IgnorePropertiesContentDirty());
+    return isContentDirty_ || GetRenderProperties().IsContentDirty();
 }
 
 bool RSRenderNode::UpdateRenderStatus(RectI& dirtyRegion, bool isPartialRenderEnabled)

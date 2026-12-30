@@ -60,10 +60,10 @@ public:
 
     /**
      * @brief Create a particle effect from the builder configuration.
-     * @param maxParticleSize  The maximum particle size.
+     * @param info  The particle effect parameters.
      * @return Shared pointer to the created ParticleEffect.
      */
-    std::shared_ptr<ParticleEffect> MakeParticleEffect(uint32_t maxParticleSize);
+    std::shared_ptr<ParticleEffect> MakeParticleEffect(const ParticleEffectInfo& info);
 
 private:
     std::shared_ptr<ParticleBuilderImpl> impl_;

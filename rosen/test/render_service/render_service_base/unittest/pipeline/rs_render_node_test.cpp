@@ -6712,24 +6712,24 @@ HWTEST_F(RSRenderNodeTest, HasInfiniteGroupAnimationChild003, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsContentDirty_IgnorePropertiesContentDirty001
- * @tc.desc: Test IsContentDirty short-circuits via IgnorePropertiesContentDirty
+ * @tc.name: IsContentDirty001
+ * @tc.desc: Test IsContentDirty reports the node flag or the properties contentDirty_ flag
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderNodeTest, IsContentDirty_IgnorePropertiesContentDirty001, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, IsContentDirty001, TestSize.Level1)
 {
     RSRenderNode node(id, context);
-    // avoid the base isContentDirty_ early short-circuit so the properties logic is exercised
-    node.isContentDirty_ = false;
     auto& props = node.GetMutableRenderProperties();
-    props.contentDirty_ = true;
-    // force effectProperties_ creation, then set cache content ignore true
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
-    // isContentDirty_ == false, IsContentDirty() == true, IgnorePropertiesContentDirty() == true
+    // neither the node flag nor the properties flag is set
     EXPECT_FALSE(node.IsContentDirty());
 
-    // restore ignore false -> IsContentDirty true again
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // the properties contentDirty_ flag alone makes the node content dirty
+    props.contentDirty_ = true;
+    EXPECT_TRUE(node.IsContentDirty());
+
+    // the node flag alone makes the node content dirty once the properties flag is cleared
+    props.contentDirty_ = false;
+    node.SetContentDirty();
     EXPECT_TRUE(node.IsContentDirty());
 }
 

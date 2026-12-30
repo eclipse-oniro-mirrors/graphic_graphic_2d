@@ -1293,22 +1293,6 @@ HWTEST_F(RSEffectPropertiesTest, SetShadowClipType001, TestSize.Level1)
 }
 
 /**
- * @tc.name: IgnorePropertiesContentDirty001
- * @tc.desc: Test IgnorePropertiesContentDirty/SetIgnorePropertiesContentDirty getter and setter
- * @tc.type: FUNC
- */
-HWTEST_F(RSEffectPropertiesTest, IgnorePropertiesContentDirty001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    // default false
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
-    properties.SetIgnorePropertiesContentDirty(false);
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
-    properties.SetIgnorePropertiesContentDirty(true);
-    EXPECT_TRUE(properties.IgnorePropertiesContentDirty());
-}
-
-/**
  * @tc.name: GenerateForegroundFilter_ParticleAggregationCache001
  * @tc.desc: Test PARTICLE_AGGREGATION takes drawable path even when needGenFgFilterCache is true
  * @tc.type: FUNC
@@ -1321,11 +1305,10 @@ HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationCac
     params.needGenFgFilterCache = true; // cache path disabled: this flag no longer routes to cache
     params.hdrUIBrightness = 1.0f; // avoid HDR branch so the NG filter branch is reached
     properties.GenerateForegroundFilter(params);
-    // useCachePath is fixed to false: composed filter goes into foregroundFilter_,
-    // foregroundFilterCache_ stays null, and ignorePropertiesContentDirty_ keeps false
+    // useCachePath is fixed to false: composed filter goes into foregroundFilter_ and
+    // foregroundFilterCache_ stays null
     EXPECT_NE(properties.GetForegroundFilter(), nullptr);
     EXPECT_EQ(properties.GetForegroundFilterCache(), nullptr);
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
 }
 
 /**
@@ -1338,13 +1321,12 @@ HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationNoC
     RSEffectProperties properties;
     properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION));
     ForegroundFilterParams params;
-    params.needGenFgFilterCache = false; // drawable path, dirty stays default
+    params.needGenFgFilterCache = false; // drawable path
     params.hdrUIBrightness = 1.0f;
     properties.GenerateForegroundFilter(params);
-    // drawable path: composed filter in foregroundFilter_, cache null, no dirty suppression
+    // drawable path: composed filter in foregroundFilter_, cache null
     EXPECT_NE(properties.GetForegroundFilter(), nullptr);
     EXPECT_EQ(properties.GetForegroundFilterCache(), nullptr);
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
 }
 
 /**
