@@ -47,6 +47,10 @@ public:
         ::ohos::graphics::uiEffect::uiEffect::GlassMarbleMaterialParam const& material,
         ::ohos::graphics::uiEffect::uiEffect::GlassMarbleShell const& marbleShell,
         optional_view<::ohos::graphics::uiEffect::uiEffect::GlassMarbleContentParam> content);
+    VisualEffect Iridescence(ohos::multimedia::image::image::weak::PixelMap picture,
+        ::ohos::graphics::uiEffect::uiEffect::IridescenceParam const& iridescenceParam,
+        taihe::optional_view<double> outlineWidth,
+        taihe::optional_view<::ohos::graphics::uiEffect::uiEffect::ShadowOptions> shadowOptions);
 
 private:
     bool IsVisualEffectValid() const;

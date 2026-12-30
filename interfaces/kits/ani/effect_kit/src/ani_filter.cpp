@@ -466,7 +466,7 @@ bool GetPointProperty(ani_env* env, ani_object obj, const char* name, Vector2f& 
         return false;
     }
     ani_object pointObj = static_cast<ani_object>(ref);
-    // ETS Point.x/y are optional: an absent coordinate defaults to 0
+    // common2D.Point always carries x/y; stay tolerant to dynamic callers and default an absent coordinate to 0
     auto getCoordinate = [env, pointObj](const char* coordName, double& coord) {
         ani_ref coordRef = nullptr;
         if (env->Object_GetPropertyByName_Ref(pointObj, coordName, &coordRef) != ANI_OK) {
