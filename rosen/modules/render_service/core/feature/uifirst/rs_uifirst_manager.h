@@ -403,7 +403,8 @@ private:
     std::set<NodeId> processingNodePartialSync_;
     std::set<NodeId> processingCardNodeSkipSync_;
     // (instanceId, vector<needsync_node>)
-    std::unordered_map<NodeId, std::vector<std::shared_ptr<RSRenderNode>>> pendingSyncForSkipBefore_;
+    // Nodes are owned by RSRenderNodeMap; this is a deferred restore list, so weak refs are enough.
+    std::unordered_map<NodeId, std::vector<std::weak_ptr<RSRenderNode>>> pendingSyncForSkipBefore_;
 
     // use in RT & subThread
     std::mutex childrenDrawableMutex_;

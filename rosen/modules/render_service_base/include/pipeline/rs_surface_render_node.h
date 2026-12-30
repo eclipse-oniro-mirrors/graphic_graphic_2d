@@ -19,6 +19,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <tuple>
 #include <queue>
 
@@ -52,9 +53,7 @@
 #include "sync_fence.h"
 #endif
 #include "ipc_security/rs_ipc_interface_code_access_verifier_base.h"
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
 #include "monitor/aps_monitor_impl.h"
-#endif
 #include "transaction/rs_render_pipeline_client.h"
 #include "feature/vcld/rs_vcld_param.h"
 
@@ -329,7 +328,6 @@ public:
 #ifndef ROSEN_CROSS_PLATFORM
     // Calculate src/dst rects for SolidLayer: src uses bounds size, dst uses absRect (absolute position)
     void CalcSolidLayerRects(GraphicIRect& src, GraphicIRect& dst) const;
-    void UpdateSolidLayerRects(RSLayerInfo& layer, const sptr<SurfaceBuffer>& buffer);
 #endif
 
     void SetForceHardwareAndFixRotation(bool flag);
@@ -1328,14 +1326,6 @@ public:
         return behindWindowOcclusionChanged_;
     }
 
-    // [planning] Remove this after skia is upgraded, the clipRegion is supported
-    void ResetChildrenFilterRects();
-    void UpdateChildrenFilterRects(std::shared_ptr<RSRenderNode> filternode, const RectI& rect, bool cacheValid);
-    const std::vector<RectI>& GetChildrenNeedFilterRects() const;
-    const std::vector<bool>& GetChildrenNeedFilterRectsCacheValid() const;
-    const std::vector<std::shared_ptr<RSRenderNode>>& GetChildrenFilterNodes() const;
-    std::vector<RectI> GetChildrenNeedFilterRectsWithoutCacheValid();
-
     // manage abilities' nodeid info
     void UpdateAbilityNodeIds(NodeId id, bool isAdded);
     const std::unordered_set<NodeId>& GetAbilityNodeIds() const
@@ -2057,6 +2047,10 @@ public:
         return appWindowZOrder_;
     }
 
+    // APS Monitor
+    // if surface node bound change, send change to aps
+    void SendSurfaceNodeBoundChange();
+
     void SetTopLayerZOrder(uint32_t zOrder);
 
     uint32_t GetTopLayerZOrder() const
@@ -2129,6 +2123,16 @@ public:
         return apsFilterRate_;
     }
 
+    void SetHDRBrightnessRatioGranted(bool granted)
+    {
+        hdrBrightnessRatioGranted_ = granted;
+    }
+
+    std::optional<bool> GetHDRBrightnessRatioGranted() const
+    {
+        return hdrBrightnessRatioGranted_;
+    }
+
 protected:
     void OnSync() override;
     void OnSkipSync() override;
@@ -2161,10 +2165,7 @@ private:
 
     bool isForcedClipHole() const;
 
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
     void UpdateSurfaceNodeTreeStatusForAps(bool onTree);
-    void SendSurfaceNodeBoundChange();
-#endif
 #ifndef ROSEN_CROSS_PLATFORM
     void UpdatePropertyFromConsumer();
 #endif
@@ -2186,6 +2187,9 @@ private:
     void ClearRelatedSourceCache(bool value);
 
     void UpdateDelegateRectToSurfaceParams();
+#ifndef ROSEN_CROSS_PLATFORM
+    void UpdateSolidLayerRects(RSLayerInfo& layer, const sptr<SurfaceBuffer>& buffer);
+#endif
 
     RSSpecialLayerManager specialLayerManager_;
     bool specialLayerChanged_ = false;
@@ -2300,7 +2304,7 @@ private:
     bool autoClearCloneNode_ = false;
     bool hasVisitedCrossNode_ = false;
     std::weak_ptr<RSSurfaceRenderNode> sourceCrossNode_;
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
+    std::vector<std::weak_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
 
     // app filter rate
     int apsFilterRate_ = INVALID_FILTER_RATE;
@@ -2450,10 +2454,6 @@ private:
     Occlusion::Region roundedCornerRegion_;
     // opaque region of the surface
     Occlusion::Region opaqueRegion_;
-    // [planning] Remove this after skia is upgraded, the clipRegion is supported
-    std::vector<RectI> childrenFilterRects_;
-    std::vector<bool> childrenFilterRectsCacheValid_;
-    std::vector<std::shared_ptr<RSRenderNode>> childrenFilterNodes_;
     // transparent region of the surface, floating window's container window is always treated as transparent
     Occlusion::Region transparentRegion_;
     Occlusion::Region occlusionRegionBehindWindow_;
@@ -2467,10 +2467,8 @@ private:
     RSHwcSurfaceRecorder hwcSurfaceRecorder_;
 
     // previous self-Drawing Node Bound
-#ifdef ENABLE_FULL_SCREEN_RECONGNIZE
     float prevSelfDrawHeight_ = 0.0f;
     float prevSelfDrawWidth_ = 0.0f;
-#endif
 
     /*
         ContainerWindow configs acquired from arkui, including container window state, screen density, container border
@@ -2572,6 +2570,8 @@ private:
     std::shared_ptr<RsDelegateCompositeParams> delegateCompositeParams_ = nullptr;
 
     bool isBufferFlushed_ = false;
+
+    std::optional<bool> hdrBrightnessRatioGranted_ = std::nullopt;
 
     // UIExtension record, <UIExtension, hostAPP>
     inline static RS_HIDDEN std::unordered_map<NodeId, NodeId> secUIExtensionNodes_ = {};

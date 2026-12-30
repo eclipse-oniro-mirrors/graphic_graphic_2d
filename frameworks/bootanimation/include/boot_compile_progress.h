@@ -59,7 +59,8 @@ private:
     void DrawMarginBrush(Rosen::Drawing::RecordingCanvas* canvas);
     void RecordDeviceType();
     void SetFrame();
-    void SetFrameForRog();
+    void SetFrameForRog(int32_t screenId);
+    void SetFrameForRogRotation(BootAnimationProgressConfig& config);
     void SetSpecialProgressFrame(int32_t screenId);
     float GetPoweredByImageWidth();
     void RegisterDeathRecipientInner();
@@ -88,6 +89,7 @@ private:
     std::atomic<bool> isUpdateOptEnd_{false};
     bool isWearable_ = false;
     bool isOther_ = false;
+    bool isRogMode_ = false;
     bool isUpdateText_ = false;
 
     std::shared_ptr<Rosen::RSSurfaceNode> rsSurfaceNode_;

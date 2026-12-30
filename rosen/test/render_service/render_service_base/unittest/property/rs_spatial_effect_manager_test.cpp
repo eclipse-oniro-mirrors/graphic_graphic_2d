@@ -72,10 +72,10 @@ std::shared_ptr<RSRenderNode> RSSpatialEffectManagerTest::CreateSpatialEffectNod
     auto node = std::make_shared<RSRenderNode>(id);
     auto& props = node->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     props.SetSpatialEffectPara(spatialEffectPara);
     return node;
 }
@@ -128,6 +128,67 @@ HWTEST_F(RSSpatialEffectManagerTest, RegisterSpatialEffect002, TestSize.Level1)
 
     EXPECT_EQ(instance->spatialEffectDepthNodeMap_.size(), 0);
     EXPECT_EQ(instance->depthSpatialEffectNodeMap_.size(), 0);
+}
+
+/**
+ * @tc.name: RegisterSpatialEffectParentCycle
+ * @tc.desc: Reject self-loops and multi-node cycles without updating either registration map.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpatialEffectManagerTest, RegisterSpatialEffectParentCycle, TestSize.Level1)
+{
+    constexpr NodeId effectId = 1;
+    constexpr NodeId firstId = 2;
+    constexpr NodeId secondId = 3;
+    auto instance = RSSpatialEffectManager::Instance();
+    auto effect = std::make_shared<RSRenderNode>(effectId);
+    auto first = std::make_shared<RSRenderNode>(firstId);
+    auto second = std::make_shared<RSRenderNode>(secondId);
+    // Set only weak parent links to avoid creating an owning cycle in the fixture.
+    effect->parent_ = first;
+    first->parent_ = first;
+    instance->RegisterSpatialEffect(effect);
+    EXPECT_TRUE(instance->spatialEffectDepthNodeMap_.empty());
+    EXPECT_TRUE(instance->depthSpatialEffectNodeMap_.empty());
+
+    first->parent_ = second;
+    second->parent_ = first;
+    instance->RegisterSpatialEffect(effect);
+    second->parent_.reset();
+    EXPECT_TRUE(instance->spatialEffectDepthNodeMap_.empty());
+    EXPECT_TRUE(instance->depthSpatialEffectNodeMap_.empty());
+}
+
+/**
+ * @tc.name: RegisterSpatialEffectNearestDepth
+ * @tc.desc: Traverse a finite chain and register only the nearest depth ancestor.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSpatialEffectManagerTest, RegisterSpatialEffectNearestDepth, TestSize.Level1)
+{
+    constexpr NodeId effectId = 1;
+    constexpr NodeId firstId = 2;
+    constexpr NodeId secondId = 3;
+    constexpr NodeId nearId = 4;
+    constexpr NodeId farId = 5;
+    auto instance = RSSpatialEffectManager::Instance();
+    auto effect = std::make_shared<RSRenderNode>(effectId);
+    auto first = std::make_shared<RSRenderNode>(firstId);
+    auto second = std::make_shared<RSRenderNode>(secondId);
+    effect->parent_ = first;
+    first->parent_ = second;
+    instance->RegisterSpatialEffect(effect);
+    EXPECT_TRUE(instance->spatialEffectDepthNodeMap_.empty());
+    EXPECT_TRUE(instance->depthSpatialEffectNodeMap_.empty());
+
+    auto nearDepth = std::make_shared<RSDepthRenderNode>(nearId, context_);
+    auto farDepth = std::make_shared<RSDepthRenderNode>(farId, context_);
+    second->parent_ = nearDepth;
+    nearDepth->parent_ = farDepth;
+    instance->RegisterSpatialEffect(effect);
+    EXPECT_EQ(instance->GetAncestorDepthNode(*effect).lock(), nearDepth);
+    ASSERT_EQ(instance->depthSpatialEffectNodeMap_.size(), 1u);
+    EXPECT_EQ(instance->depthSpatialEffectNodeMap_.count(nearId), 1u);
 }
 
 /**

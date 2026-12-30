@@ -147,7 +147,7 @@ void RSSystemProperties::SetProfilerDisabled()
 bool RSSystemProperties::GetVkQueuePriorityEnable()
 {
     static bool vkQueuePriorityEnabled =
-        std::atoi((system::GetParameter("persist.vkqueue.priority.enalbed", "1")).c_str()) != 0;
+        std::atoi((system::GetParameter("persist.vkqueue.priority.enabled", "1")).c_str()) != 0;
     return vkQueuePriorityEnabled;
 }
 
@@ -1044,6 +1044,12 @@ bool RSSystemProperties::GetXcomponentEdrEnabled()
     return ConvertToInt(enable, 1) != 0;
 }
 
+bool RSSystemProperties::IsMultiScreenVsyncEnabled()
+{
+    static bool flag = system::GetBoolParameter("persist.sys.graphic.multivsyncinstance.enabled", false);
+    return flag;
+}
+
 bool RSSystemProperties::GetSurfaceOffscreenEnadbled()
 {
     static CachedHandle g_Handle = CachedParameterCreate("persist.sys.graphic.surfaceOffscreenEnabled", "1");
@@ -1368,7 +1374,7 @@ bool RSSystemProperties::GetLayerDebugEnabled()
     static CachedHandle g_Handle = CachedParameterCreate("rosen.graphic.layerDebugEnabled", "0");
     int changed = 0;
     const char *enable = CachedParameterGetChanged(g_Handle, &changed);
-    return ConvertToInt(enable, 1) != 0;
+    return ConvertToInt(enable, 0) != 0;
 }
 
 bool RSSystemProperties::GetFilterCacheMemThresholdEnabled()
@@ -1427,7 +1433,7 @@ int RSSystemProperties::GetVirtualScreenScaleModeDFX()
 {
     static int scaleModeDFX =
         std::atoi((system::GetParameter("persist.rosen.virtualScreenScaleMode.debugType", "2")).c_str());
-    return (scaleModeDFX > DEFAULT_SCALE_MODE) ? DEFAULT_SCALE_MODE : scaleModeDFX;
+    return (scaleModeDFX < 0 || scaleModeDFX > DEFAULT_SCALE_MODE) ? DEFAULT_SCALE_MODE : scaleModeDFX;
 }
 
 SubTreePrepareCheckType RSSystemProperties::GetSubTreePrepareCheckType()

@@ -15,6 +15,9 @@
 
 #include "rs_render_service.h"
 
+#include "vsync_manager.h"
+#include "multi/multi_vsync_manager.h"
+
 #include <iservice_registry.h>
 #include <malloc.h>
 #include <memory>
@@ -52,6 +55,8 @@
 #include "system/rs_system_parameters.h"
 
 #include "rs_render_process_manager_agent.h"
+#include "vsync_agent_registry.h"
+#include "vsync_manager_agent.h"
 #include "transaction/rs_client_to_service_connection.h"
 #include "vsync_generator.h"
 #include "xcollie/watchdog.h"
@@ -84,7 +89,9 @@ constexpr uint32_t WATCHDOG_TIMEVAL = 5000;
 
 bool RSRenderService::Init()
 {
-    RS_LOGI("%{public}s: renderService init", __func__);
+    const bool multiScreenVsyncEnabled = RSSystemProperties::IsMultiScreenVsyncEnabled();
+    VsyncAgentRegistry::GetInstance().SetMultiScreenVsyncEnabled(multiScreenVsyncEnabled);
+    RS_LOGI("%{public}s: renderService init, multiScreenVsyncEnabled:%{public}d", __func__, multiScreenVsyncEnabled);
     // Set boot voting to false
     system::SetParameter(BOOTEVENT_RENDER_SERVICE_READY.c_str(), "false");
 
@@ -162,11 +169,12 @@ bool RSRenderService::CoreComponentsInit()
     screenManager_ = sptr<RSScreenManager>::MakeSptr();
 
     // vsync manager
-    vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
+    vsyncManager_ = CreateVsyncManager();
     if (!vsyncManager_->init(screenManager_, renderModeConfig_->GetIsMultiProcessModeEnabled())) {
         RS_LOGE("%{public}s: vsyncManager init failed", __func__);
         return false;
     }
+    VsyncAgentRegistry::GetInstance().SetAgent(vsyncManager_->GetVsyncManagerAgent());
 
     RSBaseRenderEngine::RegisterUniRenderUtilCallback(RSUniRenderUtil::CreateLayerBufferDrawParam,
         RSUniRenderUtil::DrawRectForDfx);
@@ -319,7 +327,8 @@ void RSRenderService::MarkConnectionsDiscarded(
 bool RSRenderService::PublishConnections(RSClientToServiceConnection* serviceConn,
     RSClientToRenderConnection* renderConn, const sptr<IRemoteObject>& tokenObj)
 {
-    std::scoped_lock connectionLock(serviceConn->mutex_, renderConn->mutex_);
+    std::lock_guard<std::mutex> serviceLock(serviceConn->mutex_);
+    std::lock_guard<std::mutex> renderLock(renderConn->mutex_);
     if (tokenObj == nullptr || tokenObj->IsObjectDead() || serviceConn->cleanDone_ || renderConn->cleanDone_) {
         return false;
     }
@@ -563,13 +572,13 @@ sptr<IRemoteObject> RSRenderService::ScreenManagerListener::OnScreenConnected(Sc
     RS_LOGD("%{public}s: rsScreenProperty.id[%{public}" PRIu64 "] .width[%{public}d] .height[%{public}d]",
         __func__, property->GetScreenId(), property->GetWidth(), property->GetHeight());
     renderService_.rsRenderComposerManager_->OnScreenConnected(output, property);
+    auto agent = renderService_.vsyncManager_->GetVsyncManagerAgent();
     renderService_.rsRenderComposerManager_->RegisterVsyncManagerCallbacks(screenId,
-        std::bind(&RSVsyncManagerAgent::SetHardwareTaskNum,
-            renderService_.vsyncManager_->GetVsyncManagerAgent(), std::placeholders::_1),
-        std::bind(&RSVsyncManagerAgent::SetTaskEndWithTime,
-            renderService_.vsyncManager_->GetVsyncManagerAgent(), std::placeholders::_1),
-        std::bind(&RSVsyncManagerAgent::GetRealTimeOffsetOfDvsync,
-            renderService_.vsyncManager_->GetVsyncManagerAgent(), std::placeholders::_1, std::placeholders::_2));
+        [agent, screenId](uint32_t num) { agent->SetHardwareTaskNum(num, screenId); },
+        [agent, screenId](uint64_t time) { agent->SetTaskEndWithTime(time, screenId); },
+        [agent, screenId](uint64_t time, int64_t& preTime) {
+            return agent->GetRealTimeOffsetOfDvsync(time, preTime, screenId);
+        });
 #ifdef RS_MULTI_DISPLAY_FEATURES
     if (RSMultiDisplayFeatureParam::IsCrossDomainFeatureEnable() &&
         RSMultiDisplayFeatureParam::IsScreenInCrossDomain(screenId)) {
@@ -736,5 +745,14 @@ void RSRenderService::SubScribeSystemAbility()
     }
 }
 #endif
+
+sptr<IVSyncManager> RSRenderService::CreateVsyncManager()
+{
+    if (!VsyncAgentRegistry::GetInstance().IsMultiScreenVsyncEnabled()) {
+        return sptr<RSVsyncManager>::MakeSptr();
+    }
+    return sptr<RSMultiVsyncManager>::MakeSptr();
+}
+
 } // namespace Rosen
 } // namespace OHOS

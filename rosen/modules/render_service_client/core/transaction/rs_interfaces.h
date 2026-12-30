@@ -24,11 +24,13 @@
 #include <memory>
 #include <mutex>
 
+#include "common/rs_common_def.h"
 #include "common/rs_event_def.h"
 #include "memory/rs_memory_graphic.h"
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "transaction/rs_render_service_client.h"
+#include "common/rs_live_direct_def.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_ui_director.h"
@@ -560,6 +562,13 @@ public:
      * @return a vector of MemoryGraphic, include all application GPU memory.
      */
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid);
+
+    /**
+     * @brief Statistics of render service GL memory by render pid.
+     * @param renderPid pid of render service.
+     * @return GL memory size in KB.
+     */
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid);
 #endif // !ROSEN_ARKUI_X
     /**
      * @brief Get total App memory size.
@@ -1067,7 +1076,8 @@ public:
      */
     std::shared_ptr<VSyncReceiver> CreateVSyncReceiver(
         const std::string& name,
-        const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper = nullptr);
+        const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper = nullptr,
+        ScreenId screenId = INVALID_SCREEN_ID);
 
     /**
      * @brief Create a VsyncReceiver instance.
@@ -1084,6 +1094,11 @@ public:
         const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper = nullptr,
         NodeId windowNodeId = 0,
         bool fromXcomponent = false);
+
+    std::shared_ptr<VSyncReceiver> CreateVSyncReceiver(
+        const std::string& name,
+        const std::shared_ptr<OHOS::AppExecFwk::EventHandler>& looper,
+        const VSyncConnParam& param);
 
 #ifndef ROSEN_CROSS_PLATFORM
     /**
@@ -1415,6 +1430,31 @@ public:
      *        - >= bufferQueueSize: No frame dropping
      */
     void DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0);
+
+    /**
+     * @brief Enter live direct mode of the screen.
+     * @param id Id of the screen.
+     * @param config Live direct config, see RSLiveDirectConfig.
+     * @param producerSurface Output producer surface created by live direct mode.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface);
+
+    /**
+     * @brief Exit live direct mode of the screen.
+     * @param id Id of the screen.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t ExitLiveDirectMode(ScreenId id);
+
+    /**
+     * @brief Set the rotation of the live direct layer of the screen.
+     * @param id Id of the screen.
+     * @param rotation Live direct layer rotation, see ScreenRotation.
+     * @return LIVE_DIRECT_ERR_OK success, others failed.
+     */
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation);
 
     /**
      * @brief Get active dirty region info.

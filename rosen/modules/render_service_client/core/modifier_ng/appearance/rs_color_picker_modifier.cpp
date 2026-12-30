@@ -15,6 +15,9 @@
 
 #include "modifier_ng/appearance/rs_color_picker_modifier.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace OHOS::Rosen::ModifierNG {
 void RSColorPickerModifier::SetColorPickerPlaceholder(ColorPlaceholder placeholder)
 {
@@ -38,7 +41,9 @@ ColorPickStrategyType RSColorPickerModifier::GetColorPickerStrategy() const
 
 void RSColorPickerModifier::SetColorPickerInterval(uint64_t interval)
 {
-    Setter<RSProperty>(RSPropertyType::COLOR_PICKER_INTERVAL, static_cast<int>(interval));
+    static constexpr uint64_t MAX_INTERVAL = static_cast<uint64_t>(std::numeric_limits<int>::max());
+    Setter<RSProperty>(RSPropertyType::COLOR_PICKER_INTERVAL,
+        static_cast<int>(std::min(interval, MAX_INTERVAL)));
 }
 
 uint64_t RSColorPickerModifier::GetColorPickerInterval() const

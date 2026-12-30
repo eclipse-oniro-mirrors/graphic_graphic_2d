@@ -148,6 +148,13 @@ std::shared_ptr<Bitmap> CmdListHelper::GetBitmapFromCmdList(const CmdList& cmdLi
         return nullptr;
     }
 
+    if (bitmapHandle.colorType < COLORTYPE_UNKNOWN || bitmapHandle.colorType > COLORTYPE_RGBA_1010108 ||
+        bitmapHandle.alphaType < ALPHATYPE_UNKNOWN || bitmapHandle.alphaType > ALPHATYPE_UNPREMUL) {
+        LOGD("invalid bitmap format: colorType %d, alphaType %d",
+             static_cast<int>(bitmapHandle.colorType), static_cast<int>(bitmapHandle.alphaType));
+        return nullptr;
+    }
+
     BitmapFormat format = { bitmapHandle.colorType, bitmapHandle.alphaType };
     auto bitmap = std::make_shared<Bitmap>();
     if (!bitmap->Build(bitmapHandle.width, bitmapHandle.height, format)) {
@@ -382,10 +389,20 @@ bool CmdListHelper::ValidateLattice(const Lattice& lattice)
     }
 
     size_t expectedRectCount = static_cast<size_t>((lattice.fXCount + 1) * (lattice.fYCount + 1));
-    if (!lattice.fRectTypes.empty() && lattice.fRectTypes.size() != expectedRectCount) {
-        LOGD("ValidateLattice fRectTypes size mismatch: expected=%zu, actual=%zu",
-             expectedRectCount, lattice.fRectTypes.size());
-        return false;
+    bool hasFixedColor = false;
+    if (!lattice.fRectTypes.empty()) {
+        if (lattice.fRectTypes.size() != expectedRectCount) {
+            LOGD("ValidateLattice fRectTypes size mismatch: expected=%zu, actual=%zu",
+                 expectedRectCount, lattice.fRectTypes.size());
+            return false;
+        }
+        for (auto rectType : lattice.fRectTypes) {
+            if (rectType > Lattice::RectType::FIXEDCOLOR) {
+                LOGD("ValidateLattice invalid rect type: %d", static_cast<int>(rectType));
+                return false;
+            }
+            hasFixedColor = hasFixedColor || (rectType == Lattice::RectType::FIXEDCOLOR);
+        }
     }
 
     if (!lattice.fColors.empty() && lattice.fColors.size() != expectedRectCount) {
@@ -394,6 +411,10 @@ bool CmdListHelper::ValidateLattice(const Lattice& lattice)
         return false;
     }
 
+    if (hasFixedColor && lattice.fColors.empty()) {
+        LOGD("ValidateLattice has FIXEDCOLOR rect type but fColors is empty");
+        return false;
+    }
     return true;
 }
 

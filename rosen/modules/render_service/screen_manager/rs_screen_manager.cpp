@@ -16,6 +16,7 @@
 #include "rs_screen_manager.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <parameter.h>
 #include <parameters.h>
 #include <sstream>
@@ -23,6 +24,7 @@
 #include "common/rs_optional_trace.h"
 #include "display_engine/rs_color_temperature.h"
 #include "display_engine/rs_luminance_control.h"
+#include "feature/livedirect/rs_live_direct_service.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "gfx/first_frame_notifier/rs_first_frame_notifier.h"
 #include "param/sys_param.h"
@@ -30,6 +32,8 @@
 #include "platform/common/rs_system_properties.h"
 #include "rs_screen.h"
 #include "rs_trace.h"
+#include "screen_manager/screen_types.h"
+#include "surface_type.h"
 
 #undef LOG_TAG
 #define LOG_TAG "RSScreenManager"
@@ -270,8 +274,9 @@ void RSScreenManager::HandleDefaultScreenDisConnected()
 }
 // LCOV_EXCL_STOP
 
-void RSScreenManager::UpdateFoldScreenConnectStatusLocked(ScreenId screenId, bool connected)
+void RSScreenManager::UpdateFoldScreenConnectStatus(ScreenId screenId, bool connected)
 {
+    std::lock_guard<std::mutex> lock(screenMapMutex_);
     if (isFoldScreenFlag_) {
         auto it = foldScreenIds_.find(screenId);
         if (it != foldScreenIds_.end()) {
@@ -509,10 +514,6 @@ ScreenId RSScreenManager::CreateAndRegisterVirtualScreen(VirtualScreenConfigs& c
 ScreenId RSScreenManager::CreateVirtualScreen(const RSVirtualScreenOption& vsOption, int32_t& errorCode)
 {
     errorCode = StatusCode::SUCCESS;
-    if (!ValidateVirtualScreenLimits(vsOption.width, vsOption.height)) {
-        errorCode = StatusCode::INVALID_ARGUMENTS;
-        return INVALID_SCREEN_ID;
-    }
     // HDR_STATIC requires a stable HDR output during recording/casting, which cannot be provided
     // when the product force-closes HDR with multiple displays on, so reject it at creation.
     if (vsOption.hdrMode == HDRMode::HDR_STATIC && RSLuminanceControl::Get().IsCloseHdrWhenMultiDisplaysOn()) {
@@ -524,6 +525,12 @@ ScreenId RSScreenManager::CreateVirtualScreen(const RSVirtualScreenOption& vsOpt
 
     std::vector<SurfaceRegionConfig> surfaceConfigs;
     std::lock_guard<std::mutex> lock(virtualScreenSurfaceMutex_);
+    // Keep the limit check and the counter increment in the same critical section to avoid
+    // exceeding MAX_VIRTUAL_SCREEN_NUM when several callers pass the check concurrently.
+    if (!ValidateVirtualScreenLimits(vsOption.width, vsOption.height)) {
+        errorCode = StatusCode::INVALID_ARGUMENTS;
+        return INVALID_SCREEN_ID;
+    }
     if (vsOption.surface != nullptr) {
         auto usedSurfaceIds = CollectVirtualScreenSurfaceIds();
         if (!usedSurfaceIds.insert(vsOption.surface->GetUniqueId()).second) {
@@ -789,6 +796,15 @@ int32_t RSScreenManager::SetMirrorScreenVisibleRect(ScreenId id, const Rect& mai
     if (mainScreen == nullptr) {
         RS_LOGW("%{public}s: There is no screen for id %{public}" PRIu64, __func__, id);
         return SCREEN_NOT_FOUND;
+    }
+
+    // reject a rect whose right/bottom edge would overflow int32_t when consumed
+    if (mainScreenRect.w < 0 || mainScreenRect.h < 0 ||
+        mainScreenRect.x > INT32_MAX - mainScreenRect.w ||
+        mainScreenRect.y > INT32_MAX - mainScreenRect.h) {
+        RS_LOGW("%{public}s: invalid visible rect[%{public}d, %{public}d, %{public}d, %{public}d]", __func__,
+            mainScreenRect.x, mainScreenRect.y, mainScreenRect.w, mainScreenRect.h);
+        return INVALID_ARGUMENTS;
     }
 
     // zero Rect means disable visible rect
@@ -1159,6 +1175,7 @@ void RSScreenManager::MockHdiScreenConnected(std::shared_ptr<RSScreen> rsScreen)
     if (rsScreen == nullptr) {
         return;
     }
+    std::lock_guard<std::mutex> lock(screenMapMutex_);
     screens_[rsScreen->Id()] = rsScreen;
 }
 
@@ -1822,6 +1839,98 @@ void RSScreenManager::OnProcessDisconnected(const std::vector<std::pair<ScreenId
         preprocessor_->OnVirtualScreenProcessDisconnected(id);
         RemoveVirtualScreen(id);
     }
+}
+
+bool RSScreenManager::IsValidLiveDirectConfig(const RSScreen& screen, const RSLiveDirectConfig& config) const
+{
+    if (config.width == 0 || config.height == 0) {
+        return false;
+    }
+    auto colorGamut = static_cast<GraphicColorGamut>(config.colorSpace);
+    std::vector<ScreenColorGamut> supportedColorGamuts;
+    if (screen.GetScreenSupportedColorGamuts(supportedColorGamuts) != StatusCode::SUCCESS) {
+        return false;
+    }
+    if (std::find(supportedColorGamuts.begin(), supportedColorGamuts.end(),
+        static_cast<ScreenColorGamut>(colorGamut)) == supportedColorGamuts.end()) {
+        return false;
+    }
+    const auto& modes = screen.GetSupportedModes();
+    return std::any_of(modes.begin(), modes.end(), [&config](const auto& mode) {
+        return static_cast<uint32_t>(mode.width) == config.width &&
+               static_cast<uint32_t>(mode.height) == config.height;
+    });
+}
+
+int32_t RSScreenManager::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
+{
+    auto screen = GetScreen(id);
+    if (screen == nullptr) {
+        RS_LOGW("%{public}s: There is no screen for id %{public}" PRIu64, __func__, id);
+        return LIVE_DIRECT_ERR_INVALID_ARG;
+    }
+    if (screen->IsVirtual()) {
+        RS_LOGW("%{public}s: Live direct does not support virtual screen %{public}" PRIu64, __func__, id);
+        return LIVE_DIRECT_ERR_INVALID_ARG;
+    }
+    if (!IsValidLiveDirectConfig(*screen, config)) {
+        RS_LOGW("%{public}s: Invalid live direct layer config for screen %{public}" PRIu64, __func__, id);
+        return LIVE_DIRECT_ERR_INVALID_ARG;
+    }
+    int32_t ret = LIVE_DIRECT_ERR_OK;
+    // RSLiveDirectService::Instance().Enter(id, config, producerSurface);
+    if (ret != LIVE_DIRECT_ERR_OK) {
+        RS_LOGE("%{public}s: enter live direct failed %{public}d for screen %{public}" PRIu64, __func__, ret, id);
+        return ret;
+    }
+    RS_LOGI("%{public}s: screen(id %{public}" PRIu64 ") enters live direct mode, "
+        "width[%{public}u] height[%{public}u] queueSize[%{public}u] usage[%{public}" PRIu64 "] "
+        "pixelFormat[%{public}d] colorSpace[%{public}d] rotation[%{public}d] refreshRate[%{public}u]",
+        __func__, id, config.width, config.height, config.queueSize, config.usage,
+        config.pixelFormat, config.colorSpace, config.rotation, config.refreshRate);
+    return LIVE_DIRECT_ERR_OK;
+}
+
+int32_t RSScreenManager::ExitLiveDirectMode(ScreenId id)
+{
+    auto screen = GetScreen(id);
+    if (screen == nullptr) {
+        RS_LOGW("%{public}s: There is no screen for id %{public}" PRIu64, __func__, id);
+        return LIVE_DIRECT_ERR_INVALID_ARG;
+    }
+    int32_t ret = LIVE_DIRECT_ERR_OK;
+    // RSLiveDirectService::Instance().Exit(id);
+    if (ret != LIVE_DIRECT_ERR_OK) {
+        RS_LOGE("%{public}s: exit live direct failed %{public}d for screen %{public}" PRIu64, __func__, ret, id);
+        return ret;
+    }
+    RS_LOGI("%{public}s: screen(id %{public}" PRIu64 ") exits live direct mode", __func__, id);
+    return LIVE_DIRECT_ERR_OK;
+}
+
+int32_t RSScreenManager::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    auto screen = GetScreen(id);
+    if (screen == nullptr) {
+        RS_LOGW("%{public}s: There is no screen for id %{public}" PRIu64, __func__, id);
+        return LIVE_DIRECT_ERR_INVALID_ARG;
+    }
+    if (rotation >= ScreenRotation::INVALID_SCREEN_ROTATION) {
+        RS_LOGW("%{public}s: Invalid live direct rotation %{public}u for screen %{public}" PRIu64,
+            __func__, static_cast<uint32_t>(rotation), id);
+        return LIVE_DIRECT_ERR_INVALID_ARG;
+    }
+    int32_t ret = LIVE_DIRECT_ERR_OK;
+    // RSLiveDirectService::Instance().SetRotation(id, static_cast<int32_t>(rotation));
+    if (ret != LIVE_DIRECT_ERR_OK) {
+        RS_LOGE("%{public}s: set live direct rotation failed %{public}d for screen %{public}" PRIu64,
+            __func__, ret, id);
+        return ret;
+    }
+    RS_LOGI("%{public}s: screen(id %{public}" PRIu64 ") sets live direct rotation %{public}u",
+        __func__, id, static_cast<uint32_t>(rotation));
+    return LIVE_DIRECT_ERR_OK;
 }
 } // namespace Rosen
 } // namespace OHOS

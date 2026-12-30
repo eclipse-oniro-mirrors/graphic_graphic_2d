@@ -13,7 +13,9 @@
  * limitations under the License.
  */
 
+#include <cmath>
 #include <gtest/gtest.h>
+#include <limits>
 
 #include "property/rs_effect_properties.h"
 
@@ -641,6 +643,43 @@ HWTEST_F(RSEffectPropertiesTest, GenerateColorFilter005, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GenerateColorFilter006
+ * @tc.desc: test GenerateColorFilter hueRotate validity: non-finite input skipped, fmod result in (359.999, 360)
+ *           subtracts 360 once, other wrapped values kept as is
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateColorFilter006, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    // non-finite values are rejected by validity check, no filter generated
+    properties.SetHueRotate(INFINITY);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_EQ(properties.GetColorFilter(), nullptr);
+    properties.SetHueRotate(-INFINITY);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_EQ(properties.GetColorFilter(), nullptr);
+    properties.SetHueRotate(NAN);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_EQ(properties.GetColorFilter(), nullptr);
+    // fmod result in (359.999, 360) hits epsilon edge and subtracts 360 once
+    properties.SetHueRotate(359.9995f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+    properties.SetHueRotate(719.9995f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+    // other wrapped values skip the subtraction branch
+    properties.SetHueRotate(1080.0f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+    // extremely large finite angle deadlooped the old while loop, now normalized by fmod directly
+    properties.SetHueRotate(std::numeric_limits<float>::max());
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+}
+
+/**
  * @tc.name: BackgroundBlur001
  * @tc.desc: test background blur radius/saturation/brightness/maskColor/colorMode/radiusX/radiusY set/get and
  *           validity branches
@@ -1254,22 +1293,6 @@ HWTEST_F(RSEffectPropertiesTest, SetShadowClipType001, TestSize.Level1)
 }
 
 /**
- * @tc.name: IgnorePropertiesContentDirty001
- * @tc.desc: Test IgnorePropertiesContentDirty/SetIgnorePropertiesContentDirty getter and setter
- * @tc.type: FUNC
- */
-HWTEST_F(RSEffectPropertiesTest, IgnorePropertiesContentDirty001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    // default false
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
-    properties.SetIgnorePropertiesContentDirty(false);
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
-    properties.SetIgnorePropertiesContentDirty(true);
-    EXPECT_TRUE(properties.IgnorePropertiesContentDirty());
-}
-
-/**
  * @tc.name: GenerateForegroundFilter_ParticleAggregationCache001
  * @tc.desc: Test PARTICLE_AGGREGATION takes drawable path even when needGenFgFilterCache is true
  * @tc.type: FUNC
@@ -1282,11 +1305,10 @@ HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationCac
     params.needGenFgFilterCache = true; // cache path disabled: this flag no longer routes to cache
     params.hdrUIBrightness = 1.0f; // avoid HDR branch so the NG filter branch is reached
     properties.GenerateForegroundFilter(params);
-    // useCachePath is fixed to false: composed filter goes into foregroundFilter_,
-    // foregroundFilterCache_ stays null, and ignorePropertiesContentDirty_ keeps false
+    // useCachePath is fixed to false: composed filter goes into foregroundFilter_ and
+    // foregroundFilterCache_ stays null
     EXPECT_NE(properties.GetForegroundFilter(), nullptr);
     EXPECT_EQ(properties.GetForegroundFilterCache(), nullptr);
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
 }
 
 /**
@@ -1299,13 +1321,12 @@ HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationNoC
     RSEffectProperties properties;
     properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION));
     ForegroundFilterParams params;
-    params.needGenFgFilterCache = false; // drawable path, dirty stays default
+    params.needGenFgFilterCache = false; // drawable path
     params.hdrUIBrightness = 1.0f;
     properties.GenerateForegroundFilter(params);
-    // drawable path: composed filter in foregroundFilter_, cache null, no dirty suppression
+    // drawable path: composed filter in foregroundFilter_, cache null
     EXPECT_NE(properties.GetForegroundFilter(), nullptr);
     EXPECT_EQ(properties.GetForegroundFilterCache(), nullptr);
-    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
 }
 
 /**

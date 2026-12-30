@@ -37,6 +37,11 @@ public:
     }
     ~RippleMaskPara() override = default;
 
+    std::shared_ptr<MaskPara> Clone() const override
+    {
+        return std::make_shared<RippleMaskPara>(*this);
+    }
+
     void SetCenter(Vector2f& center)
     {
         center_ = UIEffect::GetLimitedPara(center, RIPPLE_MASK_CENTER_LIMITS);

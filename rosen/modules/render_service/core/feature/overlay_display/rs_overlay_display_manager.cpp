@@ -69,6 +69,7 @@ void RSOverlayDisplayManager::PreProcForRender()
 
 bool RSOverlayDisplayManager::IsOverlayDisplayEnableForCurrentVsync()
 {
+    std::shared_lock lock(mutex_);
     return modeOfCurrentVsync_ != 0;
 }
 

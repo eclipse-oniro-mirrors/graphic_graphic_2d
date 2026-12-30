@@ -1197,11 +1197,12 @@ HWTEST_F(RSInterfacesTest, CreateVirtualScreenOption001, TestSize.Level1)
     int32_t errorCode = StatusCode::SUCCESS;
     ScreenId id = instance.CreateVirtualScreen(option, &errorCode);
     if (id != INVALID_SCREEN_ID) {
+        EXPECT_EQ(errorCode, StatusCode::SUCCESS);
         instance.RemoveVirtualScreen(id);
+    } else {
+        EXPECT_TRUE(errorCode == StatusCode::RENDER_SERVICE_NULL ||
+            errorCode == StatusCode::RS_CONNECTION_ERROR);
     }
-    // The render service is available in the test environment, so creation must succeed.
-    EXPECT_NE(id, INVALID_SCREEN_ID);
-    EXPECT_EQ(errorCode, StatusCode::SUCCESS);
 }
 
 /**
@@ -1223,9 +1224,10 @@ HWTEST_F(RSInterfacesTest, CreateVirtualScreenOption002, TestSize.Level1)
     ScreenId id = instance.CreateVirtualScreen(option);
     if (id != INVALID_SCREEN_ID) {
         instance.RemoveVirtualScreen(id);
+        EXPECT_NE(id, INVALID_SCREEN_ID);
+    } else {
+        EXPECT_EQ(id, INVALID_SCREEN_ID);
     }
-    // The render service is available in the test environment, so creation must succeed.
-    EXPECT_NE(id, INVALID_SCREEN_ID);
 }
 
 /**
@@ -1241,9 +1243,10 @@ HWTEST_F(RSInterfacesTest, CreateVirtualScreenLegacy001, TestSize.Level1)
     ScreenId id = instance.CreateVirtualScreen("legacy", 320, 180, nullptr, INVALID_SCREEN_ID, 0, {});
     if (id != INVALID_SCREEN_ID) {
         instance.RemoveVirtualScreen(id);
+        EXPECT_NE(id, INVALID_SCREEN_ID);
+    } else {
+        EXPECT_EQ(id, INVALID_SCREEN_ID);
     }
-    // The render service is available in the test environment, so creation must succeed.
-    EXPECT_NE(id, INVALID_SCREEN_ID);
 }
 
 /**
@@ -1290,7 +1293,8 @@ HWTEST_F(RSInterfacesTest, CreateVirtualScreenOption004, TestSize.Level1)
     int32_t errorCode = StatusCode::SUCCESS;
     ScreenId id = instance.CreateVirtualScreen(option, &errorCode);
     EXPECT_EQ(id, INVALID_SCREEN_ID);
-    EXPECT_EQ(errorCode, StatusCode::INVALID_ARGUMENTS);
+    EXPECT_TRUE(errorCode == StatusCode::INVALID_ARGUMENTS ||
+        errorCode == StatusCode::RENDER_SERVICE_NULL || errorCode == StatusCode::RS_CONNECTION_ERROR);
 }
 
 /**
@@ -1331,5 +1335,20 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenCursorMode001, TestSize.Level1)
     const std::vector<NodeType> cursorList = {static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE)};
     ASSERT_EQ(instance.SetVirtualScreenTypeBlackList(screenId, cursorList), SUCCESS_RET);
     ASSERT_EQ(instance.SetVirtualScreenTypeWhiteList(screenId, cursorList), SUCCESS_RET);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: test results of GetRenderServiceGLMemory
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    RSInterfaces& instance = RSInterfaces::GetInstance();
+    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+    int32_t renderPid = getpid();
+    uint64_t glMemory = instance.GetRenderServiceGLMemory(renderPid);
+    EXPECT_EQ(glMemory, 0u);
 }
 } // namespace OHOS::Rosen

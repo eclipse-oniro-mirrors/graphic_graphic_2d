@@ -19,6 +19,7 @@
 #include <iremote_broker.h>
 
 #include "irs_render_to_composer_connection.h"
+#include "common/rs_common_def.h"
 #include "parameters.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_render_engine.h"
@@ -377,6 +378,26 @@ HWTEST_F(RSServiceToRenderConnectionTest, UnRegisterSharedTypefaceTest001, TestS
     EXPECT_TRUE(ret);
 }
 /*
+ * @tc.name: NotifyWithNullRenderProcessAgentTest
+ * @tc.desc: Test notify interfaces return false when renderProcessAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionTest, NotifyWithNullRenderProcessAgentTest, TestSize.Level1)
+{
+    sptr<RSRenderProcessAgent> nullProcessAgent = nullptr;
+    sptr<RSRenderPipelineAgent> nullPipelineAgent = nullptr;
+    auto conn = sptr<RSServiceToRenderConnection>::MakeSptr(nullProcessAgent, nullPipelineAgent);
+    ASSERT_NE(conn, nullptr);
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    EXPECT_FALSE(conn->NotifyScreenConnectInfoToRender(screenProperty, nullptr, nullptr));
+    EXPECT_FALSE(conn->NotifyScreenDisconnectInfoToRender(TEST_SCREEN_ID));
+    EXPECT_FALSE(conn->NotifyScreenPropertyChangedInfoToRender(
+        TEST_SCREEN_ID, ScreenPropertyType::RENDER_RESOLUTION, nullptr));
+}
+
+/**
  * @tc.name: NotifyScreenConnectInfoToRenderTest001
  * @tc.desc: Test NotifyScreenConnectInfoToRender with valid screen property and null connections
  * @tc.type: FUNC
@@ -480,5 +501,37 @@ HWTEST_F(RSServiceToRenderConnectionTest, SetHdrForceHwcEnabledTest, TestSize.Le
     std::string nodeIdStr = "test_node";
     ErrCode ret = g_rsConn->SetHdrForceHwcEnabled(nodeIdStr, true);
     EXPECT_EQ(ret, ERR_OK);
+}
+/**
+ * @tc.name: ReleaseGpuMemory_NullPipelineAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderPipelineAgent_ is null - logs and returns without crash
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionTest, ReleaseGpuMemory_NullPipelineAgent, TestSize.Level1)
+{
+    constexpr NodeId surfaceNodeId = 1000601;
+    sptr<RSRenderPipelineAgent> nullAgent = nullptr;
+    auto conn = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
+    ASSERT_NE(conn, nullptr);
+    EXPECT_NO_FATAL_FAILURE(conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_NO_FATAL_FAILURE(conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ForwardToPipelineAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderPipelineAgent_ is not null - forwards to the agent
+ * @tc.type: FUNC
+ * @tc.require: issueIBRN69
+ */
+HWTEST_F(RSServiceToRenderConnectionTest, ReleaseGpuMemory_ForwardToPipelineAgent, TestSize.Level1)
+{
+    constexpr NodeId surfaceNodeId = 1000602;
+    ASSERT_NE(g_rsConn, nullptr);
+    EXPECT_NO_FATAL_FAILURE(g_rsConn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    WaitHandlerTask();
+    ASSERT_NE(g_rsConn_1, nullptr);
+    EXPECT_NO_FATAL_FAILURE(g_rsConn_1->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
+    WaitHandlerTask();
 }
 } // namespace OHOS::Rosen

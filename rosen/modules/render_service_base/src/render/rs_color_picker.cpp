@@ -115,25 +115,31 @@ uint32_t RSColorPicker::GetHighestSaturationColor(Drawing::ColorQuad &color) con
 uint32_t RSColorPicker::GetAverageColor(Drawing::ColorQuad &color) const
 {
     uint32_t colorPicked = 0;
-    uint32_t redSum = 0;
-    uint32_t greenSum = 0;
-    uint32_t blueSum = 0;
-    int totalPixelNum = 0;
+    uint64_t redSum = 0;
+    uint64_t greenSum = 0;
+    uint64_t blueSum = 0;
+    uint64_t totalPixelNum = 0;
     if (featureColors_.empty()) {
         return RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE;
     }
     for (size_t i = 0; i < featureColors_.size(); i++) {
-        totalPixelNum += featureColors_[i].second;
-        redSum += featureColors_[i].second * ((featureColors_[i].first >> ARGB_R_SHIFT) & ARGB_MASK);
-        greenSum += featureColors_[i].second * ((featureColors_[i].first >> ARGB_G_SHIFT) & ARGB_MASK);
-        blueSum += featureColors_[i].second * ((featureColors_[i].first >> ARGB_B_SHIFT) & ARGB_MASK);
+        const uint64_t count = featureColors_[i].second;
+        totalPixelNum += count;
+        redSum += count * ((featureColors_[i].first >> ARGB_R_SHIFT) & ARGB_MASK);
+        greenSum += count * ((featureColors_[i].first >> ARGB_G_SHIFT) & ARGB_MASK);
+        blueSum += count * ((featureColors_[i].first >> ARGB_B_SHIFT) & ARGB_MASK);
     }
     if (totalPixelNum == 0) {
         return RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE;
     }
-    uint32_t redMean = round(redSum / (float)totalPixelNum);
-    uint32_t greenMean = round(greenSum / (float)totalPixelNum);
-    uint32_t blueMean = round(blueSum / (float)totalPixelNum);
+    auto roundMean = [totalPixelNum](uint64_t sum) -> uint32_t {
+        const uint64_t quotient = sum / totalPixelNum;
+        const uint64_t remainder = sum % totalPixelNum;
+        return static_cast<uint32_t>(quotient + (remainder >= totalPixelNum - remainder));
+    };
+    uint32_t redMean = roundMean(redSum);
+    uint32_t greenMean = roundMean(greenSum);
+    uint32_t blueMean = roundMean(blueSum);
     colorPicked = redMean << ARGB_R_SHIFT | greenMean << ARGB_G_SHIFT | blueMean << ARGB_B_SHIFT;
     color = colorPicked | 0xFF000000;
     return RS_COLOR_PICKER_SUCCESS;

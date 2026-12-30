@@ -13,9 +13,11 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <charconv>
 #include <map>
 
+#include <ipc_skeleton.h>
 #include "rs_profiler.h"
 #include "rs_client_to_service_connection.h"
 #include "render_process/transaction/ipc_persistence/rs_ipc_persistence_manager.h"
@@ -83,6 +85,7 @@
 #include "render/rs_typeface_cache.h"
 #include "transaction/rs_unmarshal_thread.h"
 #include "transaction/rs_transaction_data_callback_manager.h"
+#include "vsync_agent_registry.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "display_engine/transaction/zidl/rs_display_engine_control_stub.h"
 
@@ -131,7 +134,7 @@ RSClientToServiceConnection::RSClientToServiceConnection(
     sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent,
     sptr<RSScreenManagerAgent> screenManagerAgent,
     sptr<IRemoteObject> token,
-    sptr<RSVsyncManagerAgent> vsyncManagerAgent,
+    sptr<IVSyncManagerAgent> vsyncManagerAgent,
     bool needRefresh)
     : remotePid_(remotePid),
       renderServiceAgent_(renderServiceAgent),
@@ -351,7 +354,12 @@ ErrCode RSClientToServiceConnection::GetUniRenderEnabled(bool& res)
 ErrCode RSClientToServiceConnection::GetBackgroundRebuildEnabled(uint8_t& res)
 {
     uint8_t backgroundRebuildEnabled = RSBackgroundRebuildParam::Instance().IsBackgroundRebuildEnabled() ? 1 : 0;
-    uint8_t canvasDrawingNodeBufferEnabled = NodeMemReleaseParam::IsCanvasDrawingNodeBufferEnabled() ? 1 : 0;
+    // The caller only learns that hybrid canvas rendering is on when its own bundle is not blacklisted.
+    // A bundle that cannot be looked up is treated as not blacklisted.
+    auto bundleName = RSMainThread::Instance()->QueryBundleName(IPCSkeleton::GetCallingPid());
+    uint8_t canvasDrawingNodeBufferEnabled =
+        NodeMemReleaseParam::IsCanvasDrawingNodeBufferEnabled() &&
+        (bundleName.empty() || NodeMemReleaseParam::IsCanvasBufferEnabled(bundleName)) ? 1 : 0;
     // High 4 bits store backgroundRebuildEnabled, low 4 bits store canvasDrawingNodeBufferEnabled
     res = (backgroundRebuildEnabled << 4) | canvasDrawingNodeBufferEnabled;
     return ERR_OK;
@@ -376,12 +384,25 @@ void RSClientToServiceConnection::GetSurfaceRootNodeId(NodeId& windowNodeId)
     }
 }
 
+bool RSClientToServiceConnection::IsVSyncScreenValid(ScreenId screenId)
+{
+    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist(screenId)) {
+        return false;
+    }
+    if (screenId == INVALID_SCREEN_ID || VsyncAgentRegistry::GetInstance().IsMultiScreenVsyncEnabled()) {
+        return true;
+    }
+    const auto screenIds = GetAllScreenIds();
+    return std::find(screenIds.begin(), screenIds.end(), screenId) != screenIds.end();
+}
+
 ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection>& vsyncConn,
         const std::string& name,
         const sptr<VSyncIConnectionToken>& token,
         VSyncConnParam vsyncConnParam)
 {
-    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
+    if (!IsVSyncScreenValid(vsyncConnParam.screenId)) {
+        RS_LOGE("CreateVSyncConnection: unavailable screenId %{public}" PRIu64, vsyncConnParam.screenId);
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }
@@ -390,13 +411,21 @@ ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection
     if (vsyncConnParam.fromXcomponent) {
         GetSurfaceRootNodeId(windowNodeId);
     }
-    sptr<VSyncConnection> conn = vsyncManagerAgent_->CreateAppVsyncConnection(name, token, 0, windowNodeId);
+    VSyncConnParam appConnParam = vsyncConnParam;
+    appConnParam.id = 0;
+    appConnParam.windowNodeId = windowNodeId;
+    sptr<VSyncConnection> conn = vsyncManagerAgent_->CreateAppVsyncConnection(name, token, appConnParam);
+    if (conn == nullptr) {
+        vsyncConn = nullptr;
+        return ERR_INVALID_VALUE;
+    }
+    conn->SetAgent(vsyncManagerAgent_);
     bool isLinkerPid = ExtractPid(id) == remotePid_;
     if (isLinkerPid) {
         conn->id_ = id;
         RS_LOGD("%{public}s connect id: %{public}" PRIu64, __func__, id);
     }
-    auto ret = vsyncManagerAgent_->AddAppVsyncConnection(conn, windowNodeId);
+    auto ret = vsyncManagerAgent_->AddAppVsyncConnection(conn, appConnParam);
     if (ret != VSYNC_ERROR_OK) {
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
@@ -732,6 +761,34 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
     screenManagerAgent_->RemoveVirtualScreen(id);
     EventInfo event = { "VOTER_VIRTUALDISPLAY", REMOVE_VOTE };
     NotifyRefreshRateEvent(event);
+}
+
+int32_t RSClientToServiceConnection::EnterLiveDirectMode(ScreenId screenId, const RSLiveDirectConfig& param,
+    sptr<Surface>& producerSurface)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("EnterLiveDirectMode screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->EnterLiveDirectMode(screenId, param, producerSurface);
+}
+
+int32_t RSClientToServiceConnection::ExitLiveDirectMode(ScreenId screenId)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("ExitLiveDirectMode screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->ExitLiveDirectMode(screenId);
+}
+
+int32_t RSClientToServiceConnection::SetLiveDirectRotation(ScreenId screenId, ScreenRotation rotation)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("SetLiveDirectRotation screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->SetLiveDirectRotation(screenId, rotation);
 }
 
 int32_t RSClientToServiceConnection::SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback)
@@ -1286,6 +1343,25 @@ std::vector<MemoryGraphic> RSClientToServiceConnection::GetMemoryGraphicsByRende
     return memoryGraphics;
 }
 
+uint64_t RSClientToServiceConnection::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("GetRenderServiceGLMemory renderProcessManagerAgent_ is nullptr");
+        return 0;
+    }
+    auto conn = renderProcessManagerAgent_->GetServiceToRenderConnByPid(renderPid);
+    if (conn == nullptr) {
+        RS_LOGE("GetRenderServiceGLMemory no conn for pid %{public}d", renderPid);
+        return 0;
+    }
+    uint64_t glMemory = 0;
+    if (conn->GetRenderServiceGLMemory(glMemory) != ERR_OK) {
+        RS_LOGE("GetRenderServiceGLMemory failed pid %{public}d", renderPid);
+        return 0;
+    }
+    return glMemory;
+}
+
 std::vector<RSScreenModeInfo> RSClientToServiceConnection::GetScreenSupportedModes(ScreenId id)
 {
     if (!screenManagerAgent_) {
@@ -1766,15 +1842,14 @@ ErrCode RSClientToServiceConnection::SetScreenActiveRect(ScreenId id, const Rect
 {
     if (!screenManagerAgent_) {
         repCode = StatusCode::SCREEN_NOT_FOUND;
-        return ERR_INVALID_VALUE;
+        return ERR_INVALID_OPERATION;
     }
-    screenManagerAgent_->SetScreenActiveRect(id, activeRect);
-    if (hgmContext_ != nullptr) {
+    repCode = screenManagerAgent_->SetScreenActiveRect(id, activeRect);
+    if (repCode == StatusCode::SUCCESS && hgmContext_ != nullptr) {
         HgmTaskHandleThread::Instance().PostTask([id, activeRect]() {
             HgmCore::Instance().NotifyScreenRectFrameRateChange(id, activeRect);
         });
     }
-    repCode = StatusCode::SUCCESS;
     return ERR_OK;
 }
 
@@ -2800,7 +2875,10 @@ ErrCode RSClientToServiceConnection::GetBehindWindowFilterEnabled(bool& enabled)
     }
     for (auto& conn : serviceToRenderConns) {
         // Multiple users are performing the same operation temporarily
-        conn->GetBehindWindowFilterEnabled(enabled);
+        ErrCode ret = conn->GetBehindWindowFilterEnabled(enabled);
+        if (ret != ERR_OK) {
+            return ret;
+        }
         break;
     }
     return ERR_OK;

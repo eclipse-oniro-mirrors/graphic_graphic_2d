@@ -31,6 +31,13 @@ HdiFramebufferSurface::~HdiFramebufferSurface() noexcept
 {
 }
 
+void HdiFramebufferSurface::UnRegisterConsumerListener()
+{
+    if (consumerSurface_ != nullptr) {
+        consumerSurface_->UnregisterConsumerListener();
+    }
+}
+
 sptr<HdiFramebufferSurface> HdiFramebufferSurface::CreateFramebufferSurface()
 {
     sptr<HdiFramebufferSurface> fbSurface = new HdiFramebufferSurface();

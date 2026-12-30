@@ -15,9 +15,12 @@
 
 #include "gtest/gtest.h"
 
+#include "core/transaction/rs_interfaces.h"
 #include "pipeline/rs_node_map.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_surface_node.h"
+#include "ui/rs_ui_context_manager.h"
+#include "ui/rs_ui_director.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -29,6 +32,15 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+
+    std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
+    }
 };
 
 void RSNodeMapTest::SetUpTestCase() {}
@@ -68,7 +80,7 @@ HWTEST_F(RSNodeMapTest, Instance001, TestSize.Level1)
  */
 HWTEST_F(RSNodeMapTest, RegisterNode001, TestSize.Level1)
 {
-    RSNode::SharedPtr nodePtr = std::make_shared<RSNode>(0);
+    RSNode::SharedPtr nodePtr = std::make_shared<RSNode>(false, false, CreateRSUIDirector()->GetRSUIContext());
     nodePtr->id_ = 0;
     bool res = RSNodeMap::MutableInstance().RegisterNode(nodePtr);
     EXPECT_TRUE(res == false);
@@ -102,7 +114,7 @@ HWTEST_F(RSNodeMapTest, UnregisterNode001, TestSize.Level1)
      * @tc.steps: step1. RSNodeMap001
      */
     RSSurfaceNodeConfig config;
-    RSSurfaceNode::SharedPtr node = RSSurfaceNode::Create(config);
+    RSSurfaceNode::SharedPtr node = RSSurfaceNode::Create(config, true, CreateRSUIDirector()->GetRSUIContext());
     EXPECT_TRUE(node != nullptr);
     RSNodeMap::MutableInstance().UnregisterNode(node->GetId());
 }
@@ -115,13 +127,16 @@ HWTEST_F(RSNodeMapTest, UnregisterNode001, TestSize.Level1)
  */
 HWTEST_F(RSNodeMapTest, GetNode001, TestSize.Level1)
 {
+    RSNodeMap::MutableInstance();
     auto nodeone = RSNodeMap::MutableInstance().GetNode(1);
     EXPECT_EQ(nodeone, nullptr);
 
-    RSNode::SharedPtr nodePtr = std::make_shared<RSNode>(3);
-    nodePtr->id_ = 3;
-    RSNodeMap::MutableInstance().RegisterNode(nodePtr);
-    nodeone = RSNodeMap::MutableInstance().GetNode(3);
+    static int testId = 1000;
+    testId++;
+    RSNode::SharedPtr nodePtr = std::make_shared<RSNode>(false, testId, false, nullptr);
+    bool registerRet = RSNodeMap::MutableInstance().RegisterNode(nodePtr);
+    EXPECT_EQ(registerRet, true);
+    nodeone = RSNodeMap::MutableInstance().GetNode(testId);
     EXPECT_NE(nodeone, nullptr);
 }
 
@@ -171,7 +186,7 @@ HWTEST_F(RSNodeMapTest, GetAnimationFallbackNode001, TestSize.Level1)
     /**
      * @tc.steps: step1. RSNodeMap001
      */
-    RSCanvasNode::SharedPtr node = RSCanvasNode::Create();
+    RSCanvasNode::SharedPtr node = RSCanvasNode::Create(false, false, CreateRSUIDirector()->GetRSUIContext());
     auto rsNode = RSNodeMap::MutableInstance().GetAnimationFallbackNode();
     EXPECT_NE(rsNode, nullptr);
 }

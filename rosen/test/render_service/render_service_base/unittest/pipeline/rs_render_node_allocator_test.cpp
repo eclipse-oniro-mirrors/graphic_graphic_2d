@@ -12,7 +12,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <queue>
+#include <string>
+#include <utility>
 #include <vector>
+
+#include <parameter.h>
+#include <parameters.h>
 
 #include "gtest/gtest.h"
 
@@ -26,7 +32,29 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+namespace {
+// Mirror the limits defined in rs_render_node_allocator.cpp.
+constexpr uint32_t NODE_ALLOCATOR_LIMIT_SCB_ENABLED = 512;
+constexpr uint32_t NODE_ALLOCATOR_LIMIT_SCB_DISABLED = 12800;
+const char* SCB_POOL_ENABLED_PROPERTY = "persist.debug.rs.scb_pool_enabled";
 
+// Drop every pending pointer without dereferencing it. Some entries may be
+// dangling (owned elsewhere), so only the queue storage is released.
+void ClearNodeAllocator(RSRenderNodeAllocator& allocator)
+{
+    std::queue<RSRenderNode*> empty;
+    std::swap(allocator.nodeAllocator_, empty);
+}
+
+// Occupy `count` queue slots with the same live pointer. The allocator limit is
+// purely size-based, so this avoids allocating thousands of real nodes.
+void FillNodeAllocator(RSRenderNodeAllocator& allocator, RSRenderNode* ptr, uint32_t count)
+{
+    for (uint32_t i = 0; i < count; ++i) {
+        allocator.nodeAllocator_.push(ptr);
+    }
+}
+} // namespace
 class RSRenderNodeAllocatorTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -78,6 +106,50 @@ HWTEST_F(RSRenderNodeAllocatorTest, AddNodeToAllocatorTest, TestSize.Level1)
         nodeAllocator.nodeAllocator_.push(ptr.get());
     }
     EXPECT_FALSE(nodeAllocator.AddNodeToAllocator(newCanvasNodePtr.get()));
+}
+
+/**
+ * @tc.name: AddNodeToAllocatorScbDisabledLimitTest
+ * @tc.desc: test AddNodeToAllocator with the SCB pool disabled: the limit becomes 12800, so
+ *           adding beyond 512 still succeeds (queue grows to 513), and additions are rejected
+ *           only once nodeAllocator_ reaches 12800.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeAllocatorTest, AddNodeToAllocatorScbDisabledLimitTest, TestSize.Level1)
+{
+    auto& nodeAllocator = RSRenderNodeAllocator::Instance();
+    std::string originalSwitch = OHOS::system::GetParameter(SCB_POOL_ENABLED_PROPERTY, "1");
+    OHOS::system::SetParameter(SCB_POOL_ENABLED_PROPERTY, "0");
+    // Skip gracefully if the environment forbids writing this persist property.
+    if (OHOS::system::GetParameter(SCB_POOL_ENABLED_PROPERTY, "1") != "0") {
+        OHOS::system::SetParameter(SCB_POOL_ENABLED_PROPERTY, originalSwitch);
+        SUCCEED();
+        return;
+    }
+ 
+    ClearNodeAllocator(nodeAllocator);
+    // Create both nodes before filling the queue to avoid slot reuse.
+    auto acceptedPtr = nodeAllocator.CreateRSCanvasRenderNode(0);
+    auto rejectedPtr = nodeAllocator.CreateRSCanvasRenderNode(1);
+    ASSERT_NE(acceptedPtr, nullptr);
+    ASSERT_NE(rejectedPtr, nullptr);
+ 
+    auto filler = std::make_shared<RSCanvasRenderNode>(2);
+    FillNodeAllocator(nodeAllocator, filler.get(), NODE_ALLOCATOR_LIMIT_SCB_ENABLED);
+    EXPECT_EQ(nodeAllocator.nodeAllocator_.size(), NODE_ALLOCATOR_LIMIT_SCB_ENABLED);
+ 
+    RSCanvasRenderNode* acceptedRaw = acceptedPtr.get();
+    acceptedPtr = std::shared_ptr<RSCanvasRenderNode>(acceptedRaw, [](RSCanvasRenderNode*) {});
+    EXPECT_TRUE(nodeAllocator.AddNodeToAllocator(acceptedRaw));
+    EXPECT_EQ(nodeAllocator.nodeAllocator_.size(), NODE_ALLOCATOR_LIMIT_SCB_ENABLED + 1);
+ 
+    FillNodeAllocator(nodeAllocator, filler.get(),
+        NODE_ALLOCATOR_LIMIT_SCB_DISABLED - nodeAllocator.nodeAllocator_.size());
+    EXPECT_EQ(nodeAllocator.nodeAllocator_.size(), NODE_ALLOCATOR_LIMIT_SCB_DISABLED);
+    EXPECT_FALSE(nodeAllocator.AddNodeToAllocator(rejectedPtr.get()));
+ 
+    ClearNodeAllocator(nodeAllocator);
+    OHOS::system::SetParameter(SCB_POOL_ENABLED_PROPERTY, originalSwitch);
 }
 
 /**

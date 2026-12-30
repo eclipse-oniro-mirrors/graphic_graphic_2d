@@ -21,6 +21,8 @@
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
+#include <thread>
 #include <fcntl.h>
 #include <unordered_map>
 #include <fuzzer/FuzzedDataProvider.h>
@@ -28,6 +30,7 @@
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "render_server/transaction/rs_client_to_service_connection.h"
+#include "hpae_base/rs_hpae_ffrt_pattern_manager.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/rs_surface_buffer_callback_manager.h"
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
@@ -58,6 +61,7 @@ sptr<OHOS::Rosen::RSScreenManager> screenManagerPtr_ = OHOS::sptr<OHOS::Rosen::R
 sptr<RSIConnectionToken> token_ = new IRemoteStub<RSIConnectionToken>();
 sptr<RSClientToRenderConnectionStub> toRenderConnectionStub_ = nullptr;
 sptr<OHOS::Rosen::RSRenderService> renderService_ = nullptr;
+std::shared_ptr<OHOS::AppExecFwk::EventRunner> g_runner = nullptr;
 
 namespace {
 const uint8_t DO_SET_FOCUS_APP_INFO = 0;
@@ -757,6 +761,34 @@ void DoReleaseCanvasDrawingNodeSurface()
 } // namespace Rosen
 } // namespace OHOS
 
+static void FuzzerAtExitCleanup()
+{
+    using namespace OHOS::Rosen;
+    // Release IPC/service objects before stopping the runner thread.
+    toRenderConnectionStub_ = nullptr;
+    renderService_ = nullptr;
+    screenManagerPtr_ = nullptr;
+    token_ = nullptr;
+
+    if (g_runner != nullptr) {
+        g_runner->Stop();
+        int count = 0;
+        while (g_runner->IsRunning() && count < 500) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            count++;
+        }
+        g_runner = nullptr;
+    }
+
+    RSHpaeFfrtPatternManager::Instance().Shutdown();
+}
+
+extern "C" int LLVMFuzzerFinalize(void)
+{
+    FuzzerAtExitCleanup();
+    return 0;
+}
+
 /* Fuzzer envirement */
 extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
@@ -771,9 +803,10 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
     OHOS::Rosen::renderService_ = new OHOS::Rosen::RSRenderService();
     OHOS::Rosen::RSUniRenderThread::Instance().InitGrContext();
     
-    auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
-    runner->Run();
-    OHOS::Rosen::renderService_->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
+    OHOS::Rosen::g_runner = OHOS::AppExecFwk::EventRunner::Create(true);
+    OHOS::Rosen::g_runner->Run();
+    OHOS::Rosen::renderService_->handler_ =
+        std::make_shared<OHOS::AppExecFwk::EventHandler>(OHOS::Rosen::g_runner);
 
     OHOS::Rosen::renderService_->vsyncManager_ = OHOS::sptr<OHOS::Rosen::RSVsyncManager>::MakeSptr();
     OHOS::Rosen::renderService_->screenManager_ = OHOS::sptr<OHOS::Rosen::RSScreenManager>::MakeSptr();
@@ -808,6 +841,9 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
             renderServiceAgent_, renderProcessManagerAgent_, screenManagerAgent_);
     OHOS::Rosen::RSMainThread::Instance()->hgmRenderContext_ =
         std::make_shared<OHOS::Rosen::HgmRenderContext>(g_rsConn);
+
+    // Both atexit and libFuzzer finalizer may invoke cleanup; Shutdown() is idempotent.
+    std::atexit(FuzzerAtExitCleanup);
 
     return 0;
 }

@@ -39,6 +39,11 @@ public:
         type_ = MaskPara::Type::WAVE_GRADIENT_MASK;
     }
     ~WaveGradientMaskPara() override = default;
+
+    std::shared_ptr<MaskPara> Clone() const override
+    {
+        return std::make_shared<WaveGradientMaskPara>(*this);
+    }
  
     void SetWaveCenter(Vector2f& waveCenter)
     {

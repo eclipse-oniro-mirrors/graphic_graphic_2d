@@ -100,6 +100,31 @@ public:
     }
 };
 
+class ReentrantClearChildrenRenderNode : public RSRenderNode {
+public:
+    ReentrantClearChildrenRenderNode(NodeId id, const std::weak_ptr<RSContext>& context)
+        : RSRenderNode(id, context)
+    {}
+    ~ReentrantClearChildrenRenderNode() override = default;
+
+    void SetOnResetParent(std::function<void()> callback)
+    {
+        onResetParent_ = std::move(callback);
+    }
+
+protected:
+    void OnResetParent() override
+    {
+        if (onResetParent_) {
+            auto callback = std::move(onResetParent_);
+            callback();
+        }
+    }
+
+private:
+    std::function<void()> onResetParent_;
+};
+
 class RSRenderNodeTest : public testing::Test {
 public:
     constexpr static float floatData[] = {
@@ -793,6 +818,47 @@ HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: HasDisappearingTransitionParentBranch001
+ * @tc.desc: Cover parent->isOnTheTree_ false, parent->disappearingTransitionCount_ > 0, depth limit
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, HasDisappearingTransitionParentBranch001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(id, context);
+    node->isOnTheTree_ = true;
+    node->disappearingTransitionCount_ = 0;
+
+    // parent->isOnTheTree_ == false → return false (line 4334)
+    auto parentOff = std::make_shared<RSRenderNode>(id + 1, context);
+    parentOff->isOnTheTree_ = false;
+    node->SetParent(parentOff->weak_from_this());
+    EXPECT_FALSE(node->HasDisappearingTransition(true));
+
+    // parent->isOnTheTree_ == true, parent->disappearingTransitionCount_ > 0 → return true (line 4337)
+    auto parentWithTransition = std::make_shared<RSRenderNode>(id + 2, context);
+    parentWithTransition->isOnTheTree_ = true;
+    parentWithTransition->disappearingTransitionCount_ = 1;
+    node->SetParent(parentWithTransition->weak_from_this());
+    EXPECT_TRUE(node->HasDisappearingTransition(true));
+
+    // depth >= MAX_DISAPPEARING_TRANSITION_DEPTH → return false (line 4329)
+    // Build a chain of 4001 nodes
+    auto deepNode = std::make_shared<RSRenderNode>(id + 3, context);
+    deepNode->isOnTheTree_ = true;
+    deepNode->disappearingTransitionCount_ = 0;
+    auto current = deepNode;
+    constexpr int32_t maxDepth = 8192;
+    for (int32_t i = 0; i <= maxDepth; i++) {
+        auto parent = std::make_shared<RSRenderNode>(id + 4 + i, context);
+        parent->isOnTheTree_ = true;
+        parent->disappearingTransitionCount_ = 0;
+        current->SetParent(parent->weak_from_this());
+        current = parent;
+    }
+    EXPECT_FALSE(deepNode->HasDisappearingTransition(true));
+}
+
+/**
  * @tc.name: GenerateFullChildrenListTest
  * @tc.desc:
  * @tc.type: FUNC
@@ -971,6 +1037,50 @@ HWTEST_F(RSRenderNodeTest, AddUIExtensionChildTest, TestSize.Level1)
     parent->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
     parent->AddUIExtensionChild(uiExtension);
     EXPECT_TRUE(uiExtension->GetParent().lock());
+}
+
+/**
+ * @tc.name: AddUIExtensionChildParentCycleTest
+ * @tc.desc: parent chain cycle must terminate instead of looping forever in AddUIExtensionChild
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, AddUIExtensionChildParentCycleTest, TestSize.Level1)
+{
+    auto nodeA = std::make_shared<RSRenderNode>(id, context);
+    auto nodeB = std::make_shared<RSRenderNode>(id + 1, context);
+    ASSERT_NE(nodeA, nullptr);
+    ASSERT_NE(nodeB, nullptr);
+    nodeA->parent_ = nodeB;
+    nodeB->parent_ = nodeA;
+
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(id + 2, context);
+    uiExtension->SetUIExtensionUnobscured(true);
+    uiExtension->SetSurfaceNodeType(RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE);
+    nodeA->AddUIExtensionChild(uiExtension);
+    EXPECT_FALSE(uiExtension->GetParent().lock());
+    EXPECT_EQ(nodeA->GetChildrenCount(), 0u);
+    EXPECT_EQ(nodeB->GetChildrenCount(), 0u);
+}
+
+/**
+ * @tc.name: AddUIExtensionChildNonAppWindowSurfaceParentTest
+ * @tc.desc: parent chain passing through a non-app-window surface node should route to app window
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, AddUIExtensionChildNonAppWindowSurfaceParentTest, TestSize.Level1)
+{
+    auto appWindow = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
+    appWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    auto intermediate = std::make_shared<RSSurfaceRenderNode>(id + 2, context);
+    intermediate->SetSurfaceNodeType(RSSurfaceNodeType::STARTING_WINDOW_NODE);
+    appWindow->AddChild(intermediate);
+
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(id + 3, context);
+    uiExtension->SetUIExtensionUnobscured(true);
+    uiExtension->SetSurfaceNodeType(RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE);
+    intermediate->AddUIExtensionChild(uiExtension);
+    EXPECT_EQ(uiExtension->GetParent().lock().get(), appWindow.get());
+    EXPECT_EQ(appWindow->GetChildrenCount(), 2u);
 }
 
 /**
@@ -3355,12 +3465,12 @@ HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard005, TestSize.Level1)
 }
 
 /**
- * @tc.name: AddCrossScreenChild
+ * @tc.name: AddCrossScreenChildTest001
  * @tc.desc: AddCrossScreenChild test
  * @tc.type: FUNC
  * @tc.require: issueIBF3VR
  */
-HWTEST_F(RSRenderNodeTest, AddCrossScreenChild, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, AddCrossScreenChildTest001, TestSize.Level1)
 {
     NodeId id = 1;
     auto context = std::make_shared<RSContext>();
@@ -3374,27 +3484,59 @@ HWTEST_F(RSRenderNodeTest, AddCrossScreenChild, TestSize.Level1)
     ASSERT_EQ(childTest2->cloneCrossNodeVec_.size(), 0);
     displayRenderNode->AddCrossScreenChild(childTest2, 2, -1);
     ASSERT_EQ(childTest2->cloneCrossNodeVec_.size(), 1);
-    auto cloneNode = childTest2->cloneCrossNodeVec_[0];
+    auto cloneNode = childTest2->cloneCrossNodeVec_[0].lock();
+    ASSERT_NE(cloneNode, nullptr);
     ASSERT_EQ(cloneNode->GetParent().lock(), displayRenderNode);
 }
 
 /**
- * @tc.name: AddCrossScreenChild
- * @tc.desc: AddCrossScreenChild test
+ * @tc.name: RemoveCrossScreenChildTest001
+ * @tc.desc: Cover all RemoveCrossScreenChild branches
  * @tc.type: FUNC
  * @tc.require: issueIBF3VR
  */
-HWTEST_F(RSRenderNodeTest, RemoveCrossScreenChild, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, RemoveCrossScreenChildTest001, TestSize.Level1)
 {
-    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
-    EXPECT_NE(nodeTest, nullptr);
-    std::shared_ptr<RSSurfaceRenderNode> childTest1 = nullptr;
-    nodeTest->RemoveCrossScreenChild(childTest1);
+    auto context = std::make_shared<RSContext>();
+    auto nodeTest = std::make_shared<RSRenderNode>(0, context);
+    auto childTest = std::make_shared<RSSurfaceRenderNode>(1);
 
-    auto childTest2 = std::make_shared<RSSurfaceRenderNode>(1);
-    nodeTest->RemoveCrossScreenChild(childTest2);
-    ASSERT_EQ(childTest2->cloneCrossNodeVec_.size(), 0);
+    // Handle null input and an empty clone list safely.
+    nodeTest->RemoveCrossScreenChild(nullptr);
+    nodeTest->RemoveCrossScreenChild(childTest);
+    EXPECT_TRUE(childTest->cloneCrossNodeVec_.empty());
+
+    // The source node tracks clones with weak pointers, so these entries do not transfer clone ownership.
+    // Default construction inserts an empty weak pointer; lock() returns nullptr and removal skips it.
+    childTest->cloneCrossNodeVec_.emplace_back();
+    auto cloneWithoutParent = std::make_shared<RSSurfaceRenderNode>(2);
+    // This weak pointer refers to a clone without a parent, which must also be skipped.
+    childTest->cloneCrossNodeVec_.push_back(cloneWithoutParent);
+    auto otherParent = std::make_shared<RSRenderNode>(3);
+    auto cloneWithOtherParent = std::make_shared<RSSurfaceRenderNode>(4);
+    otherParent->AddChild(cloneWithOtherParent);
+    // This weak pointer refers to another parent's clone, not the clone to remove from nodeTest.
+    childTest->cloneCrossNodeVec_.push_back(cloneWithOtherParent);
+    auto cloneNode = std::make_shared<RSSurfaceRenderNode>(5);
+    nodeTest->AddChild(cloneNode);
+    // This weak pointer identifies the clone parented by nodeTest, which is the expected removal target.
+    childTest->cloneCrossNodeVec_.push_back(cloneNode);
+    ASSERT_TRUE(context->GetMutableNodeMap().RegisterRenderNode(cloneNode));
+    // Remove only the clone belonging to the current node.
+    nodeTest->RemoveCrossScreenChild(childTest);
+    EXPECT_EQ(childTest->cloneCrossNodeVec_.size(), 3);
+
+    // Remove the matching clone when the current node has no context.
+    auto nodeWithoutContext = std::make_shared<RSRenderNode>(6);
+    auto sourceNode = std::make_shared<RSSurfaceRenderNode>(7);
+    auto cloneWithoutContext = std::make_shared<RSSurfaceRenderNode>(8);
+    nodeWithoutContext->AddChild(cloneWithoutContext);
+    // Track the matching clone with a weak pointer; no context is available for unregistration.
+    sourceNode->cloneCrossNodeVec_.push_back(cloneWithoutContext);
+    nodeWithoutContext->RemoveCrossScreenChild(sourceNode);
+    EXPECT_TRUE(sourceNode->cloneCrossNodeVec_.empty());
 }
+
 /**
  * @tc.name: RemoveFromTreeTest010
  * @tc.desc: RemoveFromTree test
@@ -3464,6 +3606,81 @@ HWTEST_F(RSRenderNodeTest, ClearChildrenTest011, TestSize.Level1)
     EXPECT_EQ(nodeTest->children_.size(), 1);
     nodeTest->ClearChildren();
     EXPECT_EQ(nodeTest->children_.size(), 0);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantAddChild001
+ * @tc.desc: ClearChildren uses a snapshot and detaches children before ResetParent callbacks run, so a child
+ *           re-adding a sibling during ResetParent does not corrupt iteration or get cleared afterwards.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantAddChild001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    auto addedDuringClear = std::make_shared<RSRenderNode>(id + 3, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    ASSERT_NE(addedDuringClear, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, addedDuringClear, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->AddChild(addedDuringClear);
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 1u);
+    EXPECT_EQ(parent->children_.front().lock(), addedDuringClear);
+    EXPECT_EQ(addedDuringClear->GetParent().lock(), parent);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
+    EXPECT_FALSE(parent->isFullChildrenListValid_);
+}
+
+/**
+ * @tc.name: ClearChildrenReentrantClear001
+ * @tc.desc: ClearChildren tolerates a child re-entering ClearChildren from OnResetParent and still resets every
+ *           remaining child in the snapshot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, ClearChildrenReentrantClear001, TestSize.Level1)
+{
+    auto parent = std::make_shared<RSRenderNode>(id, context);
+    auto child = std::make_shared<ReentrantClearChildrenRenderNode>(id + 1, context);
+    auto sibling = std::make_shared<RSRenderNode>(id + 2, context);
+    ASSERT_NE(parent, nullptr);
+    ASSERT_NE(child, nullptr);
+    ASSERT_NE(sibling, nullptr);
+    parent->AddChild(child);
+    parent->AddChild(sibling);
+    ASSERT_EQ(parent->GetChildrenCount(), 2u);
+
+    std::weak_ptr<RSRenderNode> weakParent = parent;
+    bool reentered = false;
+    child->SetOnResetParent([weakParent, &reentered]() {
+        reentered = true;
+        if (auto parentPtr = weakParent.lock()) {
+            parentPtr->ClearChildren();
+        }
+    });
+
+    parent->ClearChildren();
+
+    EXPECT_TRUE(reentered);
+    EXPECT_EQ(parent->GetChildrenCount(), 0u);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+    EXPECT_EQ(sibling->GetParent().lock(), nullptr);
 }
 
 /**
@@ -4559,6 +4776,52 @@ HWTEST_F(RSRenderNodeTest, SetUIContextTokenTest001, TestSize.Level1)
     ASSERT_EQ(renderNode->GetUIContextToken(), token);
     renderNode->SetUIContextToken(token);
     ASSERT_EQ(renderNode->uiContextTokenList_.size(), 1);
+}
+
+/**
+ * @tc.name: SetUIContextTokenListBoundedTest
+ * @tc.desc: test token history is bounded and keeps the latest tokens
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, SetUIContextTokenListBoundedTest, TestSize.Level1)
+{
+    auto renderNode = std::make_shared<RSRenderNode>(1);
+    ASSERT_NE(renderNode, nullptr);
+    constexpr uint64_t tokenBase = 1000;
+    constexpr size_t maxTokenCount = RSRenderNode::MAX_UI_CONTEXT_TOKEN_LIST_SIZE;
+
+    // Fill up to the limit: unique tokens append while the list is not full.
+    for (size_t i = 0; i < maxTokenCount; ++i) {
+        renderNode->SetUIContextToken(tokenBase + i);
+    }
+    auto tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(renderNode->GetUIContextToken(), tokenBase + maxTokenCount - 1);
+    EXPECT_EQ(tokenList.front(), tokenBase);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount - 1);
+
+    // Duplicate token at full capacity: update current token without growing list.
+    renderNode->SetUIContextToken(tokenBase);
+    tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(renderNode->GetUIContextToken(), tokenBase);
+    EXPECT_EQ(tokenList.front(), tokenBase);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount - 1);
+
+    // New token at full capacity: evict oldest token and keep the new current token.
+    renderNode->SetUIContextToken(tokenBase + maxTokenCount);
+    tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(renderNode->GetUIContextToken(), tokenBase + maxTokenCount);
+    EXPECT_EQ(tokenList.front(), tokenBase + 1);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount);
+
+    // Re-setting the latest token stays idempotent at full capacity.
+    renderNode->SetUIContextToken(tokenBase + maxTokenCount);
+    tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(tokenList.front(), tokenBase + 1);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount);
 }
 
 /**
@@ -6549,24 +6812,24 @@ HWTEST_F(RSRenderNodeTest, HasInfiniteGroupAnimationChild003, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsContentDirty_IgnorePropertiesContentDirty001
- * @tc.desc: Test IsContentDirty short-circuits via IgnorePropertiesContentDirty
+ * @tc.name: IsContentDirty001
+ * @tc.desc: Test IsContentDirty reports the node flag or the properties contentDirty_ flag
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderNodeTest, IsContentDirty_IgnorePropertiesContentDirty001, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, IsContentDirty001, TestSize.Level1)
 {
     RSRenderNode node(id, context);
-    // avoid the base isContentDirty_ early short-circuit so the properties logic is exercised
-    node.isContentDirty_ = false;
     auto& props = node.GetMutableRenderProperties();
-    props.contentDirty_ = true;
-    // force effectProperties_ creation, then set cache content ignore true
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
-    // isContentDirty_ == false, IsContentDirty() == true, IgnorePropertiesContentDirty() == true
+    // neither the node flag nor the properties flag is set
     EXPECT_FALSE(node.IsContentDirty());
 
-    // restore ignore false -> IsContentDirty true again
-    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    // the properties contentDirty_ flag alone makes the node content dirty
+    props.contentDirty_ = true;
+    EXPECT_TRUE(node.IsContentDirty());
+
+    // the node flag alone makes the node content dirty once the properties flag is cleared
+    props.contentDirty_ = false;
+    node.SetContentDirty();
     EXPECT_TRUE(node.IsContentDirty());
 }
 

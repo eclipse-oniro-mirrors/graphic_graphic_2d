@@ -122,11 +122,6 @@ void RSUIDirector::Init(sptr<IRemoteObject>& connectToRenderRemote, std::shared_
 
         RsFrameReport::InitDeadline();
         RSRenderThread::Instance().Start();
-    } else {
-        // force fallback animaiions send to RS if no render thread
-        if (auto fallbackNode = RSNodeMap::Instance().GetAnimationFallbackNode()) {
-            fallbackNode->isRenderServiceNode_ = true;
-        }
     }
     if (!cacheDir_.empty()) {
         RSRenderThread::Instance().SetCacheDir(cacheDir_);
@@ -1141,25 +1136,31 @@ void RSUIDirector::PostDelayTask(const std::function<void()>& task, uint32_t del
 
 bool RSUIDirector::RequestVsyncCallback(int32_t instanceId)
 {
-    std::unique_lock<std::mutex> lock(g_vsyncCallbackMutex);
-    if (requestVsyncCallbacks_.empty()) {
-        return false;
+    std::vector<std::function<void()>> callbacks;
+    {
+        std::unique_lock<std::mutex> lock(g_vsyncCallbackMutex);
+        if (requestVsyncCallbacks_.empty()) {
+            return false;
+        }
+        auto iter = std::find_if(requestVsyncCallbacks_.begin(), requestVsyncCallbacks_.end(),
+            [instanceId](const auto& entry) -> bool { return entry.first->instanceId_ == instanceId; });
+        if (iter != requestVsyncCallbacks_.end()) {
+            ROSEN_LOGD("RSUIDirector::RequestVsyncCallback for target instance[%{public}d]", iter->first->instanceId_);
+            callbacks.push_back(iter->second);
+        } else {
+            if (instanceId != INSTANCE_ID_UNDEFINED) {
+                ROSEN_LOGW("RSUIDirector::RequestVsyncCallback instanceId=%{public}d not found, "
+                           "requestVsyncCallback size=%{public}zu",
+                    instanceId, requestVsyncCallbacks_.size());
+            }
+            for (const auto& [director, requestVsyncCallback] : requestVsyncCallbacks_) {
+                ROSEN_LOGD("RSUIDirector::RequestVsyncCallback for each instance[%{public}d]", director->instanceId_);
+                callbacks.push_back(requestVsyncCallback);
+            }
+        }
     }
-    auto iter = std::find_if(requestVsyncCallbacks_.begin(), requestVsyncCallbacks_.end(),
-        [instanceId](const auto &callbacks) -> bool { return callbacks.first->instanceId_ == instanceId; });
-    if (iter != requestVsyncCallbacks_.end()) {
-        ROSEN_LOGD("RSUIDirector::RequestVsyncCallback for target instance[%{public}d]", iter->first->instanceId_);
-        iter->second();
-        return true;
-    }
-    if (instanceId != INSTANCE_ID_UNDEFINED) {
-        ROSEN_LOGW(
-            "RSUIDirector::RequestVsyncCallback instanceId=%{public}d not found, requestVsyncCallback size=%{public}zu",
-            instanceId, requestVsyncCallbacks_.size());
-    }
-    for (const auto &[director, requestVsyncCallback] : requestVsyncCallbacks_) {
-        ROSEN_LOGD("RSUIDirector::RequestVsyncCallback for each instance[%{public}d]", director->instanceId_);
-        requestVsyncCallback();
+    for (const auto& callback : callbacks) {
+        callback();
     }
     return true;
 }

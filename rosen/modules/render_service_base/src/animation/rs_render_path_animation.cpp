@@ -15,6 +15,8 @@
 
 #include "animation/rs_render_path_animation.h"
 
+#include <cmath>
+
 #include "animation/rs_animation_trace_utils.h"
 #include "animation/rs_value_estimator.h"
 #include "pipeline/rs_canvas_render_node.h"
@@ -70,7 +72,7 @@ void RSRenderPathAnimation::SetBeginFraction(float fraction)
         return;
     }
 
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction > endFraction_) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction > endFraction_) {
         ROSEN_LOGE("Failed to set begin fraction, invalid value:%{public}f", fraction);
         return;
     }
@@ -90,7 +92,7 @@ void RSRenderPathAnimation::SetEndFraction(float fraction)
         return;
     }
 
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction < beginFraction_) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX || fraction < beginFraction_) {
         ROSEN_LOGE("Failed to set end fraction, invalid value:%{public}f", fraction);
         return;
     }

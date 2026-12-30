@@ -16,6 +16,7 @@
 #ifndef RENDER_SERVICE_PIPELINE_RS_UNI_RENDER_THREAD_H
 #define RENDER_SERVICE_PIPELINE_RS_UNI_RENDER_THREAD_H
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <utility>
@@ -131,9 +132,20 @@ public:
     static void ResetCaptureParam();
     static bool IsInCaptureProcess();
     static bool IsEndNodeIdValid();
-    std::vector<NodeId>& GetDrawStatusVec()
+    void EmplaceDrawStatusVec(ScreenId screenId, std::vector<NodeId>&& nodeIds)
     {
-        return curDrawStatusVec_;
+        std::lock_guard<std::mutex> lock(drawStatusVecMutex_);
+        auto& vec = curDrawStatusVecs_[screenId];
+        vec.insert(vec.end(), std::make_move_iterator(nodeIds.begin()),
+            std::make_move_iterator(nodeIds.end()));
+    }
+    void CollectAllDrawStatusVec(std::vector<NodeId>& nodeIds)
+    {
+        std::lock_guard<std::mutex> lock(drawStatusVecMutex_);
+        for (auto& [screenId, ids] : curDrawStatusVecs_) {
+            nodeIds.insert(nodeIds.end(), ids.begin(), ids.end());
+        }
+        curDrawStatusVecs_.clear();
     }
     const std::unique_ptr<RSRenderThreadParams>& GetRSRenderThreadParams() const
     {
@@ -349,7 +361,7 @@ private:
     // Those variable is used to manage memory.
     bool clearMemoryFinished_ = true;
     bool clearMemDeeply_ = false;
-    bool isDefaultCleanTaskFinished_ = true;
+    std::atomic_bool isDefaultCleanTaskFinished_ = true;
     bool postImageReleaseTaskFlag_ = false;
     std::atomic_bool isTimeToReclaim_ = false;
     // vma cache
@@ -359,7 +371,7 @@ private:
     std::atomic_bool enableVisibleRect_ = false;
     pid_t tid_ = 0;
     ClearMemoryMoment clearMoment_ = ClearMemoryMoment::NO_CLEAR;
-    int imageReleaseCount_ = 0;
+    std::atomic<int> imageReleaseCount_ = 0;
     uint32_t vmaCacheCount_ = 0;
     ScreenId screenNodeScreenId_ = 0;
     std::atomic<uint64_t> frameCount_ = 0;
@@ -370,7 +382,8 @@ private:
     std::shared_ptr<RSContext> context_;
     std::shared_ptr<DrawableV2::RSRenderNodeDrawable> rootNodeDrawable_;
     sptr<SyncFence> acquireFence_ = SyncFence::InvalidFence();
-    std::vector<NodeId> curDrawStatusVec_;
+    mutable std::mutex drawStatusVecMutex_;
+    std::unordered_map<ScreenId, std::vector<NodeId>> curDrawStatusVecs_;
 
     struct ScreenNodeBufferCond {
         bool screenNodeBufferReleased = false;

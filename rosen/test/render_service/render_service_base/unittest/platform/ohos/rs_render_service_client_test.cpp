@@ -542,8 +542,6 @@ HWTEST_F(RSServiceClientTest, SetScreenActiveMode001, TestSize.Level1)
     auto screenId = rsClient->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
     rsClient->SetScreenActiveMode(screenId, 0);
-    auto modeInfo = rsClient->GetScreenActiveMode(screenId);
-    EXPECT_EQ(modeInfo.GetScreenModeId(), 0);
 }
 
 /**
@@ -556,14 +554,24 @@ HWTEST_F(RSServiceClientTest, SetScreenActiveRect001, Function | SmallTest | Lev
 {
     auto screenId = rsClient->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
+    auto modeInfo = rsClient->GetScreenActiveMode(screenId);
 
     Rect activeRect {
         .x = 0,
         .y = 0,
-        .w = 0,
-        .h = 0,
+        .w = static_cast<int32_t>(modeInfo.GetScreenWidth()),
+        .h = static_cast<int32_t>(modeInfo.GetScreenHeight()),
     };
     EXPECT_EQ(rsClient->SetScreenActiveRect(screenId, activeRect), StatusCode::SUCCESS);
+}
+
+HWTEST_F(RSServiceClientTest, SetScreenActiveRect_InvalidParams, TestSize.Level1)
+{
+    auto screenId = rsClient->GetDefaultScreenId();
+    ASSERT_NE(screenId, INVALID_SCREEN_ID);
+    Rect zeroRect {0, 0, 0, 0};
+    EXPECT_EQ(rsClient->SetScreenActiveRect(screenId, zeroRect), StatusCode::INVALID_ARGUMENTS);
+    EXPECT_EQ(rsClient->SetScreenActiveRect(INVALID_SCREEN_ID, zeroRect), StatusCode::SCREEN_NOT_FOUND);
 }
 
 /**
@@ -1760,6 +1768,100 @@ HWTEST_F(RSServiceClientTest, CreateVirtualScreenWithInvalidSize001, TestSize.Le
 }
 
 /**
+ * @tc.name: EnterLiveDirectMode001
+ * @tc.desc: Test EnterLiveDirectMode with null connection returns RENDER_SERVICE_NULL
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, EnterLiveDirectMode001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    // consume the call_once flag so Destroy() is not undone by GetInstance() re-initializing the hub
+    RSRenderServiceConnectHub::GetInstance();
+    RSRenderServiceConnectHub::Destroy();
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface = nullptr;
+    auto ret = rsClient->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_EQ(ret, RENDER_SERVICE_NULL);
+    RSRenderServiceConnectHub::Init();
+}
+
+/**
+ * @tc.name: EnterLiveDirectMode002
+ * @tc.desc: Test EnterLiveDirectMode with valid connection delegates and does not return RENDER_SERVICE_NULL
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, EnterLiveDirectMode002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface = nullptr;
+    auto ret = rsClient->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_NE(ret, RENDER_SERVICE_NULL);
+}
+
+/**
+ * @tc.name: ExitLiveDirectMode001
+ * @tc.desc: Test ExitLiveDirectMode with null connection returns RENDER_SERVICE_NULL
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, ExitLiveDirectMode001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    // consume the call_once flag so Destroy() is not undone by GetInstance() re-initializing the hub
+    RSRenderServiceConnectHub::GetInstance();
+    RSRenderServiceConnectHub::Destroy();
+    auto ret = rsClient->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_EQ(ret, RENDER_SERVICE_NULL);
+    RSRenderServiceConnectHub::Init();
+}
+
+/**
+ * @tc.name: ExitLiveDirectMode002
+ * @tc.desc: Test ExitLiveDirectMode with valid connection delegates and does not return RENDER_SERVICE_NULL
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, ExitLiveDirectMode002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    auto ret = rsClient->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_NE(ret, RENDER_SERVICE_NULL);
+}
+
+/**
+ * @tc.name: SetLiveDirectRotation001
+ * @tc.desc: Test SetLiveDirectRotation with null connection returns RENDER_SERVICE_NULL
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetLiveDirectRotation001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    // consume the call_once flag so Destroy() is not undone by GetInstance() re-initializing the hub
+    RSRenderServiceConnectHub::GetInstance();
+    RSRenderServiceConnectHub::Destroy();
+    auto ret = rsClient->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, RENDER_SERVICE_NULL);
+    RSRenderServiceConnectHub::Init();
+}
+
+/**
+ * @tc.name: SetLiveDirectRotation002
+ * @tc.desc: Test SetLiveDirectRotation with valid connection delegates and does not return RENDER_SERVICE_NULL
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetLiveDirectRotation002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    auto ret = rsClient->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_NE(ret, RENDER_SERVICE_NULL);
+}
+
+/**
  * @tc.name: ReleaseGpuMemory_NullClientToService
  * @tc.desc: Test ReleaseGpuMemory when RSConnectHub has no clientToService connection
  * @tc.type: FUNC
@@ -1768,6 +1870,10 @@ HWTEST_F(RSServiceClientTest, CreateVirtualScreenWithInvalidSize001, TestSize.Le
 HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_NullClientToService, TestSize.Level1)
 {
     ASSERT_NE(rsClient, nullptr);
+
+    RSRenderServiceConnectHub::Destroy();
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    RSRenderServiceConnectHub::Init();
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
 }
 
@@ -1781,6 +1887,24 @@ HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
 {
     ASSERT_NE(rsClient, nullptr);
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1002, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1003, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(0, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1004, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1005, GpuMemoryType::MAX));
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: Test GetRenderServiceGLMemory returns 0 when no connection is available
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    int32_t renderPid = 100;
+    uint64_t glMemory = rsClient->GetRenderServiceGLMemory(renderPid);
+    EXPECT_EQ(glMemory, 0u);
 }
 } // namespace Rosen
 } // namespace OHOS

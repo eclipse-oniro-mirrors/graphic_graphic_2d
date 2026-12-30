@@ -68,6 +68,7 @@ ohos_shared_library("colorspacemanager_ani") {
   part_name = "graphic_2d"
   subsystem_name = "graphic"
   output_extension = "so"
+  version_script = "colorspacemanager_ani.map"
 }
 
 config("ani_color_space_object_convertor_public_config") {

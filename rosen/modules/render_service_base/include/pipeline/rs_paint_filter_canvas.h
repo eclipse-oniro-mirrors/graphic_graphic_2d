@@ -22,6 +22,8 @@
 #include <sys/types.h>
 #include <vector>
 
+#include "surface_type.h"
+
 #include "common/rs_color.h"
 #include "common/rs_macros.h"
 #include "common/rs_occlusion_region.h"
@@ -29,7 +31,6 @@
 #include "draw/surface.h"
 #include "platform/ohos/backend/rs_engine_header_ext.h"
 #include "screen_manager/screen_types.h"
-#include "surface_type.h"
 #include "utils/region.h"
 
 namespace OHOS {

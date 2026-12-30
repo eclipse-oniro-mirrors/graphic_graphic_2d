@@ -13,7 +13,9 @@
  * limitations under the License.
  */
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "gtest/gtest.h"
 
@@ -834,12 +836,12 @@ HWTEST_F(RSAnimationFractionTest, UpdateGroupWaitingTime015, TestSize.Level1)
     fraction.runningTime_ = 100;
     fraction.groupWaitingTime_ = 100;
 
-    int64_t deltaTime = -100; // negative deltaTime, so deltaWithSpeed < 0
+    int64_t deltaTime = -100; // negative deltaTime, clamped to 0 by std::clamp
     bool result = fraction.UpdateGroupWaitingTime(deltaTime, false);
-    // deltaWithSpeed < 0, so condition (deltaWithSpeed > 0 && ...) is false due to short-circuit evaluation
-    // Should execute: groupWaitingTime_ -= (-100) = groupWaitingTime_ + 100
-    EXPECT_FALSE(result); // 100 - (-100) = 200 > 0, returns false
-    EXPECT_EQ(fraction.groupWaitingTime_, 200);
+    // boundedDeltaTime = clamp(-100, 0, MAX_SAFE) = 0, deltaWithSpeed = 0
+    // groupWaitingTime_ -= 0 = 100 (unchanged), returns 100 <= 0 → false
+    EXPECT_FALSE(result);
+    EXPECT_EQ(fraction.groupWaitingTime_, 100);
 
     GTEST_LOG_(INFO) << "RSAnimationFractionTest UpdateGroupWaitingTime015 end";
 }
@@ -1176,6 +1178,135 @@ HWTEST_F(RSAnimationFractionTest, IsFinishedGroupAnimationChild002, TestSize.Lev
     fraction.runningTime_ = 1000;
     EXPECT_FALSE(fraction.IsFinished(false));
     GTEST_LOG_(INFO) << "RSAnimationFractionTest IsFinishedGroupAnimationChild002 end";
+}
+
+/**
+ * @tc.name: GetEffectiveSpeedNonFinite001
+ * @tc.desc: Verify GetEffectiveSpeed clamps when speed_ * groupSpeed_ overflows to infinity
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, GetEffectiveSpeedNonFinite001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.speed_ = 1e20f;
+    fraction.groupSpeed_ = 1e20f;
+    // 1e20 * 1e20 = Inf → fallback to speed_ (1e20) → clamped to MAX_SPEED
+    EXPECT_FLOAT_EQ(fraction.GetEffectiveSpeed(), 1000000.0f);
+}
+
+/**
+ * @tc.name: GetEffectiveSpeedBothNonFinite001
+ * @tc.desc: Verify GetEffectiveSpeed falls back to 1.0f when both speed_ and groupSpeed_ are NaN
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, GetEffectiveSpeedBothNonFinite001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.speed_ = std::numeric_limits<float>::quiet_NaN();
+    fraction.groupSpeed_ = std::numeric_limits<float>::quiet_NaN();
+    // NaN * NaN = NaN → speed_ is NaN → fallback to 1.0f
+    EXPECT_FLOAT_EQ(fraction.GetEffectiveSpeed(), 1.0f);
+}
+
+/**
+ * @tc.name: GetEffectiveSpeedClamped001
+ * @tc.desc: Verify GetEffectiveSpeed clamps result to MAX_SPEED when exceeding bounds
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, GetEffectiveSpeedClamped001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.speed_ = 2000000.0f;
+    fraction.groupSpeed_ = 1.0f;
+    // 2000000 > MAX_SPEED(1000000) → clamped
+    EXPECT_FLOAT_EQ(fraction.GetEffectiveSpeed(), 1000000.0f);
+}
+
+/**
+ * @tc.name: IsStartRunningBoundedDelta001
+ * @tc.desc: Verify IsStartRunning clamps negative and overflow deltaTime without corrupting runningTime_
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, IsStartRunningBoundedDelta001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.SetDuration(300);
+    fraction.SetAnimationId(1);
+    fraction.SetLastFrameTime(1000000000);
+    int64_t prevRunning = fraction.runningTime_;
+    // Negative deltaTime → clamped to 0 → runningTime_ unchanged
+    fraction.IsStartRunning(-1000, 0, false);
+    EXPECT_EQ(fraction.runningTime_, prevRunning);
+    // Very large deltaTime → clamped to MAX_SAFE_DELTA_TIME
+    fraction.IsStartRunning(INT64_MAX, 0, false);
+    EXPECT_TRUE(fraction.runningTime_ > prevRunning);
+}
+
+/**
+ * @tc.name: UpdateGroupWaitingTimeBoundedDelta001
+ * @tc.desc: Verify UpdateGroupWaitingTime clamps negative deltaTime leaving groupWaitingTime_ unchanged
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, UpdateGroupWaitingTimeBoundedDelta001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.SetDuration(300);
+    fraction.runningTime_ = 1000;
+    // Negative deltaTime → clamped to 0 → groupWaitingTime_ unchanged
+    int64_t prevWaiting = fraction.groupWaitingTime_;
+    fraction.UpdateGroupWaitingTime(-1000, false);
+    EXPECT_EQ(fraction.groupWaitingTime_, prevWaiting);
+    // Very large deltaTime → clamped
+    fraction.UpdateGroupWaitingTime(INT64_MAX, false);
+}
+
+/**
+ * @tc.name: CalculateLeftDelayTimeOverflow001
+ * @tc.desc: Verify CalculateLeftDelayTime guards overflow when startDelayNs exceeds INT64_MAX + runningTime_
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, CalculateLeftDelayTimeOverflow001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.SetDuration(300);
+    fraction.direction_ = ForwardDirection::NORMAL;
+    fraction.runningTime_ = -1;
+    fraction.speed_ = 1.0f;
+    // runningTime_ < 0 && startDelayNs(INT64_MAX) > INT64_MAX + runningTime_(-1) → overflow guard
+    int64_t result = fraction.CalculateLeftDelayTime(INT64_MAX, false);
+    EXPECT_TRUE(result > 0);
+}
+
+/**
+ * @tc.name: CalculateLeftDelayTimeNegativeRunningTime001
+ * @tc.desc: Verify CalculateLeftDelayTime handles negative runningTime_ without false overflow
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, CalculateLeftDelayTimeNegativeRunningTime001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.SetDuration(300);
+    fraction.direction_ = ForwardDirection::NORMAL;
+    fraction.runningTime_ = -100;
+    fraction.speed_ = 1.0f;
+    // runningTime_ < 0 but startDelayNs <= INT64_MAX + runningTime_ → no overflow, normal subtraction
+    int64_t result = fraction.CalculateLeftDelayTime(1000000000, true);
+    EXPECT_GT(result, 0);
+}
+
+/**
+ * @tc.name: SetRebuildFractionNaN001
+ * @tc.desc: Verify SetRebuildFraction rejects NaN and keeps currentTimeFraction_ at 0
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationFractionTest, SetRebuildFractionNaN001, TestSize.Level1)
+{
+    RSAnimationFraction fraction;
+    fraction.SetDuration(300);
+    fraction.SetAnimationId(1);
+    int64_t testTime = 1000000000;
+    fraction.SetRebuildFraction(std::numeric_limits<float>::quiet_NaN(), testTime, false);
+    EXPECT_FLOAT_EQ(fraction.currentTimeFraction_, 0.0f);
 }
 
 } // namespace Rosen

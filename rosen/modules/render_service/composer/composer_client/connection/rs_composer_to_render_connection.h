@@ -39,6 +39,7 @@ private:
     ReleaseLayerBuffersCB releaseLayerBuffersCB_;
     JudgeLppLayerCB judgeLppLayerCB_;
     LayerStateChangedCB layerStateChangedCB_;
+    std::mutex callbackMutex_;
 };
 } // namespace Rosen
 } // namespace OHOS

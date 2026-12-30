@@ -19,6 +19,8 @@
 #include "feature/render_group/rs_render_group_cache.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
 
+#include <functional>
+
 #include "common/rs_common_def.h"
 #include "common/rs_occlusion_region.h"
 #include "common/rs_rect.h"
@@ -347,6 +349,8 @@ public:
     bool NeedClearRenderGroupCache() const;
     void SetRenderGroupIncludeProperty(bool includeProperty);
     bool IsRenderGroupIncludeProperty() const;
+    void SetRepaintBoundaryWeight(uint32_t repaintBoundaryWeight);
+    uint32_t GetRepaintBoundaryWeight() const;
     bool SetRSFreezeFlag(bool freezeFlag, bool isMarkedByUI = false);
     bool GetRSFreezeFlag() const;
     RSRenderGroupCache::RSFreezeFlag GetRSFreezeFlagType() const;
@@ -405,9 +409,6 @@ public:
         return startingWindowFlag_;
     }
 
-    bool IsRepaintBoundary() const;
-    void MarkRepaintBoundary(bool isRepaintBoundary);
-
     bool SetFirstLevelNode(NodeId firstLevelNodeId);
     NodeId GetFirstLevelNodeId() const
     {
@@ -444,6 +445,13 @@ public:
     RSRenderParams& operator=(RSRenderParams&&) = delete;
 
     virtual void OnSync(const std::unique_ptr<RSRenderParams>& target);
+
+    // Callback for cache changed notification, decoupled from layer cache feature
+    using CacheChangedCallback = std::function<void(bool)>;
+    static void SetCacheChangedCallback(CacheChangedCallback callback)
+    {
+        cacheChangedCallback_ = std::move(callback);
+    }
 
     // dfx
     virtual std::string ToString() const;
@@ -636,13 +644,17 @@ private:
 
     // [Attention] Only used in PC window resize scene now
     DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr windowKeyFrameNodeDrawable_;
-    bool isRepaintBoundary_ = false;
 
     // used for DFX
     bool isOnTheTree_ = false;
 
     // used for Layer
     std::shared_ptr<LayerParams> layerParams_ = nullptr;
+
+    // weight for repaint boundary (e.g. total count of all child nodes including grandchildren)
+    uint32_t repaintBoundaryWeight_ = 0;
+    
+    static CacheChangedCallback cacheChangedCallback_;
 };
 } // namespace OHOS::Rosen
 #endif // RENDER_SERVICE_BASE_PARAMS_RS_RENDER_PARAMS_H

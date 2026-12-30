@@ -15,6 +15,8 @@
 
 #include "animation/rs_keyframe_animation.h"
 
+#include <cmath>
+
 #include "animation/rs_animation_trace_utils.h"
 #include "animation/rs_render_keyframe_animation.h"
 #include "command/rs_animation_command.h"
@@ -38,11 +40,16 @@ RSKeyframeAnimation::RSKeyframeAnimation(
 void RSKeyframeAnimation::AddKeyFrame(float fraction, const std::shared_ptr<RSPropertyBase>& value,
     const RSAnimationTimingCurve& timingCurve)
 {
-    if (fraction < FRACTION_MIN || fraction > FRACTION_MAX) {
+    if (!std::isfinite(fraction) || fraction < FRACTION_MIN || fraction > FRACTION_MAX) {
         return;
     }
 
     if (IsStarted()) {
+        return;
+    }
+
+    if (value == nullptr) {
+        ROSEN_LOGE("RSKeyframeAnimation::AddKeyFrame, value is null");
         return;
     }
 
@@ -56,6 +63,13 @@ void RSKeyframeAnimation::AddKeyFrames(
         return;
     }
 
+    for (const auto& [fraction, value, curve] : keyframes) {
+        if (value == nullptr) {
+            ROSEN_LOGE("RSKeyframeAnimation::AddKeyFrames, value is null");
+            return;
+        }
+    }
+
     keyframes_ = keyframes;
 }
 
@@ -67,6 +81,11 @@ void RSKeyframeAnimation::AddKeyFrame(int startDuration, int endDuration,
     }
 
     if (IsStarted()) {
+        return;
+    }
+
+    if (value == nullptr) {
+        ROSEN_LOGE("RSKeyframeAnimation::AddKeyFrame, value is null");
         return;
     }
 

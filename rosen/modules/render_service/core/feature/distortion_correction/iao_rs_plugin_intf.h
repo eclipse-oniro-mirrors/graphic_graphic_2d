@@ -60,29 +60,72 @@ typedef struct {
 } RSP_HostAPI;
 
 /*
+ * createImage colorType enumeration class: fully aligned with Drawing::ColorType (identical numbering),
+ * so the host can map/convert directly. Append new types at the end.
+ * Cross-module calls pass the value converted to uint32_t.
+ */
+enum class RS_PluginColorType : uint32_t {
+    UNKNOWN = 0,
+    ALPHA_8 = 1,
+    RGB_565 = 2,
+    ARGB_4444 = 3,
+    RGBA_8888 = 4,
+    BGRA_8888 = 5,
+    RGBA_F16 = 6,
+    N32 = 7,
+    RGBA_1010102 = 8,
+    GRAY_8 = 9,
+    RGB_888X = 10,
+    RGBA_1010108 = 11,
+};
+
+/*
+ * createImageShader tileMode enumeration class: fully aligned with Drawing::TileMode (identical numbering),
+ * so the host can map/convert directly. Append new modes at the end.
+ * Cross-module calls pass the value converted to uint32_t.
+ */
+enum class RS_PluginTileMode : uint32_t {
+    CLAMP = 0,
+    REPEAT = 1,
+    MIRROR = 2,
+    DECAL = 3,
+};
+
+/*
  * Host canvas operation table (host implements the GPU primitives, plugin orchestrates the flow).
  *
  * Base canvas contract:
  * 1. The host has already reset the canvas matrix before PluginDistortionProc and restores it after;
  * 2. matrix is 3x3 row-major [a b c; d e f; g h i], matching Drawing::Matrix::SetMatrix(a..i).
  *
- * Custom shader contract (drawImageWithShader/createShader):
- * 1. sksl is SkSL runtime effect source with entry vec4 main(vec2);
- * 2. uniforms[i] binds the SKSL scalar uniform "u<i>" in order (e.g. uniform float u0;);
- * 3. the processed image binds the child shader named "image" (e.g. shader image;),
- *    sampled inside the shader via image.eval(vec2);
- * 4. drawImageWithShader draws the shader output at (x,y) with the original image size.
+ * Shader graph primitive contract (createImageShader/createRuntimeShader/drawShader):
+ * 1. createImageShader builds an image shader with (tileModeX,tileModeY) and a local matrix;
+ *    sampling is fixed to bilinear. matrix is 3x3 row-major mapping the draw target coordinate
+ *    space to the image coordinate space (expresses the source->target warp and out-of-range handling);
+ * 2. createRuntimeShader builds a runtime effect from sksl; uniforms[i] binds "u<i>" in order and
+ *    childShaders[i] binds to the SKSL child shader named childNames[i] (e.g. "image","weight");
+ *    childCount may be greater than one;
+ * 3. drawShader paints the given shader over the current target rectangle (0,0,dstWidth,dstHeight)
+ *    in the target coordinate space;
+ * 4. shader handles returned by createImageShader/createRuntimeShader are released via releaseShader.
+ *
+ * Image creation contract (createImage):
+ * createImage uploads raw pixels into a cross-frame image handle; colorType is an
+ * RS_PluginColorType value (the host maps it to Drawing::ColorType); rowBytes==0 means tightly packed.
  *
  * Multi-pass contract (createTarget/beginPass/endPass):
  * 1. createTarget creates an offscreen target (width x height in pixels); after beginPass all
  *    draw callbacks are redirected to it, its matrix is reset to identity, and endPass ends the
  *    pass and returns the target content image handle (null on failure);
- * 2. during a pass, clear/setMatrix/drawImage/drawImageWithShader all act on the current target.
+ * 2. during a pass, clear/setMatrix/drawImage/drawShader all act on the current target.
  *
  * Handle lifetime contract: image handles returned by snapshot/endPass and resource handles
- * returned by createShader/createTarget are valid only within the current PluginDistortionProc
+ * returned by createRuntimeShader/createImageShader/createTarget are valid only within the current PluginDistortionProc
  * call; the host releases them all after the call returns, and the plugin may release them
  * earlier via releaseShader/releaseTarget.
+ * Exception: image handles created by createImage are valid across frames (intended for
+ * low-frequency data such as weight maps) and must be released by the plugin via releaseImage,
+ * or by the host on plugin unload.
  */
 typedef struct {
     size_t version;                                  /* set to RS_PLUGIN_API_VERSION */
@@ -94,12 +137,36 @@ typedef struct {
     void* (*createTarget)(void* ctx, uint32_t width, uint32_t height); /* create an offscreen pass target */
     void* (*beginPass)(void* ctx, void* target);     /* begin pass, redirect later draws to the target */
     void* (*endPass)(void* ctx, void* target);       /* end pass, return the target content image handle */
-    void* (*createShader)(void* ctx, const char* sksl, const float* uniforms,
-        uint32_t uniformCount);                      /* create a custom shader, null on failure */
-    void (*drawImageWithShader)(void* ctx, void* image, void* shader, float x,
-        float y);                                    /* draw an image with the custom shader */
     void (*releaseShader)(void* ctx, void* shader);  /* release a shader handle */
     void (*releaseTarget)(void* ctx, void* target);  /* release a pass target handle */
+    /*
+     * Draw an image through a vertex mesh: positions/texCoords are [vertexCount*2] float arrays
+     * in image pixels; indices are triangle indices; offsetX/offsetY translate the mesh on the canvas.
+     */
+    bool (*drawVertices)(void* ctx, void* image, const float* positions, const float* texCoords,
+        uint32_t vertexCount, const uint16_t* indices, uint32_t indexCount, float offsetX, float offsetY);
+    /*
+     * Create an image from raw pixels, valid across frames. colorType is an RS_PluginColorType
+     * value (the host maps it to Drawing::ColorType);
+     * rowBytes==0 means tightly packed. Returns an image handle or null.
+     */
+    void* (*createImage)(void* ctx, uint32_t width, uint32_t height, const void* pixels,
+        size_t rowBytes, uint32_t colorType);
+    void (*releaseImage)(void* ctx, void* image);    /* Release an image handle created by createImage. */
+    /*
+     * Build an image shader with per-shader tile mode and local matrix; sampling is fixed bilinear.
+     * Returns a shader handle, or null on failure.
+     */
+    void* (*createImageShader)(void* ctx, void* image, uint32_t tileModeX, uint32_t tileModeY,
+        const float matrix[RS_PLUGIN_MATRIX_SIZE]);
+    /*
+     * Compose a runtime shader from sksl, scalar uniforms and named child shaders.
+     * Returns a shader handle, or null on failure.
+     */
+    void* (*createRuntimeShader)(void* ctx, const char* sksl, const float* uniforms, uint32_t uniformCount,
+        void* const *childShaders, const char* const *childNames, uint32_t childCount);
+    /* Paint the shader over the current target rectangle (0,0,dstWidth,dstHeight). */
+    void (*drawShader)(void* ctx, void* shader, uint32_t dstWidth, uint32_t dstHeight);
 } RSP_CanvasOps;
 
 /*

@@ -207,6 +207,7 @@ void RSSLRScaleFunction::ProcessCacheImage(RSPaintFilterCanvas& canvas, Drawing:
         auto image = ProcessSLRImage(canvas, cacheImageProcessed);
         if (image == nullptr) {
             RS_LOGE("RSSLRScaleFunction::ProcessCacheImage image is nullptr");
+            canvas.DetachBrush();
             return;
         }
         auto sampling = Drawing::SamplingOptions(Drawing::FilterMode::LINEAR, Drawing::MipmapMode::NONE);
@@ -287,6 +288,10 @@ std::shared_ptr<Drawing::RuntimeShaderBuilder> RSSLRScaleFunction::SLRImageShade
         return nullptr;
     }
     slrShaderBuilder_->SetChild("imageShader", imageShader);
+    if (!widthEffect_ || !heightEffect_) {
+        RS_LOGE("RSSLRScaleFunction::SLRImageShader widthEffect_ or heightEffect_ is null");
+        return nullptr;
+    }
     slrShaderBuilder_->SetChild("widthShader", widthEffect_);
     slrShaderBuilder_->SetChild("heightShader", heightEffect_);
 

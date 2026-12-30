@@ -46,6 +46,7 @@
 #include <screen_manager/rs_screen_property.h>
 #include <screen_manager/rs_surface_region_config.h>
 #include <screen_manager/rs_virtual_screen_option.h>
+#include "common/rs_live_direct_def.h"
 #include "rs_screen_preprocessor.h"
 #include "product_feature/fold/rs_fold_screen_manager.h"
 
@@ -204,12 +205,18 @@ public:
     bool UpdateVsyncEnabledScreenId(ScreenId screenId);
     uint64_t JudgeVSyncEnabledScreenWhilePowerStatusChanged(
         ScreenId screenId, ScreenPowerStatus status, uint64_t enabledScreenId);
-    void UpdateFoldScreenConnectStatusLocked(ScreenId screenId, bool connected);
+    void UpdateFoldScreenConnectStatus(ScreenId screenId, bool connected);
     void SetScreenVsyncEnableById(ScreenId vsyncEnabledScreenId, ScreenId screenId, bool enabled);
     uint64_t GetScreenVsyncEnableById(ScreenId vsyncEnabledScreenId);
     bool GetIsFoldScreenFlag();
 
     void OnProcessDisconnected(const std::vector<std::pair<ScreenId, std::shared_ptr<HdiOutput>>>& screens);
+
+    // Live direct mode
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config, sptr<Surface>& producerSurface);
+    int32_t ExitLiveDirectMode(ScreenId id);
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation);
+    bool IsValidLiveDirectConfig(const RSScreen& screen, const RSLiveDirectConfig& config) const;
 
 private:
     void OnHwcDeadEvent(std::map<ScreenId, std::shared_ptr<RSScreen>>& retScreens);

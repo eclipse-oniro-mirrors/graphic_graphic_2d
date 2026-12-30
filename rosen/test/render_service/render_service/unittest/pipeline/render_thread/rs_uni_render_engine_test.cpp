@@ -1003,4 +1003,106 @@ HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogScale_NonDeviceGpu, TestSize.Level
 
     EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo));
 }
+
+/**
+ * @tc.name: DrawLayerPreProcess_RogClip_AsymmetricRatioNonZeroOrigin001
+ * @tc.desc: Test GetLayerClipRect branches with non-zero origin rect and asymmetric rog ratios:
+ *           skipRogPostScale && !rotationFixed divides all four clip edges by per-axis ratio
+ *           (left 10/3, top 20/4, right 110/3, bottom 70/4 -> [3.33, 5, 36.67, 17.5]);
+ *           skipRogPostScale && rotationFixed keeps physical basis [10, 20, 110, 70]
+ * @tc.type: FUNC
+ * @tc.require: issue no.
+ */
+HWTEST_F(RSUniRenderEngineTest, DrawLayerPreProcess_RogClip_AsymmetricRatioNonZeroOrigin001, TestSize.Level2)
+{
+    auto uniRenderEngine = std::make_shared<RSUniRenderEngine>();
+    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(400, 400);
+    std::shared_ptr<RSPaintFilterCanvas> canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
+    ASSERT_NE(canvas, nullptr);
+
+    auto ctx = std::make_shared<RSComposerContext>(nullptr);
+    RSLayerPtr layer = RSSurfaceLayer::Create(0, ctx);
+    ASSERT_NE(layer, nullptr);
+    // non-zero origin physical-basis layer rect
+    GraphicIRect layerSize = { 10, 20, 100, 50 };
+    layer->SetLayerSize(layerSize);
+    layer->SetRotationFixed(false);
+
+    // asymmetric rog ratios: widthRatio = phyWidth/width = 3.0, heightRatio = phyHeight/height = 4.0
+    ComposerScreenInfo screenInfo;
+    screenInfo.width = 100;
+    screenInfo.height = 25;
+    screenInfo.phyWidth = 300;
+    screenInfo.phyHeight = 100;
+    screenInfo.skipRogPostScale = true;
+
+    // branch: skipRogPostScale && !rotationFixed, ROG-basis clip [3.33, 5, 36.67, 17.5]
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayerPreProcess(*canvas, layer, screenInfo));
+    auto clipBounds = drawingCanvas->GetDeviceClipBounds();
+    EXPECT_EQ(clipBounds.GetLeft(), 3);
+    EXPECT_EQ(clipBounds.GetTop(), 5);
+    EXPECT_EQ(clipBounds.GetWidth(), 34);
+    EXPECT_EQ(clipBounds.GetHeight(), 13);
+
+    // branch: skipRogPostScale && rotationFixed, clip keeps physical basis [10, 20, 110, 70]
+    std::unique_ptr<Drawing::Canvas> drawingCanvas2 = std::make_unique<Drawing::Canvas>(400, 400);
+    std::shared_ptr<RSPaintFilterCanvas> canvas2 = std::make_shared<RSPaintFilterCanvas>(drawingCanvas2.get());
+    ASSERT_NE(canvas2, nullptr);
+    layer->SetRotationFixed(true);
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayerPreProcess(*canvas2, layer, screenInfo));
+    auto clipBounds2 = drawingCanvas2->GetDeviceClipBounds();
+    EXPECT_EQ(clipBounds2.GetLeft(), 10);
+    EXPECT_EQ(clipBounds2.GetTop(), 20);
+    EXPECT_EQ(clipBounds2.GetWidth(), 100);
+    EXPECT_EQ(clipBounds2.GetHeight(), 50);
+}
+
+/**
+ * @tc.name: DrawLayers_RogClip_NullBufferColorLayers001
+ * @tc.desc: Test GetLayerClipRect conversion branch via DrawLayers null-buffer branches (solid filled
+ *           color layer and non-black layer color) under skipRogPostScale with asymmetric rog ratios;
+ *           clip must be converted to ROG basis instead of covering the whole canvas
+ * @tc.type: FUNC
+ * @tc.require: issue no.
+ */
+HWTEST_F(RSUniRenderEngineTest, DrawLayers_RogClip_NullBufferColorLayers001, TestSize.Level2)
+{
+    auto uniRenderEngine = std::make_shared<RSUniRenderEngine>();
+    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(400, 400);
+    std::shared_ptr<RSPaintFilterCanvas> canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
+    ASSERT_NE(canvas, nullptr);
+
+    auto ctx = std::make_shared<RSComposerContext>(nullptr);
+    RSLayerPtr solidFilledColorLayer = RSSurfaceSolidFilledColorLayer::Create(0, ctx);
+    ASSERT_NE(solidFilledColorLayer, nullptr);
+    solidFilledColorLayer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT);
+    GraphicIRect solidLayerSize = { 10, 20, 100, 50 };
+    solidFilledColorLayer->SetLayerSize(solidLayerSize);
+
+    RSLayerPtr colorLayer = RSSurfaceLayer::Create(0, ctx);
+    ASSERT_NE(colorLayer, nullptr);
+    colorLayer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT);
+    GraphicIRect colorLayerSize = { 10, 20, 100, 50 };
+    colorLayer->SetLayerSize(colorLayerSize);
+    colorLayer->SetRotationFixed(false);
+    GraphicLayerColor layerColor = { .r = 255, .g = 0, .b = 0, .a = 128 };
+    colorLayer->SetLayerColor(layerColor);
+
+    std::vector<RSLayerPtr> layers;
+    layers.emplace_back(solidFilledColorLayer);
+    layers.emplace_back(colorLayer);
+
+    auto output = std::make_shared<HdiOutput>(0u);
+    ASSERT_NE(output, nullptr);
+
+    // asymmetric rog ratios: widthRatio = 3.0, heightRatio = 4.0, skip ROG post-scale on redraw canvas
+    ComposerScreenInfo screenInfo;
+    screenInfo.width = 100;
+    screenInfo.height = 25;
+    screenInfo.phyWidth = 300;
+    screenInfo.phyHeight = 100;
+    screenInfo.skipRogPostScale = true;
+
+    EXPECT_NO_FATAL_FAILURE(uniRenderEngine->DrawLayers(*canvas, layers, false, screenInfo, output));
+}
 } // namespace OHOS::Rosen

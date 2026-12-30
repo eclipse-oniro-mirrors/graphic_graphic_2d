@@ -2613,25 +2613,6 @@ HWTEST_F(RSSurfaceRenderNodeTest, CheckAndUpdateOpaqueRegion, TestSize.Level1)
 }
 
 /**
- * @tc.name: UpdateChildrenFilterRects
- * @tc.desc: test results of UpdateChildrenFilterRects
- * @tc.type: FUNC
- * @tc.require: issueI9L0VL
- */
-HWTEST_F(RSSurfaceRenderNodeTest, UpdateChildrenFilterRects, TestSize.Level1)
-{
-    std::shared_ptr<RSSurfaceRenderNode> testNode = std::make_shared<RSSurfaceRenderNode>(id);
-    std::shared_ptr<RSRenderNode> filterNode = std::make_shared<RSRenderNode>(id + 1);
-    RectI rect { 0, 0, 20, 20 };
-    bool cacheValid = true;
-    testNode->ResetChildrenFilterRects();
-    testNode->UpdateChildrenFilterRects(filterNode, rect, cacheValid);
-    testNode->UpdateChildrenFilterRects(filterNode, RectI(), cacheValid);
-    const std::vector<RectI>& filterRects = testNode->GetChildrenNeedFilterRects();
-    ASSERT_EQ(filterRects.size(), 1);
-}
-
-/**
  * @tc.name: GetOriAncoForceDoDirect
  * @tc.desc: test results of GetOriAncoForceDoDirect
  * @tc.type: FUNC
@@ -4007,6 +3988,422 @@ HWTEST_F(RSSurfaceRenderNodeTest, GetVideoDimType_001, TestSize.Level1)
     ASSERT_NE(surfaceNode, nullptr);
 
     EXPECT_EQ(surfaceNode->GetVideoDimType(), VideoDimType::VIDEO_DIM_TYPE_2D);
+}
+
+/**
+ * @tc.name: SetAndGetSolidLayerEnabled
+ * @tc.desc: Test SetSolidLayerEnabled and GetSolidLayerEnabled basic getter/setter
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, SetAndGetSolidLayerEnabled, TestSize.Level1)
+{
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, context);
+    ASSERT_NE(node, nullptr);
+    EXPECT_FALSE(node->GetSolidLayerEnabled());
+
+    node->SetSolidLayerEnabled(true);
+    EXPECT_TRUE(node->GetSolidLayerEnabled());
+
+    node->SetSolidLayerEnabled(false);
+    EXPECT_FALSE(node->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: UpdateHwcNodeLayerInfo_NonSolidLayerNoBuffer_NotHardwareEnabledBySolid
+ * @tc.desc: Test UpdateHwcNodeLayerInfo when isSolidLayerEnabled_ is false and buffer is nullptr,
+ *           HardwareEnabled should NOT be forced to true by solid layer logic
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest,
+    UpdateHwcNodeLayerInfo_NonSolidLayerNoBuffer_NotHardwareEnabledBySolid, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1009;
+    config.name = "non_solid_hwc_test";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    ASSERT_FALSE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+
+    EXPECT_FALSE(surfaceParams->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: UpdateHwcNodeLayerInfo_SetsSolidLayerEnabledToStagingParams
+ * @tc.desc: Test UpdateHwcNodeLayerInfo sets SolidLayerEnabled flag into staging params correctly
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo_SetsSolidLayerEnabledToStagingParams, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1010;
+    config.name = "background_staging_test";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    EXPECT_TRUE(surfaceParams->GetSolidLayerEnabled());
+
+    node->SetSolidLayerEnabled(false);
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    EXPECT_FALSE(surfaceParams->GetSolidLayerEnabled());
+}
+
+/**
+ * @tc.name: UpdateHwcNodeLayerInfo_SolidLayerNoBuffer_SetsHardwareEnabled
+ * @tc.desc: Test UpdateHwcNodeLayerInfo when isSolidLayerEnabled_ is true and buffer is nullptr,
+ *           HardwareEnabled is set only when per-frame GetIsHwcEnabledBySolidLayer() flag is set
+ *           by the visitor tag path; without the flag the node is not hardware enabled.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo_SolidLayerNoBuffer_SetsHardwareEnabled, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1008;
+    config.name = "background_hwc_test";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    // Without per-frame flag (visitor tag path not run), solid layer must NOT hardware-enable alone
+    EXPECT_FALSE(surfaceParams->GetHardwareEnabled());
+    EXPECT_TRUE(surfaceParams->GetSolidLayerEnabled());
+
+    // Simulate visitor tag path setting the per-frame flag, then hardware enable takes effect
+    surfaceParams->SetIsHwcEnabledBySolidLayer(true);
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    EXPECT_TRUE(surfaceParams->GetHardwareEnabled());
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_DisabledWithBuffer_UsesNormalRects
+ * @tc.desc: Test UpdateSolidLayerRects when isSolidLayerEnabled_=false && buffer!=nullptr,
+ *           the else branch should be taken (use srcRect_/dstRect_).
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_DisabledWithBuffer_UsesNormalRects, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1104;
+    config.name = "non_solid_with_buffer";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    ASSERT_FALSE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    node->SetSrcRect(RectI(10, 20, 30, 40));
+    node->SetDstRect(RectI(50, 60, 70, 80));
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+
+    RSLayerInfo layerInfo;
+    node->UpdateSolidLayerRects(layerInfo, buffer);
+    EXPECT_EQ(layerInfo.srcRect.x, 10);
+    EXPECT_EQ(layerInfo.srcRect.y, 20);
+    EXPECT_EQ(layerInfo.srcRect.w, 30);
+    EXPECT_EQ(layerInfo.srcRect.h, 40);
+    EXPECT_EQ(layerInfo.dstRect.x, 50);
+    EXPECT_EQ(layerInfo.dstRect.y, 60);
+    EXPECT_EQ(layerInfo.dstRect.w, 70);
+    EXPECT_EQ(layerInfo.dstRect.h, 80);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_NonSolidLayerNoBuffer_UsesNormalRects
+ * @tc.desc: Test UpdateSolidLayerRects via UpdateHwcNodeLayerInfo when isSolidLayerEnabled_ is false and
+ *           buffer is nullptr, should use normal srcRect_/dstRect_ (not the solid layer path)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_NonSolidLayerNoBuffer_UsesNormalRects, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1007;
+    config.name = "non_solid_node";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    ASSERT_FALSE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    node->SetSrcRect(RectI(1, 2, 30, 40));
+    node->SetDstRect(RectI(5, 10, 50, 60));
+
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    auto layerInfo = surfaceParams->GetLayerInfo();
+    EXPECT_EQ(layerInfo.srcRect.x, 1);
+    EXPECT_EQ(layerInfo.srcRect.y, 2);
+    EXPECT_EQ(layerInfo.srcRect.w, 30);
+    EXPECT_EQ(layerInfo.srcRect.h, 40);
+    EXPECT_EQ(layerInfo.dstRect.x, 5);
+    EXPECT_EQ(layerInfo.dstRect.y, 10);
+    EXPECT_EQ(layerInfo.dstRect.w, 50);
+    EXPECT_EQ(layerInfo.dstRect.h, 60);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_SolidLayerEnabledWithBuffer_IgnoresBounds
+ * @tc.desc: Test UpdateSolidLayerRects when isSolidLayerEnabled_=true && buffer!=nullptr,
+ *           ensure bounds size and absRect are NOT applied to the layer rects.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_SolidLayerEnabledWithBuffer_IgnoresBounds, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1103;
+    config.name = "background_buffer_ignore_bounds";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto& props = node->GetMutableRenderProperties();
+    // Use fractional bounds to ensure ceil() would produce a distinguishable value
+    props.SetBoundsWidth(250.7f);
+    props.SetBoundsHeight(180.4f);
+
+    // Explicitly set srcRect_/dstRect_ to known small values
+    node->SetSrcRect(RectI(1, 2, 3, 4));
+    node->SetDstRect(RectI(5, 6, 7, 8));
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+
+    RSLayerInfo layerInfo;
+    node->UpdateSolidLayerRects(layerInfo, buffer);
+    // The if-branch (bounds-based) would produce srcRect.w=251, srcRect.h=181.
+    // The else-branch should produce srcRect/dstRect matching the explicitly-set values.
+    EXPECT_NE(layerInfo.srcRect.w, 251);
+    EXPECT_NE(layerInfo.srcRect.h, 181);
+    EXPECT_EQ(layerInfo.srcRect.x, 1);
+    EXPECT_EQ(layerInfo.srcRect.y, 2);
+    EXPECT_EQ(layerInfo.srcRect.w, 3);
+    EXPECT_EQ(layerInfo.srcRect.h, 4);
+    EXPECT_EQ(layerInfo.dstRect.x, 5);
+    EXPECT_EQ(layerInfo.dstRect.y, 6);
+    EXPECT_EQ(layerInfo.dstRect.w, 7);
+    EXPECT_EQ(layerInfo.dstRect.h, 8);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_SolidLayerEnabledWithBuffer_UsesNormalRects
+ * @tc.desc: Test UpdateSolidLayerRects when isSolidLayerEnabled_ is true but buffer is NOT nullptr,
+ *           the else branch at line 2047-2050 should be taken (use srcRect_/dstRect_ instead of bounds/absRect).
+ *           This covers the missing branch combination: isSolidLayerEnabled_=true && buffer!=nullptr.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_SolidLayerEnabledWithBuffer_UsesNormalRects, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1102;
+    config.name = "background_with_buffer";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    // Set bounds (would be used by the if-branch, but should NOT be used because buffer!=nullptr)
+    auto& props = node->GetMutableRenderProperties();
+    props.SetBoundsWidth(300.0f);
+    props.SetBoundsHeight(200.0f);
+
+    // Set srcRect_/dstRect_ that the else-branch should copy into the layer
+    node->SetSrcRect(RectI(11, 22, 33, 44));
+    node->SetDstRect(RectI(55, 66, 77, 88));
+
+    // Construct a non-null buffer so the `buffer == nullptr` condition is false
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+
+    RSLayerInfo layerInfo;
+    node->UpdateSolidLayerRects(layerInfo, buffer);
+    // Verify the else-branch copied srcRect_/dstRect_ rather than using bounds/absRect
+    EXPECT_EQ(layerInfo.srcRect.x, 11);
+    EXPECT_EQ(layerInfo.srcRect.y, 22);
+    EXPECT_EQ(layerInfo.srcRect.w, 33);
+    EXPECT_EQ(layerInfo.srcRect.h, 44);
+    EXPECT_EQ(layerInfo.dstRect.x, 55);
+    EXPECT_EQ(layerInfo.dstRect.y, 66);
+    EXPECT_EQ(layerInfo.dstRect.w, 77);
+    EXPECT_EQ(layerInfo.dstRect.h, 88);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_SolidLayerNoBuffer_DirectCall_UsesBoundsAndAbsRect
+ * @tc.desc: Test UpdateSolidLayerRects direct call when isSolidLayerEnabled_=true && buffer==nullptr,
+ *           srcRect should be {0, 0, ceil(boundsW), ceil(boundsH)} and dstRect should be absRect.
+ *           This directly exercises the if-branch (line 2039-2046) without going through
+ *           UpdateHwcNodeLayerInfo, validating the branch in isolation.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceRenderNodeTest,
+    UpdateSolidLayerRects_SolidLayerNoBuffer_DirectCall_UsesBoundsAndAbsRect, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1105;
+    config.name = "background_direct_call";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto& props = node->GetMutableRenderProperties();
+    props.SetBoundsWidth(120.6f);
+    props.SetBoundsHeight(90.3f);
+    const auto& absRect = props.GetBoundsGeometry()->GetAbsRect();
+
+    // Pre-set srcRect_/dstRect_ to values that should be OVERWRITTEN by the if-branch
+    node->SetSrcRect(RectI(999, 999, 999, 999));
+    node->SetDstRect(RectI(888, 888, 888, 888));
+
+    RSLayerInfo layerInfo;
+    node->UpdateSolidLayerRects(layerInfo, nullptr);
+    // if-branch: srcRect = {0, 0, ceil(120.6)=121, ceil(90.3)=91}
+    EXPECT_EQ(layerInfo.srcRect.x, 0);
+    EXPECT_EQ(layerInfo.srcRect.y, 0);
+    EXPECT_EQ(layerInfo.srcRect.w, 121);
+    EXPECT_EQ(layerInfo.srcRect.h, 91);
+    // if-branch: dstRect = absRect
+    EXPECT_EQ(layerInfo.dstRect.x, absRect.left_);
+    EXPECT_EQ(layerInfo.dstRect.y, absRect.top_);
+    EXPECT_EQ(layerInfo.dstRect.w, absRect.width_);
+    EXPECT_EQ(layerInfo.dstRect.h, absRect.height_);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_SolidLayerNoBuffer_NoInitRenderParams_NotCrash
+ * @tc.desc: Test UpdateSolidLayerRects when isSolidLayerEnabled_=true && buffer==nullptr and
+ *           InitRenderParams() is NOT called: bounds geometry stays at RSObjGeometry defaults
+ *           (x/y = -INFINITY, absRect unmapped). CalcSolidLayerRects must not crash and dstRect
+ *           must be the default all-zero absRect; srcRect width/height come from unmapped
+ *           bounds (implementation-defined), only x/y origin is asserted.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_SolidLayerNoBuffer_NoInitRenderParams_NotCrash, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1106;
+    config.name = "null_bounds_geo";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    // Do NOT call InitRenderParams(): boundsGeometry exists (RSProperties ctor) but is never
+    // updated (x_/y_/width_/height_ = -INFINITY, absRect stays {0,0,0,0})
+
+    RSLayerInfo layerInfo;
+    node->UpdateSolidLayerRects(layerInfo, nullptr);
+    // src origin is fixed at 0; width/height derive from unmapped -INFINITY bounds (UB to assert)
+    EXPECT_EQ(layerInfo.srcRect.x, 0);
+    EXPECT_EQ(layerInfo.srcRect.y, 0);
+    // dst comes from absRect which is default-constructed all-zero (never mapped)
+    EXPECT_EQ(layerInfo.dstRect.x, 0);
+    EXPECT_EQ(layerInfo.dstRect.y, 0);
+    EXPECT_EQ(layerInfo.dstRect.w, 0);
+    EXPECT_EQ(layerInfo.dstRect.h, 0);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_SolidLayerNoBuffer_UsesAbsRectForDst
+ * @tc.desc: Test UpdateSolidLayerRects via UpdateHwcNodeLayerInfo when isSolidLayerEnabled_ is true and
+ *           buffer is nullptr, dstRect should use absRect (absolute position from bounds geometry)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_SolidLayerNoBuffer_UsesAbsRectForDst, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1005;
+    config.name = "background_test_dst";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto& props = node->GetMutableRenderProperties();
+    props.SetBoundsWidth(150.0f);
+    props.SetBoundsHeight(80.0f);
+    const auto& absRect = props.GetBoundsGeometry()->GetAbsRect();
+
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    auto layerInfo = surfaceParams->GetLayerInfo();
+    EXPECT_EQ(layerInfo.dstRect.x, absRect.left_);
+    EXPECT_EQ(layerInfo.dstRect.y, absRect.top_);
+    EXPECT_EQ(layerInfo.dstRect.w, absRect.width_);
+    EXPECT_EQ(layerInfo.dstRect.h, absRect.height_);
+}
+
+/**
+ * @tc.name: UpdateSolidLayerRects_SolidLayerNoBuffer_UsesBoundsForSrc
+ * @tc.desc: Test UpdateSolidLayerRects via UpdateHwcNodeLayerInfo when isSolidLayerEnabled_ is true and
+ *           buffer is nullptr, srcRect should use bounds size {0, 0, boundsW, boundsH}
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateSolidLayerRects_SolidLayerNoBuffer_UsesBoundsForSrc, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    config.id = 1004;
+    config.name = "background_test";
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(config, rsContext->weak_from_this());
+    ASSERT_NE(node, nullptr);
+    node->SetSolidLayerEnabled(true);
+    ASSERT_TRUE(node->GetSolidLayerEnabled());
+    node->InitRenderParams();
+
+    auto& props = node->GetMutableRenderProperties();
+    props.SetBoundsWidth(200.5f);
+    props.SetBoundsHeight(100.3f);
+
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    auto layerInfo = surfaceParams->GetLayerInfo();
+    EXPECT_EQ(layerInfo.srcRect.x, 0);
+    EXPECT_EQ(layerInfo.srcRect.y, 0);
+    EXPECT_EQ(layerInfo.srcRect.w, 201);
+    EXPECT_EQ(layerInfo.srcRect.h, 101);
 }
 
 /**

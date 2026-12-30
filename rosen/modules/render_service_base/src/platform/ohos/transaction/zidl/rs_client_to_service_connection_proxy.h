@@ -90,6 +90,13 @@ public:
     int32_t SetVirtualScreenSurface(ScreenId id, sptr<Surface> surface) override;
     void RemoveVirtualScreen(ScreenId id) override;
 
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface) override;
+
+    int32_t ExitLiveDirectMode(ScreenId id) override;
+
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation) override;
+
     int32_t SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback) override;
 
     int32_t SetScreenSwitchingNotifyCallback(sptr<RSIScreenSwitchingNotifyCallback> callback) override;
@@ -167,6 +174,7 @@ public:
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) override;
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid) override;
     ErrCode GetScreenBacklight(uint64_t id, int32_t& level) override;
 
     void SetScreenBacklight(const RsScreenBrightnessData& brightnessData) override;
@@ -376,6 +384,8 @@ public:
     bool WriteSurfaceCaptureBlurParam(const RSSurfaceCaptureBlurParam& blurParam, MessageParcel& data);
 
     bool WriteSurfaceCaptureAreaRect(const Drawing::Rect& specifiedAreaRect, MessageParcel& data);
+    
+    int32_t ReadLiveDirectProducerSurface(MessageParcel& reply, int32_t status, sptr<Surface>& producerSurface);
 private:
 
     void ReportDataBaseRs(MessageParcel& data, MessageParcel& reply, MessageOption& option, DataBaseRs info);

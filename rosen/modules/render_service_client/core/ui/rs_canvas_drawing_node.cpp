@@ -224,7 +224,7 @@ void RSCanvasDrawingNode::CreateRenderNode()
 bool RSCanvasDrawingNode::ResetSurface(int width, int height, bool forceDisableDmaPreAllocate)
 {
     if (width > EDGE_WIDTH_LIMIT) {
-        ROSEN_LOGI("RSCanvasDrawingNode::ResetSurface id:%{public}" PRIu64 "width:%{public}d height:%{public}d",
+        ROSEN_LOGI("RSCanvasDrawingNode::ResetSurface id:%{public}" PRIu64 " width:%{public}d height:%{public}d",
             GetId(), width, height);
     }
 

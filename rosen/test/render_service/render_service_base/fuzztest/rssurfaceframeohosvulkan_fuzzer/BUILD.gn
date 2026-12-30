@@ -52,7 +52,6 @@ ohos_fuzztest("RSSurfaceFrameOhosVulkanFuzzTest") {
   if (!graphic_2d_feature_enable_vulkan) {
     sources += [ "$graphic_2d_root/rosen/modules/render_service_base/src/platform/ohos/backend/rs_surface_frame_ohos_vulkan.cpp" ]
   }
-
 }
 
 ###############################################################################

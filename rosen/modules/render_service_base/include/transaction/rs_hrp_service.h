@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024 Huawei Device Co., Ltd.
+ * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -55,7 +55,8 @@ enum RetCodeHrpService : int32_t {
     RET_HRP_SERVICE_ERR_STUB_OPEN_FILE = -204,
     RET_HRP_SERVICE_ERR_STUB_OPEN_DIR_ERROR = -205,
     RET_HRP_SERVICE_ERR_STUB_FILE_READ_ERROR_NOT_EXISTS = -206,
-    RET_HRP_SERVICE_ERR_STUB_PATH_EXISTS_NOT_DIR = -207
+    RET_HRP_SERVICE_ERR_STUB_PATH_EXISTS_NOT_DIR = -207,
+    RET_HRP_SERVICE_ERR_STUB_PATH_EXISTS_SYMBOLIC_DIR = -208
 };
 
 struct HrpServiceDirInfo {

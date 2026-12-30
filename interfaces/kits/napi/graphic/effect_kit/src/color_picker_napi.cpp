@@ -345,6 +345,7 @@ void ColorPickerNapi::CreateColorPickerFromPixelMapComplete(napi_env env, napi_s
         } else {
             sColorPicker_ = context->rColorPicker;
             status = napi_new_instance(env, constructor, NUM_0, nullptr, &result);
+            sColorPicker_.reset();
         }
         if (status != napi_ok) {
             context->status = ERROR;

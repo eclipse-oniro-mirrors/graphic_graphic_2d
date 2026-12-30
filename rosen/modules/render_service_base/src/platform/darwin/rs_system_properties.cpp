@@ -919,5 +919,10 @@ bool RSSystemProperties::GetVirtualScreenParallelEnabled()
 {
     return false;
 }
+
+bool RSSystemProperties::IsMultiScreenVsyncEnabled()
+{
+    return false;
+}
 } // namespace Rosen
 } // namespace OHOS

@@ -161,6 +161,23 @@ HWTEST_F(RSPathTest, ReverseTest002, TestSize.Level1)
     EXPECT_NE(rsPath.Reverse(), nullptr);
 }
 
+/**
+ * @tc.name: SetDrawingPath_001
+ * @tc.desc: Verify function SetDrawingPath
+ * @tc.type:FUNC
+ * @tc.require:issueIB262Y
+ */
+HWTEST_F(RSPathTest, SetDrawingPath_001, TestSize.Level2)
+{
+    Drawing::Path path = CreateDrawingPath();
+    auto rsPath = RSPath::CreateRSPath();
+    EXPECT_NE(rsPath, nullptr);
+
+    rsPath->drPath_ = nullptr;
+    rsPath->SetDrawingPath(path);
+    EXPECT_NE(rsPath->drPath_, nullptr);
+}
+
 namespace {
 constexpr float MEMORY_PATH_START = 0.f;
 constexpr float MEMORY_PATH_MIDDLE = 10.f;
@@ -206,20 +223,4 @@ HWTEST_F(RSPathTest, RSPathGetMemorySize001, TestSize.Level1)
     EXPECT_EQ(rsPath->GetMemorySize(), sizeof(RSPath));
 }
 
-/**
- * @tc.name: SetDrawingPath_001
- * @tc.desc: Verify function SetDrawingPath
- * @tc.type:FUNC
- * @tc.require:issueIB262Y
- */
-HWTEST_F(RSPathTest, SetDrawingPath_001, TestSize.Level2)
-{
-    Drawing::Path path = CreateDrawingPath();
-    auto rsPath = RSPath::CreateRSPath();
-    EXPECT_NE(rsPath, nullptr);
-
-    rsPath->drPath_ = nullptr;
-    rsPath->SetDrawingPath(path);
-    EXPECT_NE(rsPath->drPath_, nullptr);
-}
 } // namespace OHOS::Rosen

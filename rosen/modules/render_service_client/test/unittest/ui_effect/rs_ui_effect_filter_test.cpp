@@ -43,8 +43,8 @@ using namespace testing::ext;
 
 #ifndef ROSEN_ARKUI_X
 struct FrostedGlassFloatCounts {
-    // Vector2f(2) + Vector2f(2) + Vector2f(2) + Vector3f(3)
-    static constexpr int blurRefractFloats = 9;
+    // Vector2f(2) * 4 + Vector3f(3)
+    static constexpr int blurRefractFloats = 11;
     // Vector2f(2) + Vector3f(3) + Vector3f(3) + Vector3f(3) + float(1)
     static constexpr int bgParamsFloats = 12;
     // Vector3f(3) + Vector2f(2) + Vector3f(3) + Vector3f(3) + Vector3f(3)
@@ -572,6 +572,8 @@ constexpr float FROSTED_WEIGHTS_EMBOSS_X = 1.0f;
 constexpr float FROSTED_WEIGHTS_EMBOSS_Y = 2.0f;
 constexpr float FROSTED_WEIGHTS_EDL_X = 0.5f;
 constexpr float FROSTED_WEIGHTS_EDL_Y = 0.6f;
+constexpr float FROSTED_WEIGHT_POW_X = 3.0f;
+constexpr float FROSTED_WEIGHT_POW_Y = 0.5f;
 constexpr float FROSTED_BG_RATES_X = -0.00003f;
 constexpr float FROSTED_BG_RATES_Y = 1.2f;
 constexpr float FROSTED_BG_KBS_X = 0.010834f;
@@ -651,6 +653,8 @@ static void SetupBlurWeightsBgParams(FrostedGlassPara& para)
     para.SetWeightsEmboss(weightsEmboss);
     Vector2f weightsEdl(FROSTED_WEIGHTS_EDL_X, FROSTED_WEIGHTS_EDL_Y);
     para.SetWeightsEdl(weightsEdl);
+    Vector2f weightPow(FROSTED_WEIGHT_POW_X, FROSTED_WEIGHT_POW_Y);
+    para.SetWeightPow(weightPow);
     Vector2f bgRates(FROSTED_BG_RATES_X, FROSTED_BG_RATES_Y);
     para.SetBgRates(bgRates);
     Vector3f bgKBS(FROSTED_BG_KBS_X, FROSTED_BG_KBS_Y, FROSTED_BG_KBS_Z);
@@ -726,6 +730,7 @@ static void VerifyFrostedGlassParaProperties(const FrostedGlassPara& para)
     EXPECT_EQ(Vector2f(FROSTED_BLUR_PARAMS_X, FROSTED_BLUR_PARAMS_Y), para.GetBlurParams());
     EXPECT_EQ(Vector2f(FROSTED_WEIGHTS_EMBOSS_X, FROSTED_WEIGHTS_EMBOSS_Y), para.GetWeightsEmboss());
     EXPECT_EQ(Vector2f(FROSTED_WEIGHTS_EDL_X, FROSTED_WEIGHTS_EDL_Y), para.GetWeightsEdl());
+    EXPECT_EQ(Vector2f(FROSTED_WEIGHT_POW_X, FROSTED_WEIGHT_POW_Y), para.GetWeightPow());
     EXPECT_EQ(Vector2f(FROSTED_BG_RATES_X, FROSTED_BG_RATES_Y), para.GetBgRates());
     EXPECT_EQ(Vector3f(FROSTED_BG_KBS_X, FROSTED_BG_KBS_Y, FROSTED_BG_KBS_Z), para.GetBgKBS());
     EXPECT_EQ(Vector3f(FROSTED_BG_POS_X, FROSTED_BG_POS_Y, FROSTED_BG_POS_Z), para.GetBgPos());

@@ -95,14 +95,8 @@ std::shared_ptr<RSLayer> RSSurfaceLayer::Create(RSLayerId rsLayerId,
         RS_LOGE("%{public}s context is nullptr", __func__);
         return nullptr;
     }
-    std::shared_ptr<RSLayer> layer = context->GetRSLayer(rsLayerId);
-    if (layer != nullptr) {
-        layer->SetRSLayerId(rsLayerId);
-        return layer;
-    }
-    layer = std::shared_ptr<RSSurfaceLayer>(new RSSurfaceLayer(rsLayerId, context));
-    context->AddRSLayer(layer);
-    return layer;
+    return context->GetOrCreateRSLayer(rsLayerId,
+        [context](RSLayerId layerId) { return std::shared_ptr<RSLayer>(new RSSurfaceLayer(layerId, context)); });
 }
 
 RSSurfaceLayer::RSSurfaceLayer(RSLayerId rsLayerId, std::shared_ptr<RSComposerContext> rsComposerContext)
@@ -220,7 +214,7 @@ void RSSurfaceLayer::SetZorder(int32_t zOrder)
 
 uint32_t RSSurfaceLayer::GetZorder() const
 {
-    return zOrder_;
+    return static_cast<uint32_t>(zOrder_);
 }
 
 void RSSurfaceLayer::SetType(const GraphicLayerType layerType)
@@ -857,6 +851,20 @@ void RSSurfaceLayer::SetDelegateMode(bool isDelegateMode)
     SetRSLayerCmd<RSRenderLayerDelegateModeCmd>(isDelegateMode);
 }
 
+bool RSSurfaceLayer::GetHdrLive() const
+{
+    return isHdrLive_;
+}
+
+void RSSurfaceLayer::SetHdrLive(bool isHdrLive)
+{
+    if (isHdrLive_ == isHdrLive) {
+        return;
+    }
+    isHdrLive_ = isHdrLive;
+    SetRSLayerCmd<RSRenderLayerHdrLiveCmd>(isHdrLive);
+}
+
 bool RSSurfaceLayer::IsAncoNative() const
 {
     static constexpr uint32_t ANCO_NATIVE_NODE_FLAG = static_cast<uint32_t>(AncoFlags::ANCO_NATIVE_NODE);
@@ -981,15 +989,19 @@ uint32_t RSSurfaceLayer::GetCycleBuffersNum() const
 
 void RSSurfaceLayer::SetSurfaceName(std::string surfaceName)
 {
-    if (surfaceName_ == surfaceName) {
-        return;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (surfaceName_ == surfaceName) {
+            return;
+        }
+        surfaceName_ = surfaceName;
     }
-    surfaceName_ = surfaceName;
     SetRSLayerCmd<RSRenderLayerSurfaceNameCmd>(surfaceName);
 }
 
 std::string RSSurfaceLayer::GetSurfaceName() const
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     return surfaceName_;
 }
 
@@ -1125,6 +1137,7 @@ void RSSurfaceLayer::Dump(std::string& result) const
         " Zorder = " + std::to_string(solidColorLayerProperty_.zOrder) + ", ";
     result += "useDeviceOffline" + std::to_string(useDeviceOffline_) + ", ";
     result += "ignoreAlpha" + std::to_string(ignoreAlpha_) + ", ";
+    result += "isHdrLive = " + std::to_string(isHdrLive_) + ", ";
     result += "ancoSrcRect = [" + std::to_string(ancoSrcRect_.x) + ", " + std::to_string(ancoSrcRect_.y) + ", " +
         std::to_string(ancoSrcRect_.w) + ", " + std::to_string(ancoSrcRect_.h) + "]" + ";\n";
 }

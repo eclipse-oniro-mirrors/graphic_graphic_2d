@@ -15,7 +15,8 @@
 #include <gtest/gtest.h>
 #include "vsync_distributor.h"
 #include "vsync_controller.h"
-#include "dvsync_lib_manager.h"
+#include "vsync_iconnection_token.h"
+#include "dvsync.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -1457,7 +1458,7 @@ HWTEST_F(VSyncDistributorTest, OnDVSyncEventTest001, Function | MediumTest| Leve
     VSyncMode vsyncMode = VSYNC_MODE_LTPO;
     uint32_t vsyncMaxRefreshRate = 120;
     vsyncDistributor->OnDVSyncEvent(now, period, refreshRate, vsyncMode, vsyncMaxRefreshRate);
-    if (DVSyncLibManager::Instance().IsInitialized()) {
+    if (vsyncDistributor->GetDVSync()->IsInitialized()) {
         ASSERT_EQ(vsyncDistributor->vsyncMode_, VSYNC_MODE_LTPO);
     } else {
         ASSERT_EQ(vsyncDistributor->vsyncMode_, VSYNC_MODE_LTPS);
@@ -1655,12 +1656,10 @@ HWTEST_F(VSyncDistributorTest, DVSyncCheckPreexecuteAndUpdateTsTest002, Function
     int64_t timestamp = 10000000;
     int64_t period = 8333333;
     int64_t vsyncCount = 1;
-    bool init = OHOS::Rosen::DVSyncLibManager::Instance().initialized_;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = false;
+    // Mock DVSync stays uninitialized, this covers the uninitialized path.
     sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
     vsyncDistributor->DVSyncCheckPreexecuteAndUpdateTs(conn, timestamp, period, vsyncCount);
     ASSERT_EQ(vsyncDistributor->isRs_, false);
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = init;
 }
 
 /*
@@ -2192,7 +2191,7 @@ HWTEST_F(VSyncDistributorTest, SetBufferInfoTest001, Function | MediumTest| Leve
     std::unordered_map<std::string, std::string> adaptiveConfigs;
     DVSyncFeatureParam dvsyncParam = { switchParams, bufferCountParams, adaptiveConfigs };
     sptr<VSyncDistributor> distributor = new VSyncDistributor(controller, "VSyncConnection", dvsyncParam);
-    distributor->InitDVSync(dvsyncParam);
+    distributor->InitDVSync();
 
     uint64_t id = 123;
     std::string name = "SetBufferInfoTest001";
@@ -2249,7 +2248,7 @@ HWTEST_F(VSyncDistributorTest, SetBufferInfoTest002, Function | MediumTest| Leve
     std::unordered_map<std::string, std::string> adaptiveConfigs;
     DVSyncFeatureParam dvsyncParam = { switchParams, bufferCountParams, adaptiveConfigs };
     sptr<VSyncDistributor> distributor = new VSyncDistributor(controller, "VSyncConnection", dvsyncParam);
-    distributor->InitDVSync(dvsyncParam);
+    distributor->InitDVSync();
 
     uint64_t id = 123;
     std::string name = "SetBufferInfoTest002";
@@ -2282,7 +2281,7 @@ HWTEST_F(VSyncDistributorTest, SetBufferInfoTest003, Function | MediumTest| Leve
     std::unordered_map<std::string, std::string> adaptiveConfigs;
     DVSyncFeatureParam dvsyncParam = { switchParams, bufferCountParams, adaptiveConfigs };
     sptr<VSyncDistributor> distributor = new VSyncDistributor(controller, "VSyncConnection", dvsyncParam);
-    distributor->InitDVSync(dvsyncParam);
+    distributor->InitDVSync();
 
     uint64_t id = 123;
     std::string name = "SetBufferInfoTest003";
@@ -2315,7 +2314,7 @@ HWTEST_F(VSyncDistributorTest, SetBufferInfoTest004, Function | MediumTest| Leve
     std::unordered_map<std::string, std::string> adaptiveConfigs;
     DVSyncFeatureParam dvsyncParam = { switchParams, bufferCountParams, adaptiveConfigs };
     sptr<VSyncDistributor> distributor = new VSyncDistributor(controller, "VSyncConnection", dvsyncParam);
-    distributor->InitDVSync(dvsyncParam);
+    distributor->InitDVSync();
 
     uint64_t id = 123;
     std::string name = "SetBufferInfoTest004";
@@ -2579,6 +2578,386 @@ HWTEST_F(VSyncDistributorTest, PostEventEagainRetryTest001, Function | MediumTes
     EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
 }
 
+/*
+* Function: TriggerRsFastConsumeRequestTest001
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test TriggerRsFastConsumeRequest with a null entry in connections_
+*/
+HWTEST_F(VSyncDistributorTest, TriggerRsFastConsumeRequestTest001, Function | MediumTest| Level3)
+{
+    vsyncDistributor->connections_.clear();
+    // a null entry covers the null-continue branch in the loop
+    vsyncDistributor->connections_.push_back(nullptr);
+    int64_t before = vsyncDistributor->lastNotifyTime_;
+    vsyncDistributor->TriggerRsFastConsumeRequest();
+    ASSERT_NE(vsyncDistributor->lastNotifyTime_, before); // lastNotifyTime_ refreshed to Now()
+    vsyncDistributor->connections_.clear();
+}
+
+/*
+* Function: TriggerRsFastConsumeRequestTest002
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test TriggerRsFastConsumeRequest resets negative rate_ to 0
+*/
+HWTEST_F(VSyncDistributorTest, TriggerRsFastConsumeRequestTest002, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_EQ(vsyncDistributor->AddConnection(conn), VSYNC_ERROR_OK);
+    conn->rate_ = -1; // negative, should be reset to 0
+    conn->triggerThisTime_ = false;
+    vsyncDistributor->TriggerRsFastConsumeRequest();
+    ASSERT_EQ(conn->rate_, 0);
+    ASSERT_EQ(conn->triggerThisTime_, true);
+    ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+}
+
+/*
+* Function: TriggerRsFastConsumeRequestTest003
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test TriggerRsFastConsumeRequest keeps non-negative rate_ unchanged
+*/
+HWTEST_F(VSyncDistributorTest, TriggerRsFastConsumeRequestTest003, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_EQ(vsyncDistributor->AddConnection(conn), VSYNC_ERROR_OK);
+    conn->rate_ = 2; // non-negative, should stay unchanged
+    conn->triggerThisTime_ = false;
+    vsyncDistributor->TriggerRsFastConsumeRequest();
+    ASSERT_EQ(conn->rate_, 2);
+    ASSERT_EQ(conn->triggerThisTime_, true);
+    ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+}
+
+
+/*
+ * Function: SetVSyncRate_DeadConnection
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVSyncRate returns API_FAILED when connection is dead
+ */
+HWTEST_F(VSyncDistributorTest, SetVSyncRate_DeadConnection, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    conn->isDead_ = true;
+    ASSERT_EQ(conn->SetVSyncRate(1), VSYNC_ERROR_API_FAILED);
+}
+
+/*
+ * Function: Destroy_NullDistributor
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test Destroy returns OK when distributor is null
+ */
+HWTEST_F(VSyncDistributorTest, Destroy_NullDistributor, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(nullptr, "test");
+    ASSERT_EQ(conn->Destroy(), VSYNC_ERROR_OK);
+}
+
+/*
+ * Function: CheckIsReadyByTime_NonRsAlwaysTrue
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test CheckIsReadyByTime returns true for non-RS connection
+ */
+HWTEST_F(VSyncDistributorTest, CheckIsReadyByTime_NonRsAlwaysTrue, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_EQ(conn->CheckIsReadyByTime(0), true);
+}
+
+/*
+ * Function: AddRequestVsyncTimestamp_Invalid
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test AddRequestVsyncTimestamp returns false for non-RS, non-positive timestamp and full queue
+ */
+HWTEST_F(VSyncDistributorTest, AddRequestVsyncTimestamp_Invalid, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> nonRs = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_EQ(nonRs->AddRequestVsyncTimestamp(100), false);
+
+    sptr<VSyncConnection> rs = new VSyncConnection(vsyncDistributor, "rs");
+    ASSERT_EQ(rs->AddRequestVsyncTimestamp(0), false);
+    ASSERT_EQ(rs->AddRequestVsyncTimestamp(-1), false);
+
+    for (uint32_t i = 0; i < 30; i++) {
+        ASSERT_EQ(rs->AddRequestVsyncTimestamp(static_cast<int64_t>(i + 1)), true);
+    }
+    ASSERT_EQ(rs->AddRequestVsyncTimestamp(31), false);
+}
+
+/*
+ * Function: RemoveTriggeredVsyncLocked_Multiple
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test RemoveTriggeredVsyncLocked removes multiple triggered timestamps
+ */
+HWTEST_F(VSyncDistributorTest, RemoveTriggeredVsyncLocked_Multiple, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "rs");
+    conn->AddRequestVsyncTimestamp(10);
+    conn->AddRequestVsyncTimestamp(20);
+    conn->AddRequestVsyncTimestamp(30);
+    conn->RemoveTriggeredVsyncLocked(25);
+    ASSERT_EQ(conn->requestVsyncTimestamp_.size(), 1u);
+    ASSERT_EQ(*(conn->requestVsyncTimestamp_.begin()), 30);
+}
+
+/*
+ * Function: SetUiDvsyncSwitch_DeadConnection
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetUiDvsyncSwitch returns API_FAILED when connection is dead
+ */
+HWTEST_F(VSyncDistributorTest, SetUiDvsyncSwitch_DeadConnection, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    conn->isDead_ = true;
+    ASSERT_EQ(conn->SetUiDvsyncSwitch(true), VSYNC_ERROR_API_FAILED);
+}
+
+/*
+ * Function: SetVsyncRateDiscountLTPS_SetsHighPriority
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVsyncRateDiscountLTPS updates high priority rate and triggers EnableVSync
+ */
+HWTEST_F(VSyncDistributorTest, SetVsyncRateDiscountLTPS_SetsHighPriority, Function | MediumTest | Level3)
+{
+    constexpr uint32_t pid = 1234;
+    sptr<VSyncConnection> conn =
+        new VSyncConnection(vsyncDistributor, "WM_1234", nullptr, static_cast<uint64_t>(pid) << 32, 0);
+    ASSERT_EQ(vsyncDistributor->AddConnection(conn, 0), VSYNC_ERROR_OK);
+    ASSERT_EQ(vsyncDistributor->SetVsyncRateDiscountLTPS(pid, "WM_1234", 2), VSYNC_ERROR_OK);
+    ASSERT_EQ(conn->highPriorityRate_, 2);
+    ASSERT_EQ(conn->highPriorityState_, true);
+    ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+}
+
+/*
+ * Function: OnDVSyncEvent_NotInitialized
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnDVSyncEvent returns immediately when DVSync is not initialized
+ */
+HWTEST_F(VSyncDistributorTest, OnDVSyncEvent_NotInitialized, Function | MediumTest | Level3)
+{
+    vsyncDistributor->OnDVSyncEvent(1000000, 8333333, 120, VSYNC_MODE_LTPO, 360);
+    SUCCEED();
+}
+
+/*
+ * Function: CheckThermalLimitAndUpdate_EnforcesLimit
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test CheckThermalLimitAndUpdate blocks rapid consecutive triggers
+ */
+HWTEST_F(VSyncDistributorTest, CheckThermalLimitAndUpdate_EnforcesLimit, Function | MediumTest | Level3)
+{
+    vsyncDistributor->SetThermalFrameRateLimit(10);
+    int64_t period = 8333333;
+    int64_t now = 1000000000;
+    ASSERT_EQ(vsyncDistributor->CheckThermalLimitAndUpdate(now, period), true);
+    ASSERT_EQ(vsyncDistributor->CheckThermalLimitAndUpdate(now + 1, period), false);
+    vsyncDistributor->SetThermalFrameRateLimit(0);
+}
+
+/*
+ * Function: SetBufferInfo_NotInitialized
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetBufferInfo returns immediately when DVSync is not initialized
+ */
+HWTEST_F(VSyncDistributorTest, SetBufferInfo_NotInitialized, Function | MediumTest | Level3)
+{
+    BufferInfo info = {};
+    vsyncDistributor->SetBufferInfo(info);
+    SUCCEED();
+}
+
+/*
+ * Function: SetBufferInfo_Urgent
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetBufferInfo returns early when bufferInfo.isUrgent is true
+ */
+HWTEST_F(VSyncDistributorTest, SetBufferInfo_Urgent, Function | MediumTest | Level3)
+{
+    BufferInfo info = {};
+    info.isUrgent = true;
+    vsyncDistributor->SetBufferInfo(info);
+    SUCCEED();
+}
+
+/*
+ * Function: ComputeActualPeriod_LTPSHighPriority
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test ComputeActualPeriod in LTPS mode with high priority state
+ */
+HWTEST_F(VSyncDistributorTest, ComputeActualPeriod_LTPSHighPriority, Function | MediumTest | Level3)
+{
+    sptr<VSyncConnection> con = new VSyncConnection(vsyncDistributor, "TestComputeActualPeriod");
+    con->highPriorityState_ = true;
+    con->highPriorityRate_ = 2;
+    int64_t period = 8333333;
+    int64_t actualPeriod = 0;
+    bool isDvsyncController = false;
+    VSyncMode savedMode = vsyncDistributor->vsyncMode_;
+    vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPS;
+    vsyncDistributor->ComputeActualPeriod(con, period, actualPeriod, isDvsyncController);
+    ASSERT_EQ(actualPeriod, period * 2);
+    vsyncDistributor->vsyncMode_ = savedMode;
+}
+
+HWTEST_F(VSyncDistributorTest, CheckThermalLimitAndUpdate_EdgeBranches, Function | MediumTest| Level3)
+{
+    vsyncDistributor->lastThermalTrigTime_ = 0; // shared fixture: start from a known baseline
+    vsyncDistributor->SetThermalFrameRateLimit(10);
+    // period <= 0 short-circuits the thermal body and always passes without touching the baseline.
+    ASSERT_EQ(vsyncDistributor->CheckThermalLimitAndUpdate(1000000000, 0), true);
+    ASSERT_EQ(vsyncDistributor->lastThermalTrigTime_, 0);
+    // First trigger records the baseline; a later trigger beyond the interval is not throttled.
+    int64_t period = 8333333;
+    ASSERT_EQ(vsyncDistributor->CheckThermalLimitAndUpdate(1000000000, period), true);
+    ASSERT_EQ(vsyncDistributor->CheckThermalLimitAndUpdate(2000000000, period), true);
+    vsyncDistributor->SetThermalFrameRateLimit(0);
+    vsyncDistributor->lastThermalTrigTime_ = 0; // shared fixture: reset throttle baseline
+}
+
+HWTEST_F(VSyncDistributorTest, CollectConns_LTPOAndLTPS, Function | MediumTest| Level3)
+{
+    auto savedConns = vsyncDistributor->connections_;
+    vsyncDistributor->connections_.clear();
+    auto savedMode = vsyncDistributor->vsyncMode_;
+
+    bool waitForVSync = false;
+    int64_t timestamp = 0;
+    std::vector<sptr<VSyncConnection>> conns;
+
+    vsyncDistributor->event_.timestamp = 12345;
+    vsyncDistributor->CollectConns(waitForVSync, timestamp, conns, true);
+    ASSERT_EQ(timestamp, 12345);
+    ASSERT_EQ(vsyncDistributor->event_.timestamp, 0);
+
+    vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPO;
+    vsyncDistributor->CollectConns(waitForVSync, timestamp, conns, false);
+    vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPS;
+    vsyncDistributor->CollectConns(waitForVSync, timestamp, conns, false);
+    ASSERT_TRUE(conns.empty());
+
+    vsyncDistributor->connections_ = savedConns;
+    vsyncDistributor->vsyncMode_ = savedMode;
+}
+
+HWTEST_F(VSyncDistributorTest, ConnectionGetScreenId, Function | MediumTest| Level3)
+{
+    uint64_t screenId = 0;
+    ASSERT_EQ(vsyncConnection->GetScreenId(screenId), VSYNC_ERROR_OK);
+    ASSERT_EQ(screenId, vsyncDistributor->GetScreenId());
+
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "NoDistributor");
+    conn->distributor_ = nullptr;
+    uint64_t nullScreenId = 0;
+    ASSERT_EQ(conn->GetScreenId(nullScreenId), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(nullScreenId, INVALID_SCREEN_ID);
+}
+
+HWTEST_F(VSyncDistributorTest, ConnectionIsRsConn, Function | MediumTest| Level3)
+{
+    // The constructor derives isRsConn_ from the connection name: only "rs" marks an RS connection.
+    sptr<VSyncConnection> normalConn = new VSyncConnection(vsyncDistributor, "NotRsConn");
+    ASSERT_FALSE(normalConn->isRsConn_);
+    sptr<VSyncConnection> rsConn = new VSyncConnection(vsyncDistributor, "rs");
+    ASSERT_TRUE(rsConn->isRsConn_);
+}
+
+HWTEST_F(VSyncDistributorTest, ConnectionMigrateToScreen, Function | MediumTest| Level3)
+{
+    // No agent attached: migration must fail early. The success path (agent present) is covered
+    // in vsync_manager_agent_test, which can instantiate a real agent. A freshly created
+    // connection has a null agent_ by default, so no SetAgent call is needed here.
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "Migrate");
+    ASSERT_EQ(conn->MigrateToScreen(1), VSYNC_ERROR_API_FAILED);
+}
+
+HWTEST_F(VSyncDistributorTest, ConnectionSetNativeDVSyncSwitch, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "NativeDVSync");
+
+    // Delegates to the distributor and returns OK.
+    ASSERT_EQ(conn->SetNativeDVSyncSwitch(true), VSYNC_ERROR_OK);
+
+    // Dead connection short-circuits.
+    conn->isDead_ = true;
+    ASSERT_EQ(conn->SetNativeDVSyncSwitch(true), VSYNC_ERROR_API_FAILED);
+    conn->isDead_ = false;
+
+    // Null distributor short-circuits.
+    conn->distributor_ = nullptr;
+    ASSERT_EQ(conn->SetNativeDVSyncSwitch(true), VSYNC_ERROR_NULLPTR);
+}
+
+HWTEST_F(VSyncDistributorTest, GetConnectionsByBindType_NullAndMatching, Function | MediumTest| Level3)
+{
+    auto savedConns = vsyncDistributor->connections_;
+    vsyncDistributor->connections_.clear();
+    vsyncDistributor->connections_.push_back(nullptr);
+
+    sptr<VSyncConnection> fixed = new VSyncConnection(vsyncDistributor, "fixedConn");
+    fixed->SetConnectionBindType(ConnectionBindType::FIXED_SCREEN);
+    sptr<VSyncConnection> floating = new VSyncConnection(vsyncDistributor, "floatingConn");
+    floating->SetConnectionBindType(ConnectionBindType::MAIN_SCREEN);
+    vsyncDistributor->connections_.push_back(fixed);
+    vsyncDistributor->connections_.push_back(floating);
+
+    auto fixedConns = vsyncDistributor->GetConnectionsByBindType(ConnectionBindType::FIXED_SCREEN);
+    ASSERT_EQ(fixedConns.size(), 1u);
+    ASSERT_EQ(fixedConns[0], fixed);
+    auto floatingConns = vsyncDistributor->GetConnectionsByBindType(ConnectionBindType::MAIN_SCREEN);
+    ASSERT_EQ(floatingConns.size(), 1u);
+    ASSERT_EQ(floatingConns[0], floating);
+
+    vsyncDistributor->connections_ = savedConns;
+}
+
+HWTEST_F(VSyncDistributorTest, NullDVSyncCtorBranch, Function | MediumTest| Level3)
+{
+    sptr<VSyncDistributor> distributor = new VSyncDistributor(vsyncController, "NullDVSync", 0, nullptr);
+    ASSERT_NE(distributor, nullptr);
+    ASSERT_EQ(distributor->GetDVSync(), nullptr);
+}
+
+HWTEST_F(VSyncDistributorTest, RegisterDeathRecipient_WithToken, Function | MediumTest| Level3)
+{
+    sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "DeathRecipient", token->AsObject());
+    ASSERT_FALSE(conn->deathRecipientRegistered_);
+    conn->RegisterDeathRecipient();
+    ASSERT_TRUE(conn->deathRecipientRegistered_);
+    // Second call is a no-op because the recipient is already registered.
+    conn->RegisterDeathRecipient();
+    ASSERT_TRUE(conn->deathRecipientRegistered_);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

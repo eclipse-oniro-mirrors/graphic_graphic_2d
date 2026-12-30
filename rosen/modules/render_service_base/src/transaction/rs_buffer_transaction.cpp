@@ -26,6 +26,7 @@
 #include "transaction/rs_ashmem_helper.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
+#include "rs_profiler.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -159,7 +160,7 @@ sptr<RSBufferTransaction> RSBufferTransaction::ReadFromMessageParcel(MessageParc
         return nullptr;
     }
     auto transaction = new RSBufferTransaction(buffer);
-    transaction->SetFence(SyncFence::ReadFromMessageParcel(parcel, readSafeFdFunc));
+    transaction->SetFence(RS_PROFILER_READ_SYNC_FENCE(parcel, readSafeFdFunc));
     int64_t uiTimestamp = 0;
     int64_t desiredPresentTimestamp = 0;
     bool isAutoTime = false;
@@ -190,6 +191,7 @@ GSError RSBufferTransaction::ReadTransactionConfigFromMessageParcel(MessageParce
     if (!parcel.ReadUint64(config.nodeId)) {
         return GSERROR_BINDER;
     }
+    RS_PROFILER_PATCH_NODE_ID(parcel, config.nodeId);
     if (!parcel.ReadBool(config.hasBuffer)) {
         return GSERROR_BINDER;
     }
@@ -359,7 +361,7 @@ GSError RSBufferTransaction::ReadTransactionInfoFromMessageParcel(MessageParcel&
     auto readSafeFdFunc = [](Parcel& parcel, std::function<int(Parcel&)> readFdDefaultFunc) -> int {
         return AshmemFdContainer::Instance().ReadSafeFd(parcel, readFdDefaultFunc);
     };
-    info.fence = SyncFence::ReadFromMessageParcel(parcel, readSafeFdFunc);
+    info.fence = RS_PROFILER_READ_SYNC_FENCE(parcel, readSafeFdFunc);
     info.uiTimestamp = parcel.ReadInt64();
     info.desiredPresentTimestamp = parcel.ReadInt64();
     info.isAutoTimestamp = parcel.ReadBool();

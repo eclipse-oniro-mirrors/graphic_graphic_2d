@@ -576,6 +576,92 @@ HWTEST_F(VsyncReceiverTest, OnReadable001, Function | MediumTest| Level3)
     rsReceiver->looper_ = nullptr;
     rsReceiver->fd_ = -1;
 }
+/*
+ * Function: Init_NullConnection
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test Init returns NULLPTR when connection is null
+ */
+HWTEST_F(VsyncReceiverTest, Init_NullConnection, Function | MediumTest | Level3)
+{
+    auto receiver = new VSyncReceiver(nullptr);
+    ASSERT_EQ(receiver->Init(), VSYNC_ERROR_NULLPTR);
+    delete receiver;
+}
+
+/*
+ * Function: MigrateToScreen_NullConnection
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test MigrateToScreen returns API_FAILED when connection is null
+ */
+HWTEST_F(VsyncReceiverTest, MigrateToScreen_NullConnection, Function | MediumTest | Level3)
+{
+    auto receiver = new VSyncReceiver(nullptr);
+    ASSERT_EQ(receiver->MigrateToScreen(100), VSYNC_ERROR_API_FAILED);
+    delete receiver;
+}
+
+/*
+ * Function: GetScreenId_NullConnection
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetScreenId returns API_FAILED and INVALID_SCREEN_ID when connection is null
+ */
+HWTEST_F(VsyncReceiverTest, GetScreenId_NullConnection, Function | MediumTest | Level3)
+{
+    auto receiver = new VSyncReceiver(nullptr);
+    uint64_t screenId = 12345;
+    ASSERT_EQ(receiver->GetScreenId(screenId), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(screenId, INVALID_SCREEN_ID);
+    delete receiver;
+}
+
+HWTEST_F(VsyncReceiverTest, CloseVsyncReceiverFd_AfterInit, Function | MediumTest| Level3)
+{
+    sptr<VSyncDistributor> distributor = new VSyncDistributor(vsyncController, "CloseReceiverFd");
+    sptr<VSyncConnection> connection = new VSyncConnection(distributor, "CloseReceiverFd");
+    auto receiver = new VSyncReceiver(connection);
+    ASSERT_EQ(receiver->Init(), VSYNC_ERROR_OK);
+    ASSERT_GE(receiver->GetFd(), 0);
+    receiver->CloseVsyncReceiverFd();
+    ASSERT_EQ(receiver->GetFd(), -1);
+    delete receiver;
+}
+
+HWTEST_F(VsyncReceiverTest, GetScreenId_ValidConnection, Function | MediumTest| Level3)
+{
+    sptr<VSyncDistributor> distributor = new VSyncDistributor(vsyncController, "GetScreenIdValid");
+    sptr<VSyncConnection> connection = new VSyncConnection(distributor, "GetScreenIdValid");
+    auto receiver = new VSyncReceiver(connection);
+    uint64_t screenId = 12345;
+    ASSERT_EQ(receiver->GetScreenId(screenId), VSYNC_ERROR_OK);
+    ASSERT_EQ(screenId, distributor->GetScreenId());
+    delete receiver;
+}
+
+HWTEST_F(VsyncReceiverTest, MigrateToScreen_NoAgent, Function | MediumTest| Level3)
+{
+    sptr<VSyncDistributor> distributor = new VSyncDistributor(vsyncController, "MigrateNoAgent");
+    sptr<VSyncConnection> connection = new VSyncConnection(distributor, "MigrateNoAgent");
+    auto receiver = new VSyncReceiver(connection);
+    ASSERT_EQ(receiver->MigrateToScreen(100), VSYNC_ERROR_API_FAILED);
+    delete receiver;
+}
+
+HWTEST_F(VsyncReceiverTest, SetNativeDVSyncSwitch_BeforeAndAfterInit, Function | MediumTest| Level3)
+{
+    sptr<VSyncDistributor> distributor = new VSyncDistributor(vsyncController, "NativeDVSyncSwitch");
+    sptr<VSyncConnection> connection = new VSyncConnection(distributor, "NativeDVSyncSwitch");
+    auto receiver = new VSyncReceiver(connection);
+    ASSERT_EQ(receiver->SetNativeDVSyncSwitch(true), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(receiver->Init(), VSYNC_ERROR_OK);
+    ASSERT_EQ(receiver->SetNativeDVSyncSwitch(true), VSYNC_ERROR_OK);
+    delete receiver;
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

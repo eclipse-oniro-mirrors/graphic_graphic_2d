@@ -16,7 +16,10 @@
 #include "gtest/gtest.h"
 #include "syspara/parameters.h"
 #include "drawable/rs_screen_render_node_drawable.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 #include "pipeline/rs_test_util.h"
+#include "params/rs_screen_render_params.h"
 #include "pipeline/render_thread/rs_uni_render_composer_adapter.h"
 #include "pipeline/main_thread/rs_uni_render_listener.h"
 #include "pipeline/rs_screen_render_node.h"
@@ -2671,5 +2674,379 @@ HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_DrawableNoInters
         delete buffer;
         buffer = nullptr;
     }
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ParamsNull001
+ * @tc.desc: Test CreateLiveDirectLayer when renderParams is nullptr
+ *           covers branch: params == nullptr → return nullptr (line 1261)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ParamsNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 100;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = nullptr;
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ChannelNull001
+ * @tc.desc: Test CreateLiveDirectLayer when GetLiveDirectChannel() returns nullptr
+ *           covers branch: channel == nullptr → return nullptr (line 1266)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ChannelNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 101;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    ASSERT_EQ(params->GetLiveDirectChannel(), nullptr);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ConsumerNull001
+ * @tc.desc: Test CreateLiveDirectLayer when channel set but consumer surface null (no Init())
+ *           covers branch: consumer == nullptr → return nullptr (line 1271)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ConsumerNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 102;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    params->liveDirectChannel_ = channel;
+    ASSERT_NE(params->GetLiveDirectChannel(), nullptr);
+    ASSERT_EQ(channel->GetConsumerSurface(), nullptr);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_AcquireBufferFail001
+ * @tc.desc: Test CreateLiveDirectLayer when channel Init'd but no buffer queued → AcquireBuffer fails
+ *           covers branch: buffer == nullptr → return nullptr (line 1275)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_AcquireBufferFail001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 1;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    ASSERT_NE(channel->GetConsumerSurface(), nullptr);
+
+    NodeId id = 103;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+    // No buffer queued → AcquireBuffer returns non-zero
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ComposerClientNull001
+ * @tc.desc: Test CreateLiveDirectLayer when composerClient_ is null (after acquiring buffer)
+ *           covers branch: composerClient_ == nullptr → return nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ComposerClientNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 1;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 104;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    composerAdapter_->composerClient_ = nullptr;
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_Success001
+ * @tc.desc: Test CreateLiveDirectLayer success path: valid channel + buffer + composerClient
+ *           covers success: layer created, transform set from config.rotation
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_Success001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 1;
+    config.rotation = 1; // ROTATE_90
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 105;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_NE(layer, nullptr);
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_Rotate270001
+ * @tc.desc: Test CreateLiveDirectLayer when config.rotation is GRAPHIC_ROTATE_270.
+ *           Covers the second condition of the if at rs_uni_render_composer_adapter.cpp line 1292:
+ *           the dstRect is swapped to {0, 0, bufferHeight, bufferWidth} and the layer transform
+ *           is set to GRAPHIC_ROTATE_270.
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_Rotate270001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    constexpr uint32_t bufferWidth = 128;
+    constexpr uint32_t bufferHeight = 64;
+    RSLiveDirectConfig config;
+    config.width = bufferWidth;
+    config.height = bufferHeight;
+    config.queueSize = 1;
+    config.rotation = static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_270);
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { static_cast<int32_t>(bufferWidth), static_cast<int32_t>(bufferHeight), 8,
+        GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = static_cast<int32_t>(bufferWidth),
+        .h = static_cast<int32_t>(bufferHeight) } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 111;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetTransform(), GraphicTransformType::GRAPHIC_ROTATE_270);
+    // ROTATE_270 swaps width/height into dstRect: {0, 0, bufferHeight, bufferWidth}.
+    const auto& layerSize = layer->GetLayerSize();
+    EXPECT_EQ(layerSize.x, 0);
+    EXPECT_EQ(layerSize.y, 0);
+    EXPECT_EQ(layerSize.w, static_cast<int32_t>(bufferHeight));
+    EXPECT_EQ(layerSize.h, static_cast<int32_t>(bufferWidth));
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_PreBuffer001
+ * @tc.desc: Test CreateLiveDirectLayer reuses existing layer with preBuffer set.
+ *           Two consecutive calls with the same drawable: the first creates the layer and sets
+ *           its buffer via SetComposeInfoToLayer; the second finds the existing layer (via
+ *           context->GetRSLayer) which now has GetBuffer() != nullptr, covering the preBuffer
+ *           branch at rs_uni_render_composer_adapter.cpp line 1300-1308.
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_PreBuffer001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    // queueSize = 2 so we can flush two buffers for two AcquireBuffer calls.
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 2;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(2);
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+
+    NodeId id = 110;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    // Flush first buffer and call CreateLiveDirectLayer: creates the layer, sets buffer.
+    sptr<SurfaceBuffer> buffer1;
+    sptr<SyncFence> reqFence1 = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg1 { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer1, reqFence1, reqCfg1), GSERROR_OK);
+    sptr<SyncFence> flushFence1 = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg1 = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer1, flushFence1, flushCfg1), GSERROR_OK);
+
+    auto layer1 = composerAdapter_->CreateLiveDirectLayer(drawable);
+    ASSERT_NE(layer1, nullptr);
+    ASSERT_NE(layer1->GetBuffer(), nullptr);
+
+    // Flush second buffer and call CreateLiveDirectLayer again: RSSurfaceLayer::Create
+    // finds the existing layer in context (same rsLayerId). The existing layer has
+    // GetBuffer() != nullptr, so the preBuffer branch (line 1300-1308) is entered.
+    sptr<SurfaceBuffer> buffer2;
+    sptr<SyncFence> reqFence2 = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg2 { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer2, reqFence2, reqCfg2), GSERROR_OK);
+    sptr<SyncFence> flushFence2 = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg2 = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer2, flushFence2, flushCfg2), GSERROR_OK);
+
+    auto layer2 = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_NE(layer2, nullptr);
+
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLayer_NeedRotationRestore001
+ * @tc.desc: Test CreateLayer when screenParams->NeedRotationRestore() is true
+ *           covers new branch: LayerRotate + SetNeedRotationRestore(false) inside CreateLayer
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLayer_NeedRotationRestore001, TestSize.Level2)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 106;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    screenDrawable->surfaceCreated_ = true;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    OHOS::sptr<SurfaceBuffer> cbuffer = new SurfaceBufferImpl();
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(cbuffer, acquireFence, {}, 0, bufferOwnerCount);
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("test-rotation");
+    surfaceHandler->SetConsumer(consumer);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
+    params->needRotationRestore_ = true;
+
+    RSLayerPtr layer = composerAdapter_->CreateLayer(*screenDrawable);
+    EXPECT_NE(layer, nullptr);
+    // LayerRotate called and flag cleared
+    EXPECT_FALSE(params->NeedRotationRestore());
+}
+
+/**
+ * @tc.name: CreateLayer_NeedRotationRestoreFalse001
+ * @tc.desc: Test CreateLayer when screenParams->NeedRotationRestore() is false (branch not taken)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLayer_NeedRotationRestoreFalse001, TestSize.Level2)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 107;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    screenDrawable->surfaceCreated_ = true;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    OHOS::sptr<SurfaceBuffer> cbuffer = new SurfaceBufferImpl();
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(cbuffer, acquireFence, {}, 0, bufferOwnerCount);
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("test-rotation-false");
+    surfaceHandler->SetConsumer(consumer);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
+    params->needRotationRestore_ = false;
+
+    RSLayerPtr layer = composerAdapter_->CreateLayer(*screenDrawable);
+    EXPECT_NE(layer, nullptr);
+    EXPECT_FALSE(params->NeedRotationRestore());
 }
 } // namespace

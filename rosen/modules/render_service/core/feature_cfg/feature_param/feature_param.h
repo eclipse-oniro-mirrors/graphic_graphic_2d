@@ -115,7 +115,7 @@ enum ParseErrCode {
 class FeatureParam {
 public:
     FeatureParam() = default;
-    ~FeatureParam() = default;
+    virtual ~FeatureParam() = default;
 
 private:
     void Init();

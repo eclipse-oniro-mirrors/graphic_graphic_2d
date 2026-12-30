@@ -27,6 +27,7 @@
 #include "ui/rs_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_ui_context.h"
+#include "common/rs_vector2.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -523,6 +524,342 @@ HWTEST_F(RSAnimationOthersClientTest, AnimationCallback, TestSize.Level1)
     event = AnimationCallbackEvent::LOGICALLY_FINISHED;
     res = rsNode->AnimationCallback(animationId, event);
     EXPECT_EQ(res, true);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorNullContext001
+ * @tc.desc: Verify state_ is NOT modified when rsUIContext is null in Start/Pause/Continue/Finish/Reverse
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorNullContext001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    // Expire the weak_ptr so rsUIContext_.lock() returns nullptr
+    animator->rsUIContext_.reset();
+
+    // StartAnimation: state_ = ACTIVE, context null → state_ should stay ACTIVE
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    auto ret = animator->StartAnimation();
+    // INVALID_CONTEXT = 4 per enum in .cpp
+    EXPECT_EQ(ret, 4);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::ACTIVE);
+
+    // PauseAnimation: state_ = RUNNING, context null → state_ should stay RUNNING
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    animator->PauseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // ContinueAnimation: state_ = PAUSED, context null → state_ should stay PAUSED
+    animator->state_ = RSInteractiveAnimationState::PAUSED;
+    animator->ContinueAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::PAUSED);
+
+    // FinishAnimation: state_ = RUNNING, context null → state_ should stay RUNNING
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    animator->FinishAnimation(RSInteractiveAnimationPosition::END);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // ReverseAnimation: state_ = PAUSED, context null → state_ should stay PAUSED
+    animator->state_ = RSInteractiveAnimationState::PAUSED;
+    animator->ReverseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::PAUSED);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorNormalPath001
+ * @tc.desc: Verify state_ is correctly set in normal path of Pause/Continue/Finish/Reverse
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorNormalPath001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    // PauseAnimation: state_ = RUNNING → state_ should become PAUSED
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    animator->PauseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::PAUSED);
+
+    // ContinueAnimation: state_ = PAUSED → state_ should become RUNNING
+    animator->ContinueAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // FinishAnimation(END): state_ = RUNNING → state_ should become INACTIVE
+    animator->FinishAnimation(RSInteractiveAnimationPosition::END);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::INACTIVE);
+
+    // ReverseAnimation: state_ = PAUSED → state_ should become RUNNING
+    animator->state_ = RSInteractiveAnimationState::PAUSED;
+    animator->ReverseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorWrongState001
+ * @tc.desc: Verify state_ is NOT modified and functions return early when state_ is wrong
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorWrongState001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    // StartAnimation: state_ = RUNNING (not ACTIVE) → should return INVALID_STATUS(1), state_ unchanged
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    auto ret = animator->StartAnimation();
+    EXPECT_EQ(ret, 1);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // PauseAnimation: state_ = ACTIVE (not RUNNING) → return, state_ unchanged
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    animator->PauseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::ACTIVE);
+
+    // ContinueAnimation: state_ = RUNNING (not PAUSED) → return, state_ unchanged
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    animator->ContinueAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // FinishAnimation: state_ = INACTIVE (not RUNNING/PAUSED) → return, state_ unchanged
+    animator->state_ = RSInteractiveAnimationState::INACTIVE;
+    animator->FinishAnimation(RSInteractiveAnimationPosition::END);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::INACTIVE);
+
+    // ReverseAnimation: state_ = RUNNING (not PAUSED) → return, state_ unchanged
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    animator->ReverseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorStartAnimation001
+ * @tc.desc: Verify StartAnimation returns INVALID_ANIMATIONS when animations_ is empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorStartAnimation001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+
+    auto ret = animator->StartAnimation();
+    EXPECT_EQ(ret, 2);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::ACTIVE);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorStartAnimation002
+ * @tc.desc: Verify StartAnimation normal path sets state_ to RUNNING with non-empty animations_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorStartAnimation002, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    animator->animations_.emplace_back(std::weak_ptr<RSAnimation>(), 0);
+
+    auto ret = animator->StartAnimation();
+    EXPECT_EQ(ret, 0);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorAddImplictAnimation001
+ * @tc.desc: Verify AddImplictAnimation returns 0 for invalid state, null context, zero duration, null callback
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorAddImplictAnimation001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    // Wrong state (RUNNING, not INACTIVE/ACTIVE)
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    auto callback = []() {};
+    EXPECT_EQ(animator->AddImplictAnimation(callback), 0u);
+
+    // Null context
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    animator->rsUIContext_.reset();
+    EXPECT_EQ(animator->AddImplictAnimation(callback), 0u);
+
+    // Restore context for remaining checks
+    animator->rsUIContext_ = uiContext;
+
+    // Zero duration
+    animator->timingProtocol_.SetDuration(0);
+    EXPECT_EQ(animator->AddImplictAnimation(callback), 0u);
+
+    // Null callback
+    animator->timingProtocol_.SetDuration(1000);
+    std::function<void()> nullCallback = nullptr;
+    EXPECT_EQ(animator->AddImplictAnimation(nullCallback), 0u);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorWithRealAnimation001
+ * @tc.desc: Verify for-loop branches covered with real animation and node in animations_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorWithRealAnimation001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    auto node = RSCanvasNode::Create(false, false, uiContext);
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    auto animation = std::make_shared<RSAnimationMock>(uiContext);
+    animation->SetDuration(300);
+    animator->animations_.emplace_back(animation, node->GetId());
+
+    // StartAnimation: covers for-loop, target&&animation true, IsUiAnimation check
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    auto ret = animator->StartAnimation();
+    EXPECT_EQ(ret, 0);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // PauseAnimation: covers for-loop, target&&animation true, InteractivePause
+    animator->PauseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::PAUSED);
+
+    // ContinueAnimation: covers for-loop, target&&animation true, InteractiveContinue
+    animator->ContinueAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // FinishAnimation(END): covers for-loop, target&&animation non-null, InteractiveFinish
+    animator->FinishAnimation(RSInteractiveAnimationPosition::END);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::INACTIVE);
+
+    // ReverseAnimation: covers for-loop, target&&animation true, InteractiveReverse
+    animator->state_ = RSInteractiveAnimationState::PAUSED;
+    animator->ReverseAnimation();
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::RUNNING);
+
+    // SetFraction: covers for-loop, target&&animation true, InteractiveSetFraction
+    animator->state_ = RSInteractiveAnimationState::PAUSED;
+    animator->SetFraction(0.5f);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::PAUSED);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorGetFraction001
+ * @tc.desc: Verify GetFraction returns 0.0f for wrong state and zero fractionAnimationId_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorGetFraction001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    // Wrong state (not PAUSED)
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    EXPECT_FLOAT_EQ(animator->GetFraction(), 0.0f);
+
+    // Correct state but fractionAnimationId_ == 0 (default)
+    animator->state_ = RSInteractiveAnimationState::PAUSED;
+    animator->fractionAnimationId_ = 0;
+    animator->fractionNodeId_ = 0;
+    EXPECT_FLOAT_EQ(animator->GetFraction(), 0.0f);
+
+    // fractionAnimationId_ non-zero: ExecuteSynchronousTask may fail without render service
+    animator->fractionAnimationId_ = 100;
+    animator->fractionNodeId_ = 200;
+    float fraction = animator->GetFraction();
+    EXPECT_FLOAT_EQ(fraction, 0.0f);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorAddAnimation001
+ * @tc.desc: Verify AddAnimation early returns for invalid state, null context, null callback
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorAddAnimation001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+
+    // Wrong state
+    animator->state_ = RSInteractiveAnimationState::RUNNING;
+    EXPECT_EQ(animator->AddAnimation([]() {}), 0u);
+
+    // Null context
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+    animator->rsUIContext_.reset();
+    EXPECT_EQ(animator->AddAnimation([]() {}), 0u);
+
+    // Restore context, null callback
+    animator->rsUIContext_ = uiContext;
+    std::function<void()> nullCallback = nullptr;
+    EXPECT_EQ(animator->AddAnimation(nullCallback), 0u);
+}
+
+/**
+ * @tc.name: InteractiveAnimatorAddImplictAnimationWithCapture001
+ * @tc.desc: Verify fractionAnimationId_ branch by injecting animation into implicitAnimations_ stack
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAnimationOthersClientTest, InteractiveAnimatorAddImplictAnimationWithCapture001, TestSize.Level1)
+{
+    auto uiContext = CreateRSUIContext();
+    auto node = RSCanvasNode::Create(false, false, uiContext);
+    RSAnimationTimingProtocol timingProtocol;
+    timingProtocol.SetDuration(1000);
+    RSAnimationTimingCurve timingCurve;
+    auto animator = RSInteractiveImplictAnimator::Create(uiContext, timingProtocol, timingCurve);
+    ASSERT_NE(animator, nullptr);
+    animator->state_ = RSInteractiveAnimationState::ACTIVE;
+
+    auto animation = std::make_shared<RSAnimationMock>(uiContext);
+    animation->SetDuration(300);
+    auto callback = [&uiContext, &animation, &node]() {
+        auto implicitAnimator = uiContext->GetRSImplicitAnimator();
+        if (implicitAnimator && !implicitAnimator->implicitAnimations_.empty()) {
+            implicitAnimator->implicitAnimations_.top().emplace_back(animation, node->GetId());
+        }
+    };
+    size_t count = animator->AddImplictAnimation(callback);
+    EXPECT_GT(count, 0u);
+    EXPECT_NE(animator->fractionAnimationId_, 0u);
+    EXPECT_EQ(animator->state_, RSInteractiveAnimationState::ACTIVE);
 }
 
 } // namespace Rosen

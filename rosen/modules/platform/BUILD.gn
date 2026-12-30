@@ -80,6 +80,7 @@ ohos_source_set("impl_eventhandler") {
 # hilog {{{
 ohos_source_set("hilog") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   if (current_os == "android" || current_os == "ios") {
     public_deps = hilog_deps
   } else {

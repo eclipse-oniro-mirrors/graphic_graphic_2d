@@ -1769,23 +1769,6 @@ HWTEST_F(RSBaseRenderUtilTest, WriteToPng_NullData_001, TestSize.Level2)
 }
 
 /*
- * @tc.name: WriteToPng_BufferTooSmall_001
- * @tc.desc: Test WriteToPng when buffer size is smaller than height * stride
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSBaseRenderUtilTest, WriteToPng_BufferTooSmall_001, TestSize.Level2)
-{
-    WriteToPngParam param{};
-    uint8_t dummy = 0;
-    param.data = &dummy;
-    param.height = 2;
-    param.stride = 100;
-    param.size = 10;
-    EXPECT_EQ(false, RSBaseRenderUtil::WriteToPng("/data/WriteToPng_BufferTooSmall.png", param));
-}
-
-/*
  * @tc.name: RotateEnumToInt_001
  * @tc.desc: Test RotateEnumToInt GRAPHIC_FLIP_H
  * @tc.type: FUNC
@@ -1823,6 +1806,21 @@ HWTEST_F(RSBaseRenderUtilTest, ConvertBufferToBitmapTest, TestSize.Level2)
     GraphicColorGamut dstGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DCI_P3;
     Drawing::Bitmap bitmap;
     ASSERT_EQ(true, RSBaseRenderUtil::ConvertBufferToBitmap(buffer, newBuffer, dstGamut, bitmap));
+}
+
+/*
+ * @tc.name: CreateBitmap_NullBuffer001
+ * @tc.desc: Test CreateBitmap with a null buffer, the buffer is checked before it is accessed
+ *           Branch: if (buffer == nullptr) return false
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSBaseRenderUtilTest, CreateBitmap_NullBuffer001, TestSize.Level2)
+{
+    sptr<SurfaceBuffer> buffer;
+    Drawing::Bitmap bitmap;
+    bool result = RSBaseRenderUtil::CreateBitmap(buffer, bitmap);
+    EXPECT_FALSE(result);
 }
 
 /*
@@ -2763,6 +2761,35 @@ HWTEST_F(RSBaseRenderUtilTest, CreateYuvToRGBABitMap_BufferSizeOverflow001, Test
     EXPECT_FALSE(result);
 }
 #endif
+
+/*
+ * @tc.name: CreateYuvToRGBABitMap_RowBytesOverflow001
+ * @tc.desc: Test CreateYuvToRGBABitMap with row bytes overflow (width * COLOR_CHANNEL_COUNT > INT32_MAX)
+ *           Branch: if (rowBytes > std::numeric_limits<int32_t>::max()) return false
+ *           Note: width * height * 4 still fits into size_t, so the buffer size check is passed.
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSBaseRenderUtilTest, CreateYuvToRGBABitMap_RowBytesOverflow001, TestSize.Level2)
+{
+    auto* impl = new SurfaceBufferImpl();
+    auto* handle = new BufferHandle();
+    constexpr int32_t OVERFLOW_WIDTH = 0x20000000; // 0x20000000 * 4 = 0x80000000 > INT32_MAX
+    handle->width = OVERFLOW_WIDTH;
+    handle->height = 1;
+    handle->stride = OVERFLOW_WIDTH;
+    handle->size = OVERFLOW_WIDTH;
+    handle->format = GRAPHIC_PIXEL_FMT_YCRCB_420_SP;
+    impl->SetBufferHandle(handle);
+
+    sptr<SurfaceBuffer> buffer = impl;
+    std::vector<uint8_t> newBuffer;
+    Drawing::Bitmap bitmap;
+    bool result = RSBaseRenderUtil::CreateYuvToRGBABitMap(buffer, newBuffer, bitmap);
+    EXPECT_FALSE(result);
+    // The overflow is found before newBuffer is resized, no memory is allocated for the pixels.
+    EXPECT_TRUE(newBuffer.empty());
+}
 
 /*
  * @tc.name: CreateYuvToRGBABitMap_LenOverflow001

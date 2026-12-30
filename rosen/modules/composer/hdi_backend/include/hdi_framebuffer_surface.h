@@ -49,6 +49,7 @@ public:
         sptr<SurfaceBuffer> &buffer, const sptr<SyncFence> &releaseFence);
     void ClearFrameBuffer();
     void Dump(std::string &result);
+    void UnRegisterConsumerListener();
 
 private:
     mutable std::mutex mutex_;

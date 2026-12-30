@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-#include <cinttypes>
 #include <cstdint>
 #include <message_parcel.h>
 #include <securec.h>
@@ -831,10 +830,13 @@ bool RSProfiler::MarshalPixelMap(Parcel& parcel, const std::shared_ptr<Media::Pi
 
     const bool profilerEnabled = RSSystemProperties::GetProfilerEnabled();
     const bool pixelCheckEnabled = RSSystemProperties::GetProfilerPixelCheckMode();
+    // PixelMapRecordParcel cannot unmarshal RGBA_F16, so F16 pixelmaps are recorded with the regular
+    // PixelMap::Marshalling layout and the replay side takes the PixelMap::StartUnmarshalling path.
+    const bool useRecordParcel = pixelCheckEnabled && (map->GetPixelFormat() != Media::PixelFormat::RGBA_F16);
     uint8_t flags = 0;
     if (profilerEnabled) {
         flags |= PIXELMAP_FLAG_PROFILER;
-        if (pixelCheckEnabled) {
+        if (useRecordParcel) {
             flags |= PIXELMAP_FLAG_PIXEL_CHECK;
         }
     }
@@ -862,7 +864,7 @@ bool RSProfiler::MarshalPixelMap(Parcel& parcel, const std::shared_ptr<Media::Pi
         return false;
     }
 
-    if (pixelCheckEnabled) {
+    if (useRecordParcel) {
         if (!Media::PixelMapRecordParcel::MarshallingPixelMapForRecord(parcel, *(map.get()))) {
             HRPE("MarshalPixelMap: Unable to marshal pixelmap for pixel check mode");
             return false;

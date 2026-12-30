@@ -38,7 +38,7 @@ bool WillOvershootImpl(float response, float dampingRatio, double initialOffset,
     // Determine whether the future speed direction will change by calculating the time of the extreme point.
     // For details, see EstimateDurationForCriticalDampedModel and EstimateDurationForOverDampedModel.
     double naturalAngularVelocity = 2.0 * FLOAT_PI / response;
-    if (ROSEN_EQ(dampingRatio, 1.0f)) {
+    if (ROSEN_EQ(dampingRatio, 1.0f, SPRING_DAMPING_RATIO_EPSILON)) {
         double tmpCoeff = initialVelocity + naturalAngularVelocity * initialOffset;
         if (ROSEN_EQ(tmpCoeff, 0.0, DOUBLE_NEAR_ZERO_THRESHOLD)) {
             return false;
@@ -135,8 +135,8 @@ void RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>::CalculateSpringParame
 template<>
 float RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>::EstimateDuration() const
 {
-    if (dampingRatio_ <= 0.0f || response_ <= 0.0f) {
-        ROSEN_LOGE("RSSpringModel::%{public}s, uninitialized spring model", __func__);
+    if (dampingRatio_ <= 0.0f || response_ <= 0.0f || coeffScale_ == nullptr || initialOffset_ == nullptr) {
+        ROSEN_LOGE("RSSpringModel::%{public}s, invalid params", __func__);
         return 0.0f;
     }
 
@@ -169,8 +169,8 @@ float RSSpringModel<std::shared_ptr<RSRenderPropertyBase>>::EstimateDuration() c
         }
         estimatedDuration = log(tempCoeffC / minimumAmplitude) * tempCoeffA;
     } else { // Over-damped
-        if (ROSEN_EQ(coeffDecay_, 0.0f) || ROSEN_EQ(coeffDecayAlt_, 0.0f)) {
-            ROSEN_LOGE("RSSpringModel::%{public}s, coeffDecay_ or coeffDecayAlt_ euqal zero.", __func__);
+        if (ROSEN_EQ(coeffDecay_, 0.0f) || ROSEN_EQ(coeffDecayAlt_, 0.0f) || coeffScaleAlt_ == nullptr) {
+            ROSEN_LOGE("RSSpringModel::%{public}s, invalid over-damped params", __func__);
             return 0.0f;
         }
         float coeffScaleAlt = coeffScaleAlt_->ToFloat();

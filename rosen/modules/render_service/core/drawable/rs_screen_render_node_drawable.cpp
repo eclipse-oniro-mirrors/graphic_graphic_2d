@@ -22,7 +22,11 @@
 
 #include "display_engine/rs_luminance_control.h"
 #include "feature/anco_manager/rs_anco_manager.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/hpae/rs_hpae_manager.h"
+#include "feature/livedirect/rs_live_direct_screen_helper.h"
 #include "feature/multi_screen/rs_multi_screen_util.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "graphic_feature_param_manager.h"
@@ -104,6 +108,8 @@
 #ifdef USE_PRIMITIVE
 #include "primitive/primitive_adapter.h"
 #endif
+
+#include "rs_profiler.h"
 
 namespace OHOS::Rosen::DrawableV2 {
 namespace {
@@ -448,7 +454,8 @@ bool RSScreenRenderNodeDrawable::CheckScreenNodeSkip(
             auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(drawable);
             auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
             // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr) {
+            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr &&
+                surfaceParams->GetIsHwcEnabledBySolidLayer()) {
                 RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: CheckScreenNodeSkip create solid color layer, "
                     "name:%s id:%" PRIu64, surfaceDrawable->GetName().c_str(), surfaceDrawable->GetId());
                 processor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
@@ -635,6 +642,15 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
         return false;
     }
     params = static_cast<RSScreenRenderParams*>(renderParams_.get());
+
+    // Handle live direct buffer lifecycle (surface release/rebuild)
+    RSLiveDirectScreenHelper::HandleBufferLifecycle(*this, *params);
+
+    // Live direct mode: skip normal rendering, layer is committed from listener callback
+    if (UNLIKELY(params->IsLiveDirectMode())) {
+        SetDrawSkipType(DrawSkipType::LIVE_DIRECT_MODE);
+        return false;
+    }
     if (params->GetChildDisplayCount() == 0) {
         SetDrawSkipType(DrawSkipType::NO_DISPLAY_NODE);
         return false;
@@ -821,6 +837,11 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
         }
     }
     RSUniRenderThread::Instance().SetEnableVisibleRect(false);
+
+    trace3dApi_ = RS_PROFILER_GET_TRACE3D_API();
+    if (UNLIKELY(trace3dApi_)) {
+        RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    }
 
     return true;
 }
@@ -1044,9 +1065,6 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     AutoDirtyTypesRestore autoDirtyTypesRestore(primListAdapter.get(), *this);
 #endif
 
-    auto& layerCacheManager = RSLayerCacheManager::Instance();
-    layerCacheManager.HandleLayerDrawables(*curCanvas_);
-
     curCanvas_->SetDrawnRegion(params->GetDrawnRegion());
     curCanvas_->SetTargetColorGamut(params->GetNewColorSpace());
     curCanvas_->SetScreenId(curDisplayScreenId_);
@@ -1064,6 +1082,10 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 #endif
     RSFilterCacheMemoryController::Instance().SetScreenRectInfo({0, 0, screenInfo.width, screenInfo.height});
     UpdateSurfaceDrawRegion(curCanvas_, params);
+
+    RS_TRACE_NAME("HandleLayerDrawables");
+    auto& layerCacheManager = RSLayerCacheManager::Instance();
+    layerCacheManager.HandleLayerDrawables(*curCanvas_);
 
 #ifdef USE_PRIMITIVE
     primListAdapter->PrimDrawResume();
@@ -1133,6 +1155,13 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
             // add post filter for TV overlay display conversion
             RSOverlayDisplayManager::Instance().PostProcFilter(*curCanvas_);
+#endif
+#ifdef RS_MULTI_DISPLAY_FEATURES
+            // Apply distortion correction only when the screen requires it in this frame
+            if (RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(curDisplayScreenId_)) {
+                RSDistortionCorrectionManager::Instance().ApplyDistortionCorrection(*curCanvas_,
+                    curDisplayScreenId_);
+            }
 #endif
             auto dirtyManager = GetSyncDirtyManager();
             const auto& activeRect = dirtyManager->GetActiveSurfaceRect();
@@ -1206,7 +1235,6 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     renderFrame->Flush();
     bufferGuard.SetAcquireFence(renderFrame->GetAcquireFence());
     RS_TRACE_END();
-
 #ifdef SUBTREE_PARALLEL_ENABLE
     // Wait for all sub threads process completely.
     RSParallelManager::Singleton().WaitUntilSubTreeFinish(curCanvas_);
@@ -1234,7 +1262,8 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         if (drawable->GetRenderParams()->GetHardwareEnabled()) {
             auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
             // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr) {
+            if (surfaceParams->GetSolidLayerEnabled() && surfaceParams->GetBuffer() == nullptr &&
+                surfaceParams->GetIsHwcEnabledBySolidLayer()) {
                 RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: CommitLayer create solid color layer, "
                     "name:%s id:%" PRIu64, surfaceDrawable->GetName().c_str(), surfaceDrawable->GetId());
                 processor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
@@ -1358,6 +1387,20 @@ bool RSScreenRenderNodeDrawable::CreateSurface(sptr<IBufferConsumerListener> lis
         surfaceHandler_->RegisterDeleteBufferListener(renderEngine->CreateBufferDeleteCallback());
     }
     return true;
+}
+
+void RSScreenRenderNodeDrawable::ForceReleaseSurface()
+{
+    if (!surfaceCreated_) {
+        return;
+    }
+    surface_ = nullptr;
+    if (surfaceHandler_ != nullptr) {
+        surfaceHandler_->SetConsumer(nullptr);
+    }
+    consumerListener_ = nullptr;
+    surfaceCreated_ = false;
+    RS_LOGI("RSScreenRenderNodeDrawable::ForceReleaseSurface success");
 }
 #endif
 

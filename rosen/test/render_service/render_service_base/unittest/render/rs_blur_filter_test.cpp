@@ -104,6 +104,7 @@ HWTEST_F(RSBlurFilterTest, ComposeTest, TestSize.Level1)
     float blurRadiusY = 1.0f;
     auto blurFilter1 = std::make_shared<RSBlurFilter>(blurRadiusX, blurRadiusY);
     auto blurFilter2 = std::make_shared<RSBlurFilter>(blurRadiusX, blurRadiusY);
+    EXPECT_EQ(blurFilter1->Compose(nullptr), nullptr);
     auto composedFilter = blurFilter1->Compose(blurFilter2);
     EXPECT_NE(composedFilter, nullptr);
 }

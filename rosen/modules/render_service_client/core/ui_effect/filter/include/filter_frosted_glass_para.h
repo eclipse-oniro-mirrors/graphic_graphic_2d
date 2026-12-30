@@ -73,6 +73,16 @@ public:
         return weightsEdl_;
     }
 
+    void SetWeightPow(Vector2f& weightPow)
+    {
+        weightPow_ = weightPow;
+    }
+
+    const Vector2f GetWeightPow() const
+    {
+        return weightPow_;
+    }
+
     void SetBgRates(Vector2f& bgRates)
     {
         bgRates_ = bgRates;
@@ -395,6 +405,7 @@ private:
     Vector2f blurParams_ = Vector2f(0.0f, 0.0f);
     Vector2f weightsEmboss_ = Vector2f(0.0f, 0.0f); // (envLight, sd)
     Vector2f weightsEdl_ = Vector2f(0.0f, 0.0f);
+    Vector2f weightPow_ = Vector2f(2.0f, 0.2f);
     // Background darken parameters
     Vector2f bgRates_ = Vector2f(0.0f, 0.0f);
     Vector3f bgKBS_ = Vector3f(0.0f, 0.0f, 0.0f);

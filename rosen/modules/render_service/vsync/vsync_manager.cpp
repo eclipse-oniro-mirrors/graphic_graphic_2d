@@ -14,6 +14,8 @@
  */
 
 #include "vsync_manager.h"
+#include "dvsync.h"
+#include "vsync_utils.h"
 #include "pipeline/rs_uni_render_judgement.h"
 
 namespace OHOS {
@@ -46,7 +48,7 @@ bool RSVsyncManager::VsyncComponentInit(bool isMultiProcessMode)
     if (screenManager_ == nullptr) {
         return false;
     }
-    vsyncGenerator_ = CreateVSyncGenerator();
+    vsyncGenerator_ = impl::VSyncGenerator::GetInstance();
     // The offset needs to be set
     int64_t offset = 0;
     if (!HgmCore::Instance().GetLtpoEnabled()) {
@@ -60,7 +62,8 @@ bool RSVsyncManager::VsyncComponentInit(bool isMultiProcessMode)
         appVSyncController_ = new VSyncController(vsyncGenerator_, 0);
         vsyncGenerator_->SetVSyncMode(VSYNC_MODE_LTPO);
     }
-    vsyncSampler_ = CreateVSyncSampler();
+    vsyncSampler_ = impl::VSyncSampler::GetInstance();
+    vsyncGenerator_->SetOnClearAllSamples(vsyncSampler_->CreateClearAllSamplesCallback());
     vsyncSampler_->RegUpdateVsyncEnabledScreenIdCallback([this](uint64_t vsyncEnabledScreenId) -> bool {
        return this->screenManager_->UpdateVsyncEnabledScreenId(vsyncEnabledScreenId);
     });
@@ -71,7 +74,7 @@ bool RSVsyncManager::VsyncComponentInit(bool isMultiProcessMode)
     });
 
     vsyncSampler_->RegUpdateFoldScreenConnectStatusLockedCallback([this](uint64_t screenId, bool connected) {
-        return this->screenManager_->UpdateFoldScreenConnectStatusLocked(screenId, connected);
+        return this->screenManager_->UpdateFoldScreenConnectStatus(screenId, connected);
     });
 
     vsyncSampler_->RegSetScreenVsyncEnableByIdCallback([this](
@@ -83,14 +86,17 @@ bool RSVsyncManager::VsyncComponentInit(bool isMultiProcessMode)
         return this->screenManager_->GetScreenVsyncEnableById(vsyncEnabledScreenId);
     });
 
-    DVSyncFeatureParam dvsyncParam = InitDVSyncParams(isMultiProcessMode);
-    rsVSyncDistributor_ = new VSyncDistributor(rsVSyncController_, "rs", dvsyncParam);
-    rsVSyncDistributor_->InitDVSync(dvsyncParam);
-    appVSyncDistributor_ = new VSyncDistributor(appVSyncController_, "app", dvsyncParam);
-    appVSyncDistributor_->InitDVSync(dvsyncParam);
+    DVSyncFeatureParam dvsyncParam = RSVsyncUtils::InitDVSyncParams(isMultiProcessMode);
+    auto dvsync = sptr<DVSync>::MakeSptr(dvsyncParam);
+    rsVSyncDistributor_ = new VSyncDistributor(rsVSyncController_, "rs", INVALID_SCREEN_ID, dvsync);
+    appVSyncDistributor_ = new VSyncDistributor(appVSyncController_, "app", INVALID_SCREEN_ID, dvsync);
+    rsVSyncDistributor_->InitDVSync();
+    appVSyncDistributor_->InitDVSync();
     vsyncGenerator_->SetRSDistributor(rsVSyncDistributor_);
     vsyncGenerator_->SetAppDistributor(appVSyncDistributor_);
+    vsyncGenerator_->SetDVSync(dvsync);
     rsVsyncManagerAgent_ = new RSVsyncManagerAgent(vsyncGenerator_, rsVSyncDistributor_, appVSyncDistributor_);
+    rsVsyncManagerAgent_->Initialize(this);
     return true;
 }
 
@@ -126,7 +132,7 @@ void RSVsyncManager::OnScreenDisconnected(ScreenId screenId, std::shared_ptr<App
     }
 }
 
-void RSVsyncManager::OnScreenPropertyChanged(ScreenId id, ScreenPropertyType type,
+void RSVsyncManager::OnScreenPropertyChanged(ScreenId screenId, ScreenPropertyType type,
     const sptr<ScreenPropertyBase>& property, std::shared_ptr<AppExecFwk::EventHandler> handler, bool isFoldScreen)
 {
     if (type == ScreenPropertyType::POWER_STATUS) {
@@ -136,17 +142,17 @@ void RSVsyncManager::OnScreenPropertyChanged(ScreenId id, ScreenPropertyType typ
         }
         auto status = static_cast<ScreenPowerStatus>(prop->Get());
         if (vsyncSampler_ != nullptr) {
-            vsyncSampler_->ProcessVSyncScreenIdWhilePowerStatusChanged(id, status, handler, isFoldScreen);
+            vsyncSampler_->ProcessVSyncScreenIdWhilePowerStatusChanged(screenId, status, handler, isFoldScreen);
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (rsVSyncDistributor_ == nullptr) {
                 return;
             }
-            auto it = physicalScreens_.find(id);
+            auto it = physicalScreens_.find(screenId);
             if (status == ScreenPowerStatus::POWER_STATUS_ON) {
                 if (it == physicalScreens_.end()) {
-                    physicalScreens_.insert(id);
+                    physicalScreens_.insert(screenId);
                     rsVSyncDistributor_->SetPhysicalScreenNum(physicalScreens_.size());
                 }
             } else if (status == ScreenPowerStatus::POWER_STATUS_OFF) {
@@ -159,16 +165,19 @@ void RSVsyncManager::OnScreenPropertyChanged(ScreenId id, ScreenPropertyType typ
     }
 }
 
-VsyncError RSVsyncManager::AddRSVsyncConnection(const sptr<VSyncConnection>& connection)
+VsyncError RSVsyncManager::AddRSVsyncConnection(const sptr<VSyncConnection>& connection, ScreenId screenId)
 {
+    (void)screenId;
     if (rsVSyncDistributor_ != nullptr) {
         return rsVSyncDistributor_->AddConnection(connection);
     }
     return VSYNC_ERROR_NULLPTR;
 }
 
-sptr<VSyncConnection> RSVsyncManager::CreateRSVSyncConnection(std::string name, const sptr<IRemoteObject>& token)
+sptr<VSyncConnection> RSVsyncManager::CreateRSVSyncConnection(std::string name, const sptr<IRemoteObject>& token,
+    ScreenId screenId)
 {
+    (void)screenId;
     auto conn = new VSyncConnection(rsVSyncDistributor_, name, token);
     return conn;
 }
@@ -189,62 +198,45 @@ uint64_t RSVsyncManager::JudgeVSyncEnabledScreenWhileHotPlug(ScreenId screenId, 
     return INVALID_SCREEN_ID;
 }
 
-sptr<RSVsyncManagerAgent> RSVsyncManager::GetVsyncManagerAgent()
+sptr<IVSyncManagerAgent> RSVsyncManager::GetVsyncManagerAgent()
 {
     return rsVsyncManagerAgent_;
 }
 
-sptr<VSyncDistributor> RSVsyncManager::GetVsyncAppDistributor()
+sptr<VSyncDistributor> RSVsyncManager::GetVsyncAppDistributor(ScreenId screenId)
 {
+    (void)screenId;
     return appVSyncDistributor_;
 }
 
-sptr<VSyncDistributor> RSVsyncManager::GetVsyncRSDistributor()
+sptr<VSyncDistributor> RSVsyncManager::GetVsyncRSDistributor(ScreenId screenId)
 {
+    (void)screenId;
     return rsVSyncDistributor_;
 }
 
-sptr<VSyncGenerator> RSVsyncManager::GetVsyncGenerator()
+sptr<VSyncGenerator> RSVsyncManager::GetVsyncGenerator(ScreenId screenId)
 {
+    (void)screenId;
     return vsyncGenerator_;
 }
 
-sptr<VSyncController> RSVsyncManager::GetVsyncRSController()
+sptr<VSyncController> RSVsyncManager::GetVsyncRSController(ScreenId screenId)
 {
+    (void)screenId;
     return rsVSyncController_;
 }
 
-sptr<VSyncController> RSVsyncManager::GetVsyncAppController()
+sptr<VSyncController> RSVsyncManager::GetVsyncAppController(ScreenId screenId)
 {
+    (void)screenId;
     return appVSyncController_;
 }
 
-sptr<VSyncSampler> RSVsyncManager::GetVsyncSampler()
+sptr<VSyncSampler> RSVsyncManager::GetVsyncSampler(ScreenId screenId)
 {
+    (void)screenId;
     return vsyncSampler_;
-}
-
-DVSyncFeatureParam RSVsyncManager::InitDVSyncParams(bool isMultiProcessMode)
-{
-    std::vector<bool> switchParams = {
-        DVSyncParam::IsDVSyncEnable() && !isMultiProcessMode,
-        DVSyncParam::IsUiDVSyncEnable() && !isMultiProcessMode,
-        DVSyncParam::IsNativeDVSyncEnable() && !isMultiProcessMode,
-        DVSyncParam::IsAdaptiveDVSyncEnable() && !isMultiProcessMode,
-    };
-    std::vector<uint32_t> bufferCountParams = {
-        DVSyncParam::GetUiBufferCount(),
-        DVSyncParam::GetRsBufferCount(),
-        DVSyncParam::GetNativeBufferCount(),
-        DVSyncParam::GetWebBufferCount(),
-    };
-    auto adaptiveConfigs = DVSyncParam::GetAdaptiveConfig();
-    DVSyncFeatureParam dvsyncParam = {
-        std::move(switchParams),
-        std::move(bufferCountParams),
-        std::move(adaptiveConfigs)
-    };
-    return dvsyncParam;
 }
 } // namespace Rosen
 } // namespace OHOS

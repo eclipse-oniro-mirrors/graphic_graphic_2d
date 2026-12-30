@@ -131,6 +131,9 @@ uint32_t ColorPickerCommon::GetHighestSaturationColor(ColorManager::Color& color
             return errorCode;
         }
         errorCode = thisColorPicker->nativeColorPicker_->GetHighestSaturationColor(color);
+    } else {
+        EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty ColorPicker");
+        errorCode = ERROR;
     }
     return errorCode;
 }
@@ -166,6 +169,9 @@ bool ColorPickerCommon::IsBlackOrWhiteOrGrayColor(uint32_t color, uint32_t& erro
             return rst;
         }
         rst = thisColorPicker->nativeColorPicker_->IsBlackOrWhiteOrGrayColor(color);
+    } else {
+        EFFECT_LOG_E("[ColorPickerCommon]IsBlackOrWhiteOrGrayColor, empty ColorPicker");
+        errorCode = ERROR;
     }
     return rst;
 }

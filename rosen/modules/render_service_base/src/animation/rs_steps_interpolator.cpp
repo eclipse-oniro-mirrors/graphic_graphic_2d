@@ -22,6 +22,8 @@
 
 namespace OHOS {
 namespace Rosen {
+static constexpr int32_t MAX_STEPS = 100000;
+
 StepsCurvePosition SafeCastStepsCurvePosition(int32_t val, StepsCurvePosition defaultVal)
 {
     if (val < 0 || val > static_cast<int32_t>(StepsCurvePosition::END)) {
@@ -32,11 +34,11 @@ StepsCurvePosition SafeCastStepsCurvePosition(int32_t val, StepsCurvePosition de
 }
 
 RSStepsInterpolator::RSStepsInterpolator(int32_t steps, StepsCurvePosition position)
-    : steps_(steps <= 0 ? 1 : steps), position_(position)
+    : steps_(steps <= 0 ? 1 : std::min(steps, MAX_STEPS)), position_(position)
 {}
 
 RSStepsInterpolator::RSStepsInterpolator(uint64_t id, int32_t steps, StepsCurvePosition position)
-    : RSInterpolator(id), steps_(steps <= 0 ? 1 : steps), position_(position)
+    : RSInterpolator(id), steps_(steps <= 0 ? 1 : std::min(steps, MAX_STEPS)), position_(position)
 {}
 
 float RSStepsInterpolator::InterpolateImpl(float fraction) const

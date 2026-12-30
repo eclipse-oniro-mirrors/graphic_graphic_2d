@@ -95,7 +95,7 @@ HWTEST_F(RSLightUpEffectFilterTest, GetDescriptionTest001, TestSize.Level1)
 
 /**
  * @tc.name: ComposeTest
- * @tc.desc:
+ * @tc.desc: Verify Compose returns nullptr for null input and composes valid filters
  * @tc.type:FUNC
  */
 HWTEST_F(RSLightUpEffectFilterTest, ComposeTest, TestSize.Level1)
@@ -103,6 +103,7 @@ HWTEST_F(RSLightUpEffectFilterTest, ComposeTest, TestSize.Level1)
     float lightUpDegree = 1.0f;
     auto filter = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
     auto filter_ = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
+    EXPECT_EQ(filter->Compose(nullptr), nullptr);
     EXPECT_NE(filter->Compose(filter_), nullptr);
 }
 

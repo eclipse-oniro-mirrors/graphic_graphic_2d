@@ -72,6 +72,7 @@ class RSModifier;
 class RSForegroundFilterModifier;
 class RSBackgroundFilterModifier;
 }
+
 class RSFilter;
 class RSImage;
 class RSMask;
@@ -200,7 +201,7 @@ protected:
     virtual void RemovePathAnimation() {}
 
     virtual void UpdateShowingValue(const std::shared_ptr<const RSRenderPropertyBase>& property) {}
-    
+
     void AttachModifier(const std::shared_ptr<ModifierNG::RSModifier>& modifier)
     {
         modifierNG_ = modifier;
@@ -354,7 +355,6 @@ template<>
 struct RSRenderPropertyTraits<std::shared_ptr<RSNGBlenderBase>> {
     using Type = RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>;
 };
-
 
 // Helper class to deduce the property type
 template<typename T>
@@ -735,7 +735,7 @@ public:
      * @param timingProtocol The protocol specifying the timing parameters for the animation (e.g., duration, delay).
      * @param timingCurve The curve defining the pacing of the animation (e.g., linear, ease-in, custom).
      * @param targetValue The target value to animate to, wrapped in a shared pointer to RSPropertyBase.
-     * @param velocity (Optional) The initial velocity for the animation, wrapped in a shared pointer to RSAnimatableProperty<T>.
+     * @param velocity (Optional) The initial velocity for the animation.
      * @param finishCallback (Optional) A callback function to be invoked when the animation finishes.
      * @param repeatCallback (Optional) A callback function to be invoked when the animation repeats.
      * @return std::vector<std::shared_ptr<RSAnimation>> A vector of shared pointers to the created RSAnimation objects.
@@ -949,8 +949,8 @@ private:
     }
 
     friend class RSPropertyAnimation;
-    friend class ModifierNG::RSCustomModifier;
     friend class RSPathAnimation;
+    friend class ModifierNG::RSCustomModifier;
     friend class RSNGEffectUtils;
 };
 

@@ -86,8 +86,8 @@ void RSScreenPreprocessor::OnHwcEvent(uint32_t deviceId, uint32_t eventId,
 
 void RSScreenPreprocessor::OnScreenVBlankIdle(uint32_t devId, uint64_t ns, void* data)
 {
-    RS_TRACE_NAME_FMT("OnScreenVBlankIdle devId:%u, ns:%u", devId, ns);
-    CreateVSyncSampler()->StartSample(true);
+    RS_TRACE_NAME_FMT("OnScreenVBlankIdle devId:%u, ns:%" PRIu64, devId, ns);
+    CreateVSyncSampler(ToScreenId(devId))->StartSample(true);
     RSScreenPreprocessor* processor = static_cast<RSScreenPreprocessor*>(data);
     if (processor == nullptr) {
         RS_LOGE("%{public}s: processor is nullptr", __func__);

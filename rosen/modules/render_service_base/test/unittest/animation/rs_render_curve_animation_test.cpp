@@ -1244,5 +1244,109 @@ HWTEST_F(RSRenderCurveAnimationTest, GetType001, TestSize.Level1)
     EXPECT_EQ(renderCurveAnimation->GetType(), RSRenderAnimationType::CURVE_ANIMATION);
 }
 
+/**
+ * @tc.name: ParseParamNullCheck001
+ * @tc.desc: Verify ParseParam returns false when startValue_ is null (INVALID property type)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderCurveAnimationTest, ParseParamNullCheck001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSRenderCurveAnimationTest ParseParamNullCheck001 start";
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+
+    Parcel parcel;
+    EXPECT_TRUE(parcel.WriteUint64(ANIMATION_ID));
+    EXPECT_TRUE(parcel.WriteInt32(300));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteFloat(1.0f));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteBool(false));
+    EXPECT_TRUE(parcel.WriteBool(false));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteBool(false));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+    EXPECT_TRUE(parcel.WriteUint64(0));
+    EXPECT_TRUE(parcel.WriteUint64(PROPERTY_ID));
+    bool isAdditive = false;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, isAdditive));
+    RSPropertyType invalidType = RSPropertyType::INVALID;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, invalidType));
+
+    auto animation = std::make_shared<RSRenderCurveAnimation>();
+    EXPECT_FALSE(animation->ParseParam(parcel));
+    EXPECT_EQ(animation->startValue_, nullptr);
+
+    GTEST_LOG_(INFO) << "RSRenderCurveAnimationTest ParseParamNullCheck001 end";
+}
+
+/**
+ * @tc.name: ParseParamNullCheck002
+ * @tc.desc: Verify ParseParam returns false when endValue_ is null (INVALID property type)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderCurveAnimationTest, ParseParamNullCheck002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSRenderCurveAnimationTest ParseParamNullCheck002 start";
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+    auto anim = std::make_shared<RSRenderCurveAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property, property, property);
+    anim->SetInterpolator(std::make_shared<LinearInterpolator>());
+
+    // Marshal only up to startValue_ (no endValue_) to cause endValue_ unmarshalling failure
+    Parcel parcel;
+    EXPECT_TRUE(anim->RSRenderPropertyAnimation::Marshalling(parcel));
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, anim->startValue_));
+
+    auto animation = std::make_shared<RSRenderCurveAnimation>();
+    // Ensure unmarshalling funcs are registered (may be empty in minimal test environment)
+    if (RSRenderPropertyBase::UnmarshallingFuncs_.empty()) {
+        uint16_t key = static_cast<uint16_t>(true) << 8 | static_cast<uint16_t>(RSPropertyType::FLOAT);
+        RSRenderPropertyBase::UnmarshallingFuncs_[key] =
+            &RSRenderAnimatableProperty<float>::OnUnmarshalling;
+    }
+    EXPECT_FALSE(animation->ParseParam(parcel));
+    EXPECT_EQ(animation->endValue_, nullptr);
+    EXPECT_NE(animation->startValue_, nullptr);
+
+    GTEST_LOG_(INFO) << "RSRenderCurveAnimationTest ParseParamNullCheck002 end";
+}
+
+/**
+ * @tc.name: ParseParamNullCheck003
+ * @tc.desc: Verify ParseParam reaches line 349 null check when startValue_/endValue_ are INVALID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderCurveAnimationTest, ParseParamNullCheck003, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+    auto anim = std::make_shared<RSRenderCurveAnimation>(
+        ANIMATION_ID, PROPERTY_ID, property, property, property);
+    anim->SetInterpolator(std::make_shared<LinearInterpolator>());
+
+    if (RSRenderPropertyBase::UnmarshallingFuncs_.empty()) {
+        uint16_t key = static_cast<uint16_t>(true) << 8 | static_cast<uint16_t>(RSPropertyType::FLOAT);
+        RSRenderPropertyBase::UnmarshallingFuncs_[key] =
+            &RSRenderAnimatableProperty<float>::OnUnmarshalling;
+    }
+
+    // Marshal base class only (up to originValue_), then write INVALID for startValue_/endValue_
+    Parcel parcel;
+    EXPECT_TRUE(anim->RSRenderPropertyAnimation::Marshalling(parcel));
+    RSPropertyType invalidType = RSPropertyType::INVALID;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, invalidType)); // startValue_
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, invalidType)); // endValue_
+
+    auto animation = std::make_shared<RSRenderCurveAnimation>();
+    EXPECT_FALSE(animation->ParseParam(parcel));
+    EXPECT_NE(animation->originValue_, nullptr);
+    EXPECT_EQ(animation->startValue_, nullptr);
+    EXPECT_EQ(animation->endValue_, nullptr);
+
+    GTEST_LOG_(INFO) << "RSRenderCurveAnimationTest ParseParamNullCheck003 end";
+}
+
 } // namespace Rosen
 } // namespace OHOS

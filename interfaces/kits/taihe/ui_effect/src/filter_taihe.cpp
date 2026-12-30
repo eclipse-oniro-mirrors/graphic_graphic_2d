@@ -14,13 +14,17 @@
  */
 
 #include "filter_taihe.h"
+#include <algorithm>
 #include <cstdint>
+#include <cfloat>
+#include <cmath>
 
 #include "effect/include/blender.h"
 #include "effect/include/brightness_blender.h"
 #include "ui_effect_taihe_utils.h"
 #include "stdexcept"
 #include "mask_taihe.h"
+#include "pixel_map_taihe.h"
 
 using namespace ANI::UIEffect;
 
@@ -229,6 +233,8 @@ Filter FilterImpl::DirectionLight(uintptr_t direction, ::ohos::graphics::uiEffec
     }
     OHOS::Rosen::Vector4f lightColor = OHOS::Rosen::Vector4f(color.red, color.green, color.blue, color.alpha);
     para->SetLightColor(lightColor);
+    float lightIntensity = ClampDoubleToFloat(intensity);
+    para->SetLightIntensity(lightIntensity < 0.f ? 0.f : lightIntensity);
     if (mask.has_value()) {
         MaskImpl* maskImpl = reinterpret_cast<MaskImpl*>(mask.value()->GetImplPtr());
         if (maskImpl && maskImpl->GetNativePtr()) {
@@ -248,6 +254,11 @@ bool FilterImpl::GetFractionStops(
 {
     if (env == nullptr) {
         UIEFFECT_LOG_E("call GetFractionStops failed, env is nullptr");
+        return false;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(reinterpret_cast<ani_ref>(arrayObj), &isUndefined) != ANI_OK || isUndefined) {
+        UIEFFECT_LOG_E("call GetFractionStops failed, fractionStops is undefined");
         return false;
     }
     ani_size len = 0;
@@ -287,7 +298,8 @@ Filter FilterImpl::RadiusGradientBlur(double value, uintptr_t options)
     }
 
     auto para = std::make_shared<OHOS::Rosen::RadiusGradientBlurPara>();
-    para->SetBlurRadius(value);
+    float blurRadius = ClampDoubleToFloat(value);
+    para->SetBlurRadius(blurRadius);
 
     ani_env *env = get_env();
     ani_object ani_obj = reinterpret_cast<ani_object>(options);
@@ -651,6 +663,29 @@ Filter FilterImpl::MapColorByBrightness(
     nativeFilter_->AddPara(para);
     auto filter = nativeFilter_;
     return make_holder<FilterImpl, Filter>(std::move(filter));
+}
+
+Filter FilterImpl::Emboss(ohos::multimedia::image::image::weak::PixelMap picture, double outlineWidth,
+    ::ohos::graphics::uiEffect::uiEffect::EmbossParam const& embossParam)
+{
+    if (!IsFilterValid()) {
+        UIEFFECT_LOG_E("FilterImpl::emboss failed, filter is invalid");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+    Image::PixelMapImpl* pixelMapImpl = reinterpret_cast<Image::PixelMapImpl*>(picture->GetImplPtr());
+    if (pixelMapImpl == nullptr || pixelMapImpl->GetNativePtr() == nullptr) {
+        UIEFFECT_LOG_E("FilterImpl::emboss failed, picture is invalid");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+    auto embossPara = std::make_shared<OHOS::Rosen::StickerEmbossPara>();
+    if (!ParseEmbossParam(*embossPara, embossParam)) {
+        UIEFFECT_LOG_E("FilterImpl::emboss parse embossParam failed");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+    embossPara->SetSticker(pixelMapImpl->GetNativePtr());
+    embossPara->SetOutlineWidth(std::max(0.0f, ClampDoubleToFloat(outlineWidth)));
+    nativeFilter_->AddPara(embossPara);
+    return make_holder<FilterImpl, Filter>(nativeFilter_);
 }
 
 bool FilterImpl::IsFilterValid() const

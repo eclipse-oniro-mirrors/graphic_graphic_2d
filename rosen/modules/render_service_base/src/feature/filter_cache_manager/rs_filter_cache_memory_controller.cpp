@@ -28,6 +28,11 @@ RSFilterCacheMemoryController& RSFilterCacheMemoryController::Instance()
     return instance;
 }
 
+void RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(int threshold)
+{
+    filterCacheSizeThreshold_.store(threshold);
+}
+
 void RSFilterCacheMemoryController::ReplaceFilterCacheMem(int64_t oldCacheMem, int64_t newCacheMem)
 {
     if (oldCacheMem < 0 || newCacheMem < 0) {
@@ -80,8 +85,11 @@ bool RSFilterCacheMemoryController::IsFilterCacheMemExceedThreshold()
         return false;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    int64_t threshold = static_cast<int64_t>(screenRectInfo_.GetWidth()) *
-        static_cast<int64_t>(screenRectInfo_.GetHeight()) * SCREEN_RATIO;
+    int64_t threshold = filterCacheSizeThreshold_.load();
+    if (threshold <= 0) {
+        threshold = static_cast<int64_t>(screenRectInfo_.GetWidth()) *
+            static_cast<int64_t>(screenRectInfo_.GetHeight()) * SCREEN_RATIO;
+    }
     if (cacheMem_ >= threshold) {
         RS_TRACE_NAME_FMT("RSFilterCacheMemExceedThreshold,"
             " CacheMem:%" PRId64", count:%d, threshold:%" PRId64"", cacheMem_, cacheCount_, threshold);

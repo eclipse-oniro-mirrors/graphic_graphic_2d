@@ -34,7 +34,6 @@
 #ifdef SUBTREE_PARALLEL_ENABLE
 #include "rs_parallel_manager.h"
 #endif
-#include "rs_profiler.h"
 
 namespace OHOS::Rosen::DrawableV2 {
 RSCanvasRenderNodeDrawable::Registrar RSCanvasRenderNodeDrawable::instance_;
@@ -165,8 +164,7 @@ void RSCanvasRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 
     if (LIKELY(isDrawingCacheEnabled_)) {
         RSOpincDrawCacheHelper::ProcessBeforeDrawCache(*this, canvas, *params);
-        if (!IsDrawingBlurForCache() || IsDrawingExcludedSubTreeForCache()
-            || RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+        if (!IsDrawingBlurForCache() || IsDrawingExcludedSubTreeForCache()) {
             GenerateCacheIfNeed(canvas, *params);
         }
         CheckCacheTypeAndDraw(canvas, *params);

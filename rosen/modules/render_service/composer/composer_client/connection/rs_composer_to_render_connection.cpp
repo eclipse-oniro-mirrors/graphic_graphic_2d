@@ -26,8 +26,13 @@ namespace OHOS {
 namespace Rosen {
 int32_t RSComposerToRenderConnection::ReleaseLayerBuffers(ReleaseLayerBuffersInfo& releaseLayerInfo)
 {
-    if (releaseLayerBuffersCB_ != nullptr) {
-        releaseLayerBuffersCB_(releaseLayerInfo);
+    ReleaseLayerBuffersCB cb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        cb = releaseLayerBuffersCB_;
+    }
+    if (cb != nullptr) {
+        cb(releaseLayerInfo);
     }
     if (FrameReport::GetInstance().HasGameScene()) {
         RS_LOGD_IF(DEBUG_COMPOSER,
@@ -40,6 +45,7 @@ int32_t RSComposerToRenderConnection::ReleaseLayerBuffers(ReleaseLayerBuffersInf
 
 void RSComposerToRenderConnection::RegisterReleaseLayerBuffersCB(ReleaseLayerBuffersCB callback)
 {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
     releaseLayerBuffersCB_ = std::move(callback);
 }
 
@@ -47,14 +53,20 @@ int32_t RSComposerToRenderConnection::NotifyLppLayerToRender(
     uint64_t vsyncId, const std::unordered_set<uint64_t>& lppNodeIds)
 {
     RS_LOGD_IF(DEBUG_COMPOSER, "%s", __func__);
-    if (judgeLppLayerCB_ != nullptr) {
-        judgeLppLayerCB_(vsyncId, lppNodeIds);
+    JudgeLppLayerCB cb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        cb = judgeLppLayerCB_;
+    }
+    if (cb != nullptr) {
+        cb(vsyncId, lppNodeIds);
     }
     return COMPOSITOR_ERROR_OK;
 }
 
 void RSComposerToRenderConnection::RegisterJudgeLppLayerCB(JudgeLppLayerCB callback)
 {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
     judgeLppLayerCB_ = std::move(callback);
 }
 
@@ -63,14 +75,20 @@ int32_t RSComposerToRenderConnection::NotifyLayerStateChangedToRender(
 {
     RS_LOGD_IF(DEBUG_COMPOSER, "%{public}s, nodeId:%{public}" PRIu64 ", state:%{public}u, generation:%{public}" PRIu64,
         __func__, nodeId, static_cast<uint32_t>(state), tunnelLayerGeneration);
-    if (layerStateChangedCB_ != nullptr) {
-        layerStateChangedCB_(nodeId, state, tunnelLayerGeneration);
+    LayerStateChangedCB cb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        cb = layerStateChangedCB_;
+    }
+    if (cb != nullptr) {
+        cb(nodeId, state, tunnelLayerGeneration);
     }
     return COMPOSITOR_ERROR_OK;
 }
 
 void RSComposerToRenderConnection::RegisterLayerStateChangedCB(LayerStateChangedCB callback)
 {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
     layerStateChangedCB_ = std::move(callback);
 }
 } // namespace Rosen

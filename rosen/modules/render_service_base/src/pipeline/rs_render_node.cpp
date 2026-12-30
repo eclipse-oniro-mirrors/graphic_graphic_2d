@@ -36,6 +36,7 @@
 #include "common/rs_common_tools.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_filter_drawable.h"
@@ -222,6 +223,11 @@ private:
     bool& inTraversalPath_;
     bool isTraversed_ = false;
 };
+
+#ifdef RS_ENABLE_GPU
+constexpr int32_t MAX_ON_TREE_RECURSION_DEPTH = 20000;
+constexpr int32_t MAX_PREPARE_MODIFIERS_RECURSION_DEPTH = 20000;
+#endif
 } // namespace
 
 using RSCacheFilterPara = std::pair<bool, RSDrawableSlot>; // first: update condition, second: slot
@@ -394,8 +400,14 @@ void RSRenderNode::ApplyInstanceIdentity(uint64_t token, bool isSceneBoard)
 
 void RSRenderNode::AddUIExtensionChild(SharedPtr child)
 {
+    std::unordered_set<const RSRenderNode*> visitedParents;
     auto realParent = shared_from_this();
     while (realParent) {
+        if (!visitedParents.insert(realParent.get()).second) {
+            ROSEN_LOGE(
+                "RSRenderNode::AddUIExtensionChild parent chain cycle detected, nodeId:%{public}" PRIu64, GetId());
+            return;
+        }
         auto surfaceNode = realParent->ReinterpretCastTo<RSSurfaceRenderNode>();
         if (surfaceNode && surfaceNode->IsAppWindow()) {
             break;
@@ -606,12 +618,6 @@ void RSRenderNode::SetHasUnobscuredUEC()
     stagingRenderParams_->SetHasUnobscuredUEC(hasUnobscuredUEC);
 }
 
-#ifdef SUBTREE_PARALLEL_ENABLE
-void RSRenderNode::ClearSubtreeParallelNodes()
-{
-    subtreeParallelNodes_.clear();
-}
-
 void RSRenderNode::ResetRepaintBoundaryInfo()
 {
     isAllChildRepaintBoundary_ = true;
@@ -629,6 +635,12 @@ void RSRenderNode::UpdateRepaintBoundaryInfo(RSRenderNode& node)
 uint32_t RSRenderNode::GetRepaintBoundaryWeight()
 {
     return repaintBoundaryWeight_;
+}
+
+#ifdef SUBTREE_PARALLEL_ENABLE
+void RSRenderNode::ClearSubtreeParallelNodes()
+{
+    subtreeParallelNodes_.clear();
 }
 
 void RSRenderNode::UpdateSubTreeParallelNodes()
@@ -742,6 +754,12 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
         return;
     }
     g_setIsOntheTreeCnt++;
+    RSRecursionDepthGuard depthGuard(MAX_ON_TREE_RECURSION_DEPTH);
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::SetIsOnTheTree: recursion depth exceeds limit(%{public}d), "
+            "skip node[%{public}" PRIu64 "]", MAX_ON_TREE_RECURSION_DEPTH, GetId());
+        return;
+    }
 
 #ifdef RS_MEMORY_INFO_MANAGER
     RSMemoryInfoManager::RecordNodeOnTreeStatus(flag, GetId(), instanceRootNodeId);
@@ -1097,10 +1115,12 @@ void RSRenderNode::AddCrossScreenChild(const std::shared_ptr<RSSurfaceRenderNode
 
     child->autoClearCloneNode_ = autoClearCloneNode;
 
-    RS_OPTIONAL_TRACE_NAME_FMT("RSRenderNode::AddCrossScreenChild cloneNodeId=%" PRIu64 "", cloneNodeId);
+    const std::string cloneNodeName = child->GetNodeName() + "_cloneNode";
+    RS_TRACE_NAME_FMT("AddCrossScreenChild parentNode[%" PRIu64 "]: cloneNode[%" PRIu64 "][%s] <- sourceNode[%" PRIu64
+        "], autoClear[%d]", GetId(), cloneNodeId, cloneNodeName.c_str(), child->GetId(), autoClearCloneNode);
     RSSurfaceRenderNodeConfig config = {
         .id = cloneNodeId,
-        .name = child->GetNodeName() + "_cloneNode",
+        .name = cloneNodeName,
         .nodeType = RSSurfaceNodeType::LEASH_WINDOW_NODE,
         .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW
     };
@@ -1108,14 +1128,15 @@ void RSRenderNode::AddCrossScreenChild(const std::shared_ptr<RSSurfaceRenderNode
         context->weak_from_this()), RSRenderNodeGC::NodeDestructor);
     auto res = context->GetMutableNodeMap().RegisterRenderNode(cloneNode);
     if (!res) {
-        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild register clone node failed! id=%{public}"
-            "" PRIu64 "", cloneNode->GetId());
+        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild register cloneNode[%{public}" PRIu64 "][%{public}s] failed!",
+            cloneNodeId, cloneNodeName.c_str());
         return;
     }
     auto cloneNodeParams = static_cast<RSSurfaceRenderParams*>(cloneNode->GetStagingRenderParams().get());
     if (cloneNodeParams == nullptr) {
-        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild failed! clone node params is null. id=%{public}"
-            "" PRIu64 "", GetId());
+        ROSEN_LOGE("RSRenderNode::AddCrossScreenChild cloneNode[%{public}" PRIu64 "][%{public}s] params is null!",
+            cloneNodeId, cloneNodeName.c_str());
+        context->GetMutableNodeMap().UnregisterRenderNode(cloneNodeId);
         return;
     }
     child->ApplyPositionZModifier();
@@ -1139,23 +1160,24 @@ void RSRenderNode::RemoveCrossScreenChild(const std::shared_ptr<RSSurfaceRenderN
         return;
     }
 
-    auto cloneIt = std::find_if(child->cloneCrossNodeVec_.begin(), child->cloneCrossNodeVec_.end(),
-        [this](auto cloneNode) -> bool {
-            if (cloneNode) {
-                auto parent = cloneNode->GetParent().lock();
-                return parent && parent->GetId() == id_;
-            } else {
-                return false;
-            }
-        });
-    if (cloneIt == child->cloneCrossNodeVec_.end()) {
-        ROSEN_LOGE("RSRenderNode::RemoveCrossScreenChild can not find clone node %{public}" PRIu64 " in source node"
-            "(id %{public}" PRIu64 ")", GetId(), child->GetId());
+    for (auto it = child->cloneCrossNodeVec_.begin(); it != child->cloneCrossNodeVec_.end(); ++it) {
+        auto cloneNode = it->lock();
+        if (cloneNode == nullptr) {
+            continue;
+        }
+        auto parent = cloneNode->GetParent().lock();
+        if (parent == nullptr || parent->GetId() != id_) {
+            continue;
+        }
+        child->cloneCrossNodeVec_.erase(it);
+        RemoveChild(cloneNode, true);
+        if (auto context = GetContext().lock()) {
+            context->GetMutableNodeMap().UnregisterRenderNode(cloneNode->GetId());
+        }
         return;
     }
-    auto cloneNode = *cloneIt;
-    child->cloneCrossNodeVec_.erase(cloneIt);
-    RemoveChild(cloneNode, true);
+    ROSEN_LOGE("RSRenderNode::%{public}s sourceNode[%{public}" PRIu64 "] has no valid cloneNode whose parent is "
+        "parentNode[%{public}" PRIu64 "]", __func__, child->GetId(), GetId());
 }
 
 void RSRenderNode::RemoveFromTree(bool skipTransition)
@@ -1180,10 +1202,17 @@ void RSRenderNode::ClearChildren()
     if (children_.empty()) {
         return;
     }
+    // Keep the node alive while ResetParent() may release the last external owner.
+    [[maybe_unused]] auto self = weak_from_this().lock();
     // Cache the parent's transition state to avoid redundant recursively check
     bool parentHasDisappearingTransition = HasDisappearingTransition(true);
+    // Snapshot and detach children first: ResetParent() callbacks may re-enter this node and mutate children_.
+    std::vector<WeakPtr> childrenSnapshot(children_.begin(), children_.end());
+    children_.clear();
+    SetContentDirty();
+    isFullChildrenListValid_ = false;
     uint32_t pos = 0;
-    for (auto& childWeakPtr : children_) {
+    for (const auto& childWeakPtr : childrenSnapshot) {
         auto child = childWeakPtr.lock();
         if (child == nullptr) {
             ++pos;
@@ -1199,9 +1228,6 @@ void RSRenderNode::ClearChildren()
         }
         ++pos;
     }
-    children_.clear();
-    SetContentDirty();
-    isFullChildrenListValid_ = false;
 }
 
 void RSRenderNode::SetParent(WeakPtr parent)
@@ -1785,12 +1811,19 @@ void RSRenderNode::PrepareSelfNodeForApplyModifiers()
             PRIu64 "], and return", GetId());
         return;
     }
+    RSRecursionDepthGuard depthGuard(MAX_PREPARE_MODIFIERS_RECURSION_DEPTH);
     if (IsNodeMemClearEnable()) {
         ROSEN_LOGD("RSRenderNode::PrepareSelfNodeForApplyModifiers, node[id:%{public}" PRIu64 "]", GetId());
         InitRenderDrawableAndDrawableVec();
     }
     ApplyModifiers();
-    PrepareChildrenForApplyModifiers();
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::PrepareSelfNodeForApplyModifiers: recursion depth exceeds "
+            "limit(%{public}d), skip children of node[id:%{public}" PRIu64 "]",
+            MAX_PREPARE_MODIFIERS_RECURSION_DEPTH, GetId());
+    } else {
+        PrepareChildrenForApplyModifiers();
+    }
 
     stagingRenderParams_->SetAlpha(GetRenderProperties().GetAlpha());
 
@@ -2560,8 +2593,7 @@ void RSRenderNode::SetChildrenTreeStateChangeDirty()
 bool RSRenderNode::IsContentDirty() const
 {
     // Considering renderNode, it should consider both basenode's case and its properties
-    return isContentDirty_ || (GetRenderProperties().IsContentDirty() &&
-        !GetRenderProperties().IgnorePropertiesContentDirty());
+    return isContentDirty_ || GetRenderProperties().IsContentDirty();
 }
 
 bool RSRenderNode::UpdateRenderStatus(RectI& dirtyRegion, bool isPartialRenderEnabled)
@@ -2766,10 +2798,16 @@ void RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationChanged
             dirtySlots_.count(RSDrawableSlot::BACKGROUND_IMAGE) ||
             dirtySlots_.count(RSDrawableSlot::MATERIAL_FILTER) ||
             dirtySlots_.count(RSDrawableSlot::MATERIAL_SHADER);
+
+    auto materialFilterRelatedDirty = dirtySlots_.count(RSDrawableSlot::MASK) ||
+        dirtySlots_.count(RSDrawableSlot::TRANSITION) ||
+        dirtySlots_.count(RSDrawableSlot::COLOR_PICKER) ||
+        dirtySlots_.count(RSDrawableSlot::SPATIAL_EFFECT);
+
     const auto& properties = GetRenderProperties();
 
     RSCacheFilterParaArray filterCacheHandles {
-        RSCacheFilterPara{properties.GetMaterialFilter() != nullptr && rotationClear,
+        RSCacheFilterPara{properties.GetMaterialFilter() != nullptr && (rotationClear || materialFilterRelatedDirty),
             RSDrawableSlot::MATERIAL_FILTER},
         RSCacheFilterPara{properties.GetBackgroundFilter() != nullptr && (rotationClear || bgDirty),
             RSDrawableSlot::BACKGROUND_FILTER},
@@ -3998,7 +4036,7 @@ void RSRenderNode::ExcludedFromNodeGroup(bool isExcluded)
 
 bool RSRenderNode::IsExcludedFromNodeGroup() const
 {
-    return stagingRenderParams_->IsExcludedFromNodeGroup();
+    return stagingRenderParams_ ? stagingRenderParams_->IsExcludedFromNodeGroup() : false;
 }
 
 void RSRenderNode::SetHasChildExcludedFromNodeGroup(bool isExcluded)
@@ -4255,7 +4293,7 @@ void RSRenderNode::OnTreeStateChanged()
         ClearNeverOnTree();
     }
     if (!isOnTheTree_) {
-        startingWindowFlag_ = false;
+        SetStartingWindowFlag(false);
         HandleStagingUECChildren();
     }
     if (isOnTheTree_) {
@@ -4316,11 +4354,25 @@ bool RSRenderNode::HasDisappearingTransition(bool recursive) const
     if (recursive == false) {
         return false;
     }
+    constexpr int32_t MAX_DISAPPEARING_TRANSITION_DEPTH = 8192;
+    int32_t depth = 0;
     auto parent = GetParent().lock();
-    if (parent == nullptr) {
-        return false;
+    while (parent != nullptr) {
+        if (depth >= MAX_DISAPPEARING_TRANSITION_DEPTH) {
+            RS_LOGE_LIMIT(__func__, __line__, "parent chain depth exceeds limit(%{public}d), "
+                "stop searching, nodeId:%{public}" PRIu64, MAX_DISAPPEARING_TRANSITION_DEPTH, GetId());
+            return false;
+        }
+        if (!parent->isOnTheTree_) {
+            return false;
+        }
+        if (parent->disappearingTransitionCount_ > 0) {
+            return true;
+        }
+        parent = parent->GetParent().lock();
+        ++depth;
     }
-    return parent->HasDisappearingTransition(true);
+    return false;
 }
 
 RSRenderNode::ChildrenListSharedPtr RSRenderNode::GetChildren() const
@@ -4849,7 +4901,6 @@ void RSRenderNode::UpdateRenderParams()
     stagingRenderParams->SetEffectNodeShouldPaint(EffectNodeShouldPaint());
     stagingRenderParams->SetHasGlobalCorner(!globalCornerRadius_.IsZero());
     stagingRenderParams->SetAbsRotation(absRotation_);
-    stagingRenderParams->MarkRepaintBoundary(isRepaintBoundary_);
     stagingRenderParams->SetNeedClipHoleForFilter(GetRenderProperties().NeedClipHoleForRenderGroup());
     stagingRenderParams->SetDoubleSidedEnabled(GetRenderProperties().GetDoubleSidedEnabled());
 #endif
@@ -5006,6 +5057,9 @@ void RSRenderNode::OnSync()
         GetFilterDrawable(RSDrawableSlot::COMPOSITING_FILTER)};
     if (stagingRenderParams_->NeedSync()) {
         stagingRenderParams_->OnSync(renderDrawable_->renderParams_);
+    }
+    if (renderDrawable_->renderParams_ != nullptr) {
+        renderDrawable_->renderParams_->SetRepaintBoundaryWeight(GetRepaintBoundaryWeight());
     }
 #endif
     if (unobscuredUECChildrenNeedSync_) {

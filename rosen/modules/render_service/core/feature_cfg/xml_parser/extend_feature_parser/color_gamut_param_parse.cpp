@@ -66,6 +66,9 @@ int32_t ColorGamutParamParse::ParseColorGamutInternal(xmlNode &node)
             ColorGamutParam::SetForceSRGBOutput(isEnabled);
             RS_LOGI("ColorGamutParamParse parse ForceSRGBOutput %{public}d",
                 ColorGamutParam::IsForceSRGBOutputEnabled());
+        } else if (name == "CheckHDRBrightnessPermissionEnable") {
+            ColorGamutParam::SetCheckHDRBrightnessPermissionEnable(isEnabled);
+            RS_LOGI("ColorGamutParamParse parse CheckHDRBrightnessPermissionEnable %{public}d", isEnabled);
         }
     }
 

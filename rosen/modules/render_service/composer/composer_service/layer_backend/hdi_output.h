@@ -114,7 +114,7 @@ public:
     int32_t UpdateInfosAfterCommit(sptr<SyncFence> fbFence);
     int32_t ReleaseFramebuffer(const sptr<SyncFence>& releaseFence);
     std::unordered_map<std::shared_ptr<RSLayer>, sptr<SyncFence>> GetLayersReleaseFence();
-    int32_t StartVSyncSampler(bool forceReSample = false);
+    int32_t StartVSyncSampler(bool forceReSample = false, sptr<VSyncSampler> sampler = nullptr);
     void SetPendingMode(int64_t period, int64_t timestamp);
     void ReleaseLayers(ReleaseLayerBuffersInfo& releaseLayerInfo);
     int32_t GetBufferCacheSize() const;
@@ -172,7 +172,6 @@ private:
     HdiDevice *device_ = nullptr;
     // Synchronizes device_ updates with asynchronous backlight tasks.
     mutable std::mutex backlightDeviceMutex_;
-    sptr<VSyncSampler> sampler_ = nullptr;
 
     std::vector<sptr<SyncFence>> historicalPresentfences_;
     std::vector<PresentFenceMeta> historicalPresentFencesMeta_;
@@ -259,7 +258,8 @@ private:
     void RegisterCreatedLayerLocked(
         uint64_t surfaceId, const std::shared_ptr<HdiLayer>& hdiLayer,
         const std::shared_ptr<RSLayer>& rsLayer, bool shouldEmitTunnelCreated);
-    void SetLayerPerFrameParameters(uint32_t layerId, const std::shared_ptr<RSLayer>& rsLayer);
+    void SetLayerPerFrameParameters(const std::shared_ptr<HdiLayer>& hdiLayer,
+        const std::shared_ptr<RSLayer>& rsLayer);
     bool IsTunnelDeclinedLocked(uint64_t surfaceId, uint64_t generation) const;
     bool IsTunnelBatchExceededLocked(const std::vector<std::shared_ptr<RSLayer>>& rsLayers,
         size_t& expectedTunnelLayerCount) const;

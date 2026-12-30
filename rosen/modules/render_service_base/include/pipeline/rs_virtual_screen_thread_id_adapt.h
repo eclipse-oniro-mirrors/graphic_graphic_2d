@@ -24,13 +24,17 @@ namespace Rosen {
 class RSVirtualScreenThreadIdAdapt {
 public:
     static constexpr std::pair<uint32_t, uint32_t> VIRTUAL_SCREEN_THREAD_INDEX = {200, 300};
+    static inline bool IsVirtualScreenThreadIndex(uint32_t threadIndex)
+    {
+        return threadIndex >= VIRTUAL_SCREEN_THREAD_INDEX.first &&
+            threadIndex <= VIRTUAL_SCREEN_THREAD_INDEX.second;
+    }
     static inline void AdaptVirtualScreenFfrtThreadId(Drawing::Canvas& rsCanvas, pid_t& threadId)
     {
         if (rsCanvas.GetDrawingType() == Drawing::DrawingType::PAINT_FILTER) {
             auto curCanvas = static_cast<RSPaintFilterCanvas*>(&rsCanvas);
             auto threadIndex = curCanvas->GetParallelThreadIdx();
-            if (threadIndex >= VIRTUAL_SCREEN_THREAD_INDEX.first &&
-                threadIndex <= VIRTUAL_SCREEN_THREAD_INDEX.second) {
+            if (IsVirtualScreenThreadIndex(threadIndex)) {
                 threadId = -threadIndex;
             }
         }

@@ -143,7 +143,7 @@ RectI RSUnionRenderNode::GenerateSDFDrawingRect(std::shared_ptr<RSRenderNode> &c
     auto childRect = child->GetSelfDrawRect();
     Drawing::RectF mappedRect;
     relativeMatrix.MapRect(mappedRect,
-        Drawing::RectF(childRect.GetLeft(), childRect.GetTop(), childRect.GetWidth(), childRect.GetHeight()));
+        Drawing::RectF(childRect.GetLeft(), childRect.GetTop(), childRect.GetRight(), childRect.GetBottom()));
     return RectI(mappedRect.GetLeft(), mappedRect.GetTop(), mappedRect.GetWidth(), mappedRect.GetHeight());
 }
 

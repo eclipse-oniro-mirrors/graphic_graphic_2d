@@ -58,20 +58,21 @@ int32_t MEMParamParse::ParseMemInternal(FeatureParamMapType &featureMap, xmlNode
     auto name = ExtractPropertyValue("name", *currNode);
     auto val = ExtractPropertyValue("value", *currNode);
     if (xmlParamType == PARSE_XML_FEATURE_SINGLEPARAM) {
+        int32_t num = 0;
         if (name == "RsWatchPoint") {
             memParam_->SetRSWatchPoint(val);
             RS_LOGI("MEMParamParse parse RSWatchPoint %{public}s", memParam_->GetRSWatchPoint().c_str());
-        } else if (name == "RSCacheLimitsResourceSize" && IsNumber(val)) {
-            memParam_->SetRSCacheLimitsResourceSize(stoi(val));
+        } else if (name == "RSCacheLimitsResourceSize" && ParseInt32(val, num)) {
+            memParam_->SetRSCacheLimitsResourceSize(num);
             RS_LOGI("RSCacheLimitsResourceSize %{public}d", memParam_->GetRSCacheLimitsResourceSize());
-        } else if (name == "MaxUniRenderSize" && IsNumber(val)) {
-            ShaderCache::Instance().SetMaxUniRenderSize(stoi(val));
+        } else if (name == "MaxUniRenderSize" && ParseInt32(val, num)) {
+            ShaderCache::Instance().SetMaxUniRenderSize(num);
             RS_LOGI("MaxUniRenderSize %{public}d", ShaderCache::Instance().GetMaxUniRenderSize());
-        } else if (name == "KernelReportAvailableMemLimit" && IsNumber(val)) {
-            MEMParam::SetKernelReportAvailableMemLimit(stoi(val));
+        } else if (name == "KernelReportAvailableMemLimit" && ParseInt32(val, num)) {
+            MEMParam::SetKernelReportAvailableMemLimit(num);
             RS_LOGI("KernelReportAvailableMemLimit %{public}d", MEMParam::GetKernelReportAvailableMemLimit());
-        } else if (name == "KernelReportMemInterval" && IsNumber(val)) {
-            MEMParam::SetKernelReportMemInterval(stoi(val));
+        } else if (name == "KernelReportMemInterval" && ParseInt32(val, num)) {
+            MEMParam::SetKernelReportMemInterval(num);
             RS_LOGI("KernelReportMemInterval %{public}d", MEMParam::GetKernelReportMemInterval());
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_SWITCH) {

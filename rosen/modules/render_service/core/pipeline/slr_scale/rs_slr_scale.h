@@ -90,7 +90,7 @@ private:
     uint32_t saveCount_ = 0;
     int kernelSize_ = 2;
     Drawing::Matrix scaleMatrix_;
-    GraphicColorGamut colorGamut_;
+    GraphicColorGamut colorGamut_ = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
     std::shared_ptr<Drawing::ColorSpace> imageColorSpace_;
     std::shared_ptr<Drawing::ShaderEffect> widthEffect_;
     std::shared_ptr<Drawing::ShaderEffect> heightEffect_;

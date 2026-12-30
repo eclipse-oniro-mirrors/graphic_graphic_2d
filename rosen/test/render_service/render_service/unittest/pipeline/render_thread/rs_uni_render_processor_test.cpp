@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
-#include <cmath>
-
 #include "gtest/gtest.h"
 
 #include "drawable/rs_logical_display_render_node_drawable.h"
 #include "drawable/rs_screen_render_node_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
+#include "feature/hwc/hpae_offline/rs_hpae_offline_device.h"
+#include "feature/hwc/hpae_offline/rs_offline_processor.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 #include "feature/round_corner_display/rs_rcd_surface_render_node.h"
 #include "feature/protective_solid/rs_protective_solid_render_node.h"
 #include "limit_number.h"
@@ -42,6 +44,135 @@ using namespace testing::ext;
 namespace OHOS::Rosen {
 namespace {
 constexpr Rect DEFAULT_RECT = {0, 0, 200, 200};
+
+sptr<SurfaceBuffer> CreateTestSurfaceBuffer()
+{
+    BufferRequestConfig cfg { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    if (buffer == nullptr || buffer->Alloc(cfg) != GSERROR_OK) {
+        return nullptr;
+    }
+    return buffer;
+}
+
+std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> CreateTestBufferOwnerCount(const sptr<SurfaceBuffer>& buffer)
+{
+    auto ownerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    ownerCount->bufferId_ = buffer != nullptr ? buffer->GetBufferId() : 0;
+    return ownerCount;
+}
+
+void InitTestLayerInfo(RSSurfaceRenderParams& params)
+{
+    RSLayerInfo layerInfo;
+    layerInfo.layerType = GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC;
+    layerInfo.dstRect = { 0, 0, 100, 100 };
+    layerInfo.srcRect = { 0, 0, 100, 100 };
+    layerInfo.zOrder = 1;
+    layerInfo.alpha = 1.0f;
+    params.SetLayerInfo(layerInfo);
+    params.SetHwcGlobalPositionEnabled(false);
+}
+
+std::shared_ptr<ProcessOfflineResult> CreateTestOfflineResult(
+    const sptr<SurfaceBuffer>& buffer, const sptr<IConsumerSurface>& consumer)
+{
+    auto offlineResult = std::make_shared<ProcessOfflineResult>();
+    offlineResult->buffer = buffer;
+    offlineResult->consumer = consumer;
+    offlineResult->damageRect = { 0, 0, 50, 50 };
+    offlineResult->bufferRect = { 0, 0, 100, 100 };
+    offlineResult->taskSuccess = true;
+    return offlineResult;
+}
+
+RSLayerPtr InvokeOfflineGetLayerInfoForOriginalInfoTest(RSUniRenderProcessor& processor, NodeId nodeId,
+    const sptr<SurfaceBuffer>& paramsBuffer, const sptr<SurfaceBuffer>& layerBuffer,
+    const std::shared_ptr<RSSurfaceHandler::BufferOwnerCount>& paramsOwnerCount,
+    const sptr<SurfaceBuffer>& prevOriginal, bool trackPrevOriginal, bool trackLayerBuffer)
+{
+    processor.composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto consumer = IConsumerSurface::Create("offline-orig-test");
+    auto offlineBuffer = CreateTestSurfaceBuffer();
+    auto offlinePreBuffer = CreateTestSurfaceBuffer();
+    if (consumer == nullptr || offlineBuffer == nullptr || offlinePreBuffer == nullptr) {
+        return nullptr;
+    }
+    RSSurfaceRenderParams params(nodeId);
+    InitTestLayerInfo(params);
+    params.SetBuffer(paramsBuffer, paramsOwnerCount, DEFAULT_RECT);
+    params.SetPreBuffer(layerBuffer, nullptr);
+    auto offlineResult = CreateTestOfflineResult(offlineBuffer, consumer);
+
+    RSLayerPtr layer =
+        processor.GetLayerInfo(params, offlineBuffer, offlinePreBuffer, consumer, nullptr, offlineResult);
+    if (layer == nullptr) {
+        return nullptr;
+    }
+    HpaeOriginalInfo prevInfo;
+    prevInfo.originalBuffer = prevOriginal;
+    layer->SetHpaeOriginalInfo(prevInfo);
+    layer->SetBuffer(layerBuffer, nullptr);
+    if (trackPrevOriginal && prevOriginal != nullptr) {
+        layer->SetBufferOwnerCount(CreateTestBufferOwnerCount(prevOriginal), true);
+    }
+    if (trackLayerBuffer && layerBuffer != nullptr) {
+        layer->SetBufferOwnerCount(CreateTestBufferOwnerCount(layerBuffer), true);
+    }
+    // Restore the params state cleared by the first GetLayerInfo call before the second call.
+    params.SetBuffer(paramsBuffer, paramsOwnerCount, DEFAULT_RECT);
+    params.SetPreBuffer(layerBuffer, nullptr);
+    return processor.GetLayerInfo(params, offlineBuffer, offlinePreBuffer, consumer, nullptr, offlineResult);
+}
+
+RSLayerPtr InvokeNonOfflineGetLayerInfo(RSUniRenderProcessor& processor, NodeId nodeId,
+    const sptr<SurfaceBuffer>& buffer, const sptr<SurfaceBuffer>& preBuffer, const sptr<IConsumerSurface>& consumer)
+{
+    RSSurfaceRenderParams params(nodeId);
+    InitTestLayerInfo(params);
+    params.SetBuffer(buffer, nullptr, DEFAULT_RECT);
+    sptr<SurfaceBuffer> layerBuffer = buffer;
+    sptr<SurfaceBuffer> layerPreBuffer = preBuffer;
+    return processor.GetLayerInfo(params, layerBuffer, layerPreBuffer, consumer, nullptr);
+}
+
+RSLayerPtr CreateOfflineLayerForPreBufferTest(
+    RSUniRenderProcessor& processor, NodeId nodeId, const sptr<IConsumerSurface>& consumer)
+{
+    RSSurfaceRenderParams params(nodeId);
+    InitTestLayerInfo(params);
+    auto appBuffer = CreateTestSurfaceBuffer();
+    auto offlineBuffer = CreateTestSurfaceBuffer();
+    auto offlinePreBuffer = CreateTestSurfaceBuffer();
+    if (appBuffer == nullptr || offlineBuffer == nullptr || offlinePreBuffer == nullptr) {
+        return nullptr;
+    }
+    params.SetBuffer(appBuffer, nullptr, DEFAULT_RECT);
+    auto offlineResult = CreateTestOfflineResult(offlineBuffer, consumer);
+    return processor.GetLayerInfo(params, offlineBuffer, offlinePreBuffer, consumer, nullptr, offlineResult);
+}
+
+RSLayerPtr InvokeOfflineToOnlineWithHoldOriginal(RSUniRenderProcessor& processor, NodeId nodeId,
+    const sptr<SurfaceBuffer>& holdOriginal, bool trackHoldOriginal, const sptr<SurfaceBuffer>& currentBuffer)
+{
+    processor.composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto consumer = IConsumerSurface::Create("offline-pre-frame-" + std::to_string(nodeId));
+    if (consumer == nullptr) {
+        return nullptr;
+    }
+    auto offlineLayer = CreateOfflineLayerForPreBufferTest(processor, nodeId, consumer);
+    if (offlineLayer == nullptr) {
+        return nullptr;
+    }
+    auto hpaeInfo = offlineLayer->GetHpaeOriginalInfo();
+    hpaeInfo.originalBuffer = holdOriginal;
+    offlineLayer->SetHpaeOriginalInfo(hpaeInfo);
+    if (trackHoldOriginal && holdOriginal != nullptr) {
+        offlineLayer->SetBufferOwnerCount(CreateTestBufferOwnerCount(holdOriginal), true);
+    }
+    return InvokeNonOfflineGetLayerInfo(processor, nodeId, currentBuffer, nullptr, consumer);
+}
 }
 class RSUniRenderProcessorTest : public testing::Test {
 public:
@@ -1213,6 +1344,292 @@ HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayer008, TestSize.Level1)
 
         // Should handle null layer gracefully
         renderProcessor->CreateSolidColorLayer(layer, *params);
+    }
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirectForRenderThread_ComposerClientNull_ReturnsEarly
+ * @tc.desc: Test CreateSolidColorLayerDirectForRenderThread when composerClient_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderProcessorTest,
+    CreateSolidColorLayerDirectForRenderThread_ComposerClientNull_ReturnsEarly, TestSize.Level1)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+    auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+    ASSERT_NE(surfaceDrawable, nullptr);
+
+    auto processor = std::make_shared<RSUniRenderProcessor>();
+    processor->composerClient_ = nullptr;
+
+    auto layerSizeBefore = processor->layers_.size();
+    processor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
+    EXPECT_EQ(processor->layers_.size(), layerSizeBefore);
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirectForRenderThread_LayerNull_ReturnsEarly
+ * @tc.desc: Test CreateSolidColorLayerDirectForRenderThread when RSSurfaceLayer::Create returns
+ *           nullptr (composer context is null), the layer==nullptr early-exit branch should be
+ *           taken and no layer should be added to layers_.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirectForRenderThread_LayerNull_ReturnsEarly, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        auto node = RSTestUtil::CreateSurfaceNode();
+        ASSERT_NE(node, nullptr);
+        auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+            DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+        ASSERT_NE(surfaceDrawable, nullptr);
+
+        auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
+        ASSERT_NE(params, nullptr);
+        params->SetSolidLayerColor(Color(100, 200, 50, 255));
+        RSLayerInfo layerInfo;
+        layerInfo.dstRect = {20, 30, 150, 100};
+        layerInfo.alpha = 0.9f;
+        layerInfo.zOrder = 7;
+        params->SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        ASSERT_NE(composerClient, nullptr);
+        // Force the composer context to nullptr so that RSSurfaceLayer::Create returns nullptr,
+        // exercising the `if (layer == nullptr) return;` branch in the RenderThread variant.
+        composerClient->rsComposerContext_ = nullptr;
+        renderProcessor->composerClient_ = composerClient;
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+
+        auto layerSizeBefore = renderProcessor->layers_.size();
+        renderProcessor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
+        EXPECT_EQ(renderProcessor->layers_.size(), layerSizeBefore);
+    }
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirectForRenderThread_NormalFlow_AddsLayer
+ * @tc.desc: Test CreateSolidColorLayerDirectForRenderThread with valid params and composerClient
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirectForRenderThread_NormalFlow_AddsLayer, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        auto node = RSTestUtil::CreateSurfaceNode();
+        ASSERT_NE(node, nullptr);
+        auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+            DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+        ASSERT_NE(surfaceDrawable, nullptr);
+
+        auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
+        ASSERT_NE(params, nullptr);
+        params->SetSolidLayerColor(Color(100, 200, 50, 255));
+        RSLayerInfo layerInfo;
+        layerInfo.dstRect = {20, 30, 150, 100};
+        layerInfo.alpha = 0.9f;
+        layerInfo.zOrder = 7;
+        params->SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+
+        auto layerSizeBefore = renderProcessor->layers_.size();
+        renderProcessor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
+        EXPECT_GT(renderProcessor->layers_.size(), layerSizeBefore);
+    }
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirectForRenderThread_ParamsNull_ReturnsEarly
+ * @tc.desc: Test CreateSolidColorLayerDirectForRenderThread when params is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirectForRenderThread_ParamsNull_ReturnsEarly, TestSize.Level1)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+    auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+    ASSERT_NE(surfaceDrawable, nullptr);
+
+    ASSERT_NE(renderProcessor, nullptr);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    renderProcessor->composerClient_ = composerClient;
+
+    surfaceDrawable->renderParams_ = nullptr;
+
+    auto layerSizeBefore = renderProcessor->layers_.size();
+    renderProcessor->CreateSolidColorLayerDirectForRenderThread(*surfaceDrawable);
+    EXPECT_EQ(renderProcessor->layers_.size(), layerSizeBefore);
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirect_ComposerClientNull_ReturnsEarly
+ * @tc.desc: Test CreateSolidColorLayerDirect when composerClient_ is nullptr, no layer should be created
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirect_ComposerClientNull_ReturnsEarly, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->stagingRenderParams_.get());
+    ASSERT_NE(params, nullptr);
+
+    auto processor = std::make_shared<RSUniRenderProcessor>();
+    processor->composerClient_ = nullptr;
+
+    auto layerSizeBefore = processor->layers_.size();
+    processor->CreateSolidColorLayerDirect(*surfaceNode, *params);
+    EXPECT_EQ(processor->layers_.size(), layerSizeBefore);
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirect_LayerNull_ReturnsEarly
+ * @tc.desc: Test CreateSolidColorLayerDirect when RSSurfaceLayer::Create returns nullptr
+ *           (composer context is null), the layer==nullptr branch at line 769 should be taken
+ *           and no layer should be added to layers_.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirect_LayerNull_ReturnsEarly, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        RSSurfaceRenderNodeConfig config;
+        config.id = 4002;
+        config.name = "solid_layer_null_test";
+        auto surfaceNode = RSTestUtil::CreateSurfaceNode(config);
+        ASSERT_NE(surfaceNode, nullptr);
+        surfaceNode->SetSolidLayerEnabled(true);
+
+        auto& props = surfaceNode->GetMutableRenderProperties();
+        props.SetBoundsWidth(100.0f);
+        props.SetBoundsHeight(100.0f);
+        props.SetBounds({0, 0, 100, 100});
+
+        auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->stagingRenderParams_.get());
+        ASSERT_NE(params, nullptr);
+        params->SetSolidLayerColor(Color(200, 100, 50, 255));
+        RSLayerInfo layerInfo;
+        layerInfo.alpha = 1.0f;
+        layerInfo.zOrder = 3;
+        params->SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        ASSERT_NE(composerClient, nullptr);
+        // Force the composer context to nullptr so that RSSurfaceLayer::Create returns nullptr,
+        // which drives the `if (layer == nullptr) return;` early-exit branch.
+        composerClient->rsComposerContext_ = nullptr;
+        renderProcessor->composerClient_ = composerClient;
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+
+        auto layerSizeBefore = renderProcessor->layers_.size();
+        renderProcessor->CreateSolidColorLayerDirect(*surfaceNode, *params);
+        // layer==nullptr → early return, layers_ unchanged
+        EXPECT_EQ(renderProcessor->layers_.size(), layerSizeBefore);
+    }
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirect_LayerNull_SolidColorZero_NoAdd
+ * @tc.desc: Test CreateSolidColorLayerDirect layer==nullptr branch combined with
+ *           default (zero) solid layer color, ensuring early return still occurs.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirect_LayerNull_SolidColorZero_NoAdd, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        RSSurfaceRenderNodeConfig config;
+        config.id = 4003;
+        config.name = "solid_layer_null_zero_color";
+        auto surfaceNode = RSTestUtil::CreateSurfaceNode(config);
+        ASSERT_NE(surfaceNode, nullptr);
+        surfaceNode->SetSolidLayerEnabled(true);
+
+        auto& props = surfaceNode->GetMutableRenderProperties();
+        props.SetBoundsWidth(50.0f);
+        props.SetBoundsHeight(50.0f);
+        props.SetBounds({5, 5, 50, 50});
+
+        auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->stagingRenderParams_.get());
+        ASSERT_NE(params, nullptr);
+        // Do not call SetSolidLayerColor, leave as default (transparent/zero)
+        RSLayerInfo layerInfo;
+        layerInfo.alpha = 0.5f;
+        layerInfo.zOrder = 1;
+        params->SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        ASSERT_NE(composerClient, nullptr);
+        // Force the composer context to nullptr to trigger layer==nullptr early return.
+        composerClient->rsComposerContext_ = nullptr;
+        renderProcessor->composerClient_ = composerClient;
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+
+        auto layerSizeBefore = renderProcessor->layers_.size();
+        renderProcessor->CreateSolidColorLayerDirect(*surfaceNode, *params);
+        EXPECT_EQ(renderProcessor->layers_.size(), layerSizeBefore);
+    }
+}
+
+/**
+ * @tc.name: CreateSolidColorLayerDirect_NormalFlow_AddsLayer
+ * @tc.desc: Test CreateSolidColorLayerDirect with valid composerClient, layer should be created and added to layers_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateSolidColorLayerDirect_NormalFlow_AddsLayer, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        RSSurfaceRenderNodeConfig config;
+        config.id = 4001;
+        config.name = "background_direct_test";
+        auto surfaceNode = RSTestUtil::CreateSurfaceNode(config);
+        ASSERT_NE(surfaceNode, nullptr);
+        surfaceNode->SetSolidLayerEnabled(true);
+
+        auto& props = surfaceNode->GetMutableRenderProperties();
+        props.SetBoundsWidth(120.0f);
+        props.SetBoundsHeight(80.0f);
+        props.SetBounds({15, 25, 120, 80});
+
+        auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->stagingRenderParams_.get());
+        ASSERT_NE(params, nullptr);
+        params->SetSolidLayerColor(Color(200, 100, 50, 255));
+        RSLayerInfo layerInfo;
+        layerInfo.alpha = 1.0f;
+        layerInfo.zOrder = 3;
+        params->SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+
+        auto layerSizeBefore = renderProcessor->layers_.size();
+        renderProcessor->CreateSolidColorLayerDirect(*surfaceNode, *params);
+        EXPECT_GT(renderProcessor->layers_.size(), layerSizeBefore);
     }
 }
 
@@ -2802,6 +3219,129 @@ HWTEST_F(RSUniRenderProcessorTest, ProcessOfflineLayer_SurfaceDrawableSyncPostSu
 }
 
 /**
+ * @tc.name: ProcessOfflineLayer_NodePtrPostSuccessTest002
+ * @tc.desc: Test ProcessOfflineLayer(node) covers line 537 false branch
+ *           - PostProcessOfflineTask(node, taskId) returns true via HPAE device
+ *           - Skips early return at line 537-539, reaches WaitForProcessOfflineResult at line 542
+ *           - Async task completes with taskSuccess=false, so function returns false at line 550,
+ *             but line 537 false branch is covered
+ * @tc.type: FUNC
+ * @tc.require: issue_gpu_offline_processor_537
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessOfflineLayer_NodePtrPostSuccessTest002, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+
+        auto& processor = RSOfflineProcessor::GetOfflineProcessor();
+        auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+        NodeId nodeId = node->GetId();
+
+        auto& deviceTypeMap = processor.deviceTypeMap_;
+        auto& deviceTypeMapMutex = processor.deviceTypeMapMutex_;
+        {
+            std::lock_guard<std::mutex> lock(deviceTypeMapMutex);
+            deviceTypeMap[nodeId] = OfflineDeviceType::HPAE_OFFLINE_DEVICE;
+        }
+
+        auto hpaeDevice = std::static_pointer_cast<RSHpaeOfflineDevice>(
+            processor.GetOrCreateOfflineDevice(OfflineDeviceType::HPAE_OFFLINE_DEVICE, true));
+        ASSERT_NE(hpaeDevice, nullptr);
+        hpaeDevice->loadSuccess_ = true;
+
+        auto renderThreadParams = std::make_unique<RSRenderThreadParams>();
+        renderThreadParams->SetVsyncId(100);
+        RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(renderThreadParams));
+
+        NodeId screenNodeId = 1;
+        RSScreenRenderNode screenNode(screenNodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        // PostProcessOfflineTask returns true → line 537 false branch covered
+        bool result = renderProcessor->ProcessOfflineLayer(node);
+        EXPECT_EQ(result, false);
+        EXPECT_EQ(hpaeDevice->offlineResultSync_.GetResultPoolSize(), 0);
+
+        // Cleanup
+        hpaeDevice->offlineResultSync_.ClearResultPool();
+        hpaeDevice->loadSuccess_ = false;
+        {
+            std::lock_guard<std::mutex> lock(deviceTypeMapMutex);
+            deviceTypeMap.erase(nodeId);
+        }
+        RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(nullptr);
+    }
+}
+
+/**
+ * @tc.name: ProcessOfflineLayer_SurfaceDrawablePostSuccessTest001
+ * @tc.desc: Test ProcessOfflineLayer(drawable, async=false) covers line 516 false branch
+ *           - PostProcessOfflineTask returns true via HPAE device (loadSuccess_=true)
+ *           - Skips early return at line 516-518, reaches WaitForProcessOfflineResult at line 522
+ *           - Async task completes with taskSuccess=false (no real HDR buffer),
+ *             so function returns false at line 529, but line 516 false branch is covered
+ * @tc.type: FUNC
+ * @tc.require: issue_gpu_offline_processor_516
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessOfflineLayer_SurfaceDrawablePostSuccessTest001, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+
+        auto& processor = RSOfflineProcessor::GetOfflineProcessor();
+        auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+        NodeId nodeId = node->GetId();
+
+        auto& deviceTypeMap = processor.deviceTypeMap_;
+        auto& deviceTypeMapMutex = processor.deviceTypeMapMutex_;
+        {
+            std::lock_guard<std::mutex> lock(deviceTypeMapMutex);
+            deviceTypeMap[nodeId] = OfflineDeviceType::HPAE_OFFLINE_DEVICE;
+        }
+
+        auto hpaeDevice = std::static_pointer_cast<RSHpaeOfflineDevice>(
+            processor.GetOrCreateOfflineDevice(OfflineDeviceType::HPAE_OFFLINE_DEVICE, true));
+        ASSERT_NE(hpaeDevice, nullptr);
+        hpaeDevice->loadSuccess_ = true;
+
+        auto renderThreadParams = std::make_unique<RSRenderThreadParams>();
+        renderThreadParams->SetVsyncId(100);
+        RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(renderThreadParams));
+
+        auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+            DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+        ASSERT_NE(surfaceDrawable, nullptr);
+        if (!surfaceDrawable->renderParams_) {
+            surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeId);
+        }
+
+        NodeId screenNodeId = 1;
+        RSScreenRenderNode screenNode(screenNodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        // PostProcessOfflineTask returns true → line 516 false branch covered
+        bool result = renderProcessor->ProcessOfflineLayer(surfaceDrawable, false);
+        EXPECT_EQ(result, false);
+        EXPECT_EQ(hpaeDevice->offlineResultSync_.GetResultPoolSize(), 0);
+
+        // Cleanup
+        hpaeDevice->offlineResultSync_.ClearResultPool();
+        hpaeDevice->loadSuccess_ = false;
+        {
+            std::lock_guard<std::mutex> lock(deviceTypeMapMutex);
+            deviceTypeMap.erase(nodeId);
+        }
+        RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(nullptr);
+    }
+}
+
+/**
  * @tc.name: ProcessOfflineLayer_NodePtrPostFailedTest001
  * @tc.desc: Test ProcessOfflineLayer with RSSurfaceRenderNode pointer, PostProcessOfflineTask fails
  *           When PostProcessOfflineTask returns false, function should return false early
@@ -2937,7 +3477,7 @@ HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayerForRenderThread001,
 
         surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(node->GetId());
         ASSERT_NE(renderProcessor, nullptr);
-        
+
         renderProcessor->composerClient_ = nullptr;
         auto layerSize = renderProcessor->layers_.size();
         renderProcessor->CreateProtectiveSolidLayerForRenderThread(*surfaceDrawable);
@@ -2995,7 +3535,7 @@ HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayerForRenderThread003,
 
         auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
         ASSERT_NE(params, nullptr);
-        
+
         RSLayerInfo layerInfo;
         layerInfo.dstRect = {10, 10, 100, 100};
         layerInfo.srcRect = {0, 0, 100, 100};
@@ -3116,6 +3656,333 @@ HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayerForRenderThread005,
 }
 
 /**
+ * @tc.name: CreateProtectiveSolidLayer001
+ * @tc.desc: Test CreateProtectiveSolidLayer when composerClient is nullptr
+ *           Branch: if (composerClient_ == nullptr) at line 637 returns early
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayer001, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        NodeId nodeId = 1;
+        auto context = std::make_shared<RSContext>();
+        auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{nodeId}, context);
+        ASSERT_NE(node, nullptr);
+
+        RSSurfaceRenderParams params(nodeId);
+
+        renderProcessor->composerClient_ = nullptr;
+        auto layerSize = renderProcessor->layers_.size();
+        renderProcessor->CreateProtectiveSolidLayer(*node, params);
+        EXPECT_EQ(renderProcessor->layers_.size(), layerSize);
+    }
+}
+
+class RSComposerClientTestHelper {
+public:
+    static void SetComposerContext(std::shared_ptr<RSComposerClient>& client,
+        std::shared_ptr<RSComposerContext> context)
+    {
+        struct AccessibleRSComposerClient {
+            std::mutex clientMutex;
+            std::shared_ptr<RSComposerContext> rsComposerContext_;
+        };
+        auto* accessible = reinterpret_cast<AccessibleRSComposerClient*>(client.get());
+        accessible->rsComposerContext_ = context;
+    }
+};
+
+/**
+ * @tc.name: CreateProtectiveSolidLayer002
+ * @tc.desc: Test CreateProtectiveSolidLayer when layer creation fails
+ *           Branch: if (layer == nullptr) at line 643 returns early
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayer002, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        NodeId nodeId = 1;
+        auto context = std::make_shared<RSContext>();
+        auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{nodeId}, context);
+        ASSERT_NE(node, nullptr);
+
+        RSSurfaceRenderParams params(nodeId);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        RSComposerClientTestHelper::SetComposerContext(composerClient, nullptr);
+
+        auto layerSize = renderProcessor->layers_.size();
+        renderProcessor->CreateProtectiveSolidLayer(*node, params);
+        EXPECT_EQ(renderProcessor->layers_.size(), layerSize);
+    }
+}
+
+/**
+ * @tc.name: CreateProtectiveSolidLayer003
+ * @tc.desc: Test CreateProtectiveSolidLayer when layer creation succeeds
+ *           Branch: Normal flow - layer created successfully and added to layers_
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayer003, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        NodeId nodeId = 1;
+        auto context = std::make_shared<RSContext>();
+        auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{nodeId}, context);
+        ASSERT_NE(node, nullptr);
+
+        RSSurfaceRenderParams params(nodeId);
+        RSLayerInfo layerInfo;
+        layerInfo.dstRect = { 10, 10, 100, 100 };
+        layerInfo.srcRect = { 0, 0, 100, 100 };
+        layerInfo.boundRect = { 10, 10, 100, 100 };
+        layerInfo.alpha = 0.8f;
+        layerInfo.zOrder = 5;
+        params.SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        auto layerSize = renderProcessor->layers_.size();
+        renderProcessor->CreateProtectiveSolidLayer(*node, params);
+        EXPECT_GT(renderProcessor->layers_.size(), layerSize);
+    }
+}
+
+/**
+ * @tc.name: CreateProtectiveSolidLayer004
+ * @tc.desc: Test CreateProtectiveSolidLayer with various alpha values
+ *           Tests alpha clamping with values: < 0, 0, 0.5, 1.0, > 1
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayer004, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        std::vector<float> testAlphas = { -0.5f, 0.0f, 0.5f, 1.0f, 1.5f };
+
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        for (size_t i = 0; i < testAlphas.size(); ++i) {
+            NodeId testNodeId = static_cast<NodeId>(i + 100);
+            auto context = std::make_shared<RSContext>();
+            auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{testNodeId}, context);
+            ASSERT_NE(node, nullptr);
+
+            RSSurfaceRenderParams params(testNodeId);
+            RSLayerInfo layerInfo;
+            layerInfo.dstRect = { 10, 10, 100, 100 };
+            layerInfo.srcRect = { 0, 0, 100, 100 };
+            layerInfo.boundRect = { 10, 10, 100, 100 };
+            layerInfo.alpha = testAlphas[i];
+            layerInfo.zOrder = static_cast<int32_t>(i);
+            params.SetLayerInfo(layerInfo);
+
+            renderProcessor->CreateProtectiveSolidLayer(*node, params);
+        }
+        EXPECT_EQ(renderProcessor->layers_.size(), testAlphas.size());
+    }
+}
+
+/**
+ * @tc.name: CreateProtectiveSolidLayer005
+ * @tc.desc: Test CreateProtectiveSolidLayer with various dstRect values
+ *           Tests with different rect sizes and positions including boundary conditions
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayer005, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        struct RectTestCase {
+            GraphicIRect dstRect;
+            std::string name;
+        };
+        std::vector<RectTestCase> testRects = {
+            { { 0, 0, 100, 100 }, "Normal" },
+            { { -100, -100, 50, 50 }, "Negative coordinates" },
+            { { 0, 0, 1, 1 }, "Minimum size" },
+            { { 0, 0, 3840, 2160 }, "4K size" },
+        };
+
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        for (size_t i = 0; i < testRects.size(); ++i) {
+            NodeId testNodeId = static_cast<NodeId>(i + 200);
+            auto context = std::make_shared<RSContext>();
+            auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{testNodeId}, context);
+            ASSERT_NE(node, nullptr);
+
+            RSSurfaceRenderParams params(testNodeId);
+            RSLayerInfo layerInfo;
+            layerInfo.dstRect = testRects[i].dstRect;
+            layerInfo.srcRect = { 0, 0, testRects[i].dstRect.w, testRects[i].dstRect.h };
+            layerInfo.boundRect = testRects[i].dstRect;
+            layerInfo.alpha = 1.0f;
+            layerInfo.zOrder = static_cast<int32_t>(i);
+            params.SetLayerInfo(layerInfo);
+
+            renderProcessor->CreateProtectiveSolidLayer(*node, params);
+        }
+        EXPECT_EQ(renderProcessor->layers_.size(), testRects.size());
+    }
+}
+
+/**
+ * @tc.name: CreateProtectiveSolidLayer006
+ * @tc.desc: Test CreateProtectiveSolidLayer with various zOrder values
+ *           Tests with negative, zero, and positive zOrder values
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayer006, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        std::vector<int32_t> testZOrders = { -100, -1, 0, 1, 100 };
+
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        for (size_t i = 0; i < testZOrders.size(); ++i) {
+            NodeId testNodeId = static_cast<NodeId>(i + 300);
+            auto context = std::make_shared<RSContext>();
+            auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{testNodeId}, context);
+            ASSERT_NE(node, nullptr);
+
+            RSSurfaceRenderParams params(testNodeId);
+            RSLayerInfo layerInfo;
+            layerInfo.dstRect = { 10, 10, 100, 100 };
+            layerInfo.srcRect = { 0, 0, 100, 100 };
+            layerInfo.boundRect = { 10, 10, 100, 100 };
+            layerInfo.alpha = 1.0f;
+            layerInfo.zOrder = testZOrders[i];
+            params.SetLayerInfo(layerInfo);
+
+            renderProcessor->CreateProtectiveSolidLayer(*node, params);
+        }
+        EXPECT_EQ(renderProcessor->layers_.size(), testZOrders.size());
+    }
+}
+
+/**
+* @tc.name: CreateProtectiveSolidLayerForRenderThread006
+* @tc.desc: Test CreateProtectiveSolidLayerForRenderThread with various zOrder values
+*           Tests with negative, zero, and positive zOrder values
+* @tc.type: FUNC
+* @tc.require: issue24908
+*/
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayerForRenderThread006, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        std::vector<int32_t> testZOrders = {-100, -1, 0, 1, 100};
+
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        for (size_t i = 0; i < testZOrders.size(); ++i) {
+            auto node = RSTestUtil::CreateSurfaceNode();
+            ASSERT_NE(node, nullptr);
+            auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+                DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+            ASSERT_NE(surfaceDrawable, nullptr);
+
+            auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
+            ASSERT_NE(params, nullptr);
+
+            RSLayerInfo layerInfo;
+            layerInfo.dstRect = {10, 10, 100, 100};
+            layerInfo.srcRect = {0, 0, 100, 100};
+            layerInfo.boundRect = {10, 10, 100, 100};
+            layerInfo.alpha = 1.0f;
+            layerInfo.zOrder = testZOrders[i];
+            params->SetLayerInfo(layerInfo);
+
+            renderProcessor->CreateProtectiveSolidLayerForRenderThread(*surfaceDrawable);
+        }
+        EXPECT_EQ(renderProcessor->layers_.size(), testZOrders.size());
+    }
+}
+
+/**
+ * @tc.name: CreateProtectiveSolidLayerForRenderThread007
+ * @tc.desc: Test CreateProtectiveSolidLayerForRenderThread when layer creation fails
+ *           Branch: if (layer == nullptr) at line 688 returns early
+ * @tc.type: FUNC
+ * @tc.require: issue24908
+ */
+HWTEST_F(RSUniRenderProcessorTest, CreateProtectiveSolidLayerForRenderThread007, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        auto node = RSTestUtil::CreateSurfaceNode();
+        ASSERT_NE(node, nullptr);
+        auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+            DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(node));
+        ASSERT_NE(surfaceDrawable, nullptr);
+
+        surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(node->GetId());
+        auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
+        ASSERT_NE(params, nullptr);
+
+        RSLayerInfo layerInfo;
+        layerInfo.dstRect = { 10, 10, 100, 100 };
+        layerInfo.srcRect = { 0, 0, 100, 100 };
+        layerInfo.boundRect = { 10, 10, 100, 100 };
+        layerInfo.alpha = 1.0f;
+        layerInfo.zOrder = 0;
+        params->SetLayerInfo(layerInfo);
+
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        RSScreenRenderNode screenNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        renderProcessor->Init(screenNode, renderEngine);
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+
+        RSComposerClientTestHelper::SetComposerContext(composerClient, nullptr);
+
+        auto layerSize = renderProcessor->layers_.size();
+        renderProcessor->CreateProtectiveSolidLayerForRenderThread(*surfaceDrawable);
+        EXPECT_EQ(renderProcessor->layers_.size(), layerSize);
+    }
+}
+
+/**
  * @tc.name: GetLayerInfo_PreBufferFromLayerBufferNoOfflineTest001
  * @tc.desc: Test GetLayerInfo preBuffer handling when offlineResult is null
  *           Covers the new true branch at line 383: if (!offlineResult && layerBuffer != buffer)
@@ -3216,6 +4083,133 @@ HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_PreBufferFromParamsWithOfflineTe
     // With offlineResult, SetPreBuffer(preBuffer) is called inside the if (offlineResult) block.
     EXPECT_EQ(result->GetPreBuffer(), preBuffer);
     EXPECT_EQ(result->GetBuffer(), buffer);
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen001
+ * @tc.desc: Test ProcessLiveDirectScreen when CreateLiveDirectLayer returns nullptr (no channel)
+ *           covers branch: layer == nullptr → log + return, no layer appended
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen001, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 1;
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+        // No live direct channel set → CreateLiveDirectLayer returns nullptr
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen002
+ * @tc.desc: Test ProcessLiveDirectScreen when renderParams is nullptr (params null early-return)
+ *           covers CreateLiveDirectLayer branch: params == nullptr → return nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen002, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 2;
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = nullptr;
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen003
+ * @tc.desc: Test ProcessLiveDirectScreen when channel set but consumer null (consumer null early-return)
+ *           covers CreateLiveDirectLayer branch: consumer == nullptr → return nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen003, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 3;
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+        auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+        // Construct a channel without Init() → GetConsumerSurface() returns nullptr
+        RSLiveDirectConfig config;
+        config.width = 100;
+        config.height = 100;
+        auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+        params->liveDirectChannel_ = channel;
+        ASSERT_NE(params->GetLiveDirectChannel(), nullptr);
+
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore);
+    }
+}
+
+/**
+ * @tc.name: ProcessLiveDirectScreen004
+ * @tc.desc: Test ProcessLiveDirectScreen success path: valid channel + buffer → layer appended, uniLayer_ set
+ *           covers branch: layer != nullptr → set uniLayer_, SetLayerMaskInfo, emplace to layers_
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderProcessorTest, ProcessLiveDirectScreen004, TestSize.Level1)
+{
+    if (RSUniRenderJudgement::IsUniRender()) {
+        ASSERT_NE(renderProcessor, nullptr);
+        NodeId nodeId = 4;
+        RSScreenRenderNode initNode(nodeId, screenId_);
+        auto renderEngine = std::make_shared<RSUniRenderEngine>();
+        auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+        renderProcessor->composerClient_ = composerClient;
+        renderProcessor->Init(initNode, renderEngine);
+        // Build a real channel with a consumer surface and queue a buffer.
+        RSLiveDirectConfig config;
+        config.width = 100;
+        config.height = 100;
+        config.queueSize = 1;
+        auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+        ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+        auto consumer = channel->GetConsumerSurface();
+        ASSERT_NE(consumer, nullptr);
+        auto producer = channel->GetProducerSurface();
+        ASSERT_NE(producer, nullptr);
+        producer->SetQueueSize(1);
+
+        sptr<SurfaceBuffer> buffer;
+        sptr<SyncFence> requestFence = SyncFence::INVALID_FENCE;
+        BufferRequestConfig cfg = requestConfig;
+        ASSERT_EQ(producer->RequestBuffer(buffer, requestFence, cfg), GSERROR_OK);
+        ASSERT_NE(buffer, nullptr);
+        sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+        BufferFlushConfig flushCfg = { .damage = { .w = 100, .h = 100 } };
+        ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+        auto node = std::make_shared<RSRenderNode>(nodeId);
+        DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+        drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+        auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+        params->liveDirectChannel_ = channel;
+
+        auto sizeBefore = renderProcessor->layers_.size();
+        EXPECT_NO_FATAL_FAILURE(renderProcessor->ProcessLiveDirectScreen(drawable));
+        EXPECT_EQ(renderProcessor->layers_.size(), sizeBefore + 1);
+        EXPECT_NE(renderProcessor->uniLayer_, nullptr);
+
+        channel->Destroy();
+    }
 }
 
 /**
@@ -3460,4 +4454,174 @@ HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_NegativeDstRectTest001, TestSize
     EXPECT_EQ(layerSize.h, expBottom);
 }
 
+/**
+ * @tc.name: SetDeviceOfflineOriginalInfo_PreOriginalBufferBranchesTest001
+ * @tc.desc: Cover branches that choose originalPreBuffer from the previous original buffer.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, SetDeviceOfflineOriginalInfo_PreOriginalBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // Previous original buffer differs from the current buffer and is still tracked: use it as originalPreBuffer.
+    auto paramsBuffer = CreateTestSurfaceBuffer();
+    auto preBuffer = CreateTestSurfaceBuffer();
+    auto prevOriginal = CreateTestSurfaceBuffer();
+    ASSERT_NE(paramsBuffer, nullptr);
+    ASSERT_NE(preBuffer, nullptr);
+    ASSERT_NE(prevOriginal, nullptr);
+    auto layer = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 100, paramsBuffer, preBuffer, nullptr, prevOriginal, true, false);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalPreBuffer, prevOriginal);
+
+    // Previous original buffer equals the current buffer: clear originalPreBuffer.
+    auto layerSameAsCurrent = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 101, paramsBuffer, preBuffer, nullptr, paramsBuffer, true, false);
+    ASSERT_NE(layerSameAsCurrent, nullptr);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+
+    // Previous original buffer is no longer tracked by the layer: clear originalPreBuffer.
+    auto layerUntracked = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 102, paramsBuffer, preBuffer, nullptr, prevOriginal, false, false);
+    ASSERT_NE(layerUntracked, nullptr);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+}
+
+/**
+ * @tc.name: SetDeviceOfflineOriginalInfo_LayerBufferBranchesTest001
+ * @tc.desc: Cover branches that choose originalPreBuffer from layerBuffer when no previous original buffer exists.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, SetDeviceOfflineOriginalInfo_LayerBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // No previous original buffer, layerBuffer is valid, differs from current buffer and is tracked.
+    auto paramsBuffer = CreateTestSurfaceBuffer();
+    auto layerBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(paramsBuffer, nullptr);
+    ASSERT_NE(layerBuffer, nullptr);
+    auto paramsOwnerCount = CreateTestBufferOwnerCount(paramsBuffer);
+    auto layer = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 110, paramsBuffer, layerBuffer, paramsOwnerCount, nullptr, false, true);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layer->GetHpaeOriginalInfo().originalPreBuffer, layerBuffer);
+    EXPECT_EQ(layer->GetOriginalBufferOwnerCount(), paramsOwnerCount);
+
+    // No previous original buffer and no layerBuffer.
+    sptr<SurfaceBuffer> nullLayerBuffer = nullptr;
+    auto layerNullBuffer = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 111, paramsBuffer, nullLayerBuffer, nullptr, nullptr, false, false);
+    ASSERT_NE(layerNullBuffer, nullptr);
+    EXPECT_EQ(layerNullBuffer->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerNullBuffer->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+
+    // layerBuffer equals the current buffer: reject it even when tracked.
+    auto layerSameAsCurrent = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 112, paramsBuffer, paramsBuffer, nullptr, nullptr, false, true);
+    ASSERT_NE(layerSameAsCurrent, nullptr);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerSameAsCurrent->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+
+    // layerBuffer differs from the current buffer but its owner count is not tracked.
+    auto layerUntracked = InvokeOfflineGetLayerInfoForOriginalInfoTest(
+        *renderProcessor, 113, paramsBuffer, layerBuffer, nullptr, nullptr, false, false);
+    ASSERT_NE(layerUntracked, nullptr);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalBuffer, paramsBuffer);
+    EXPECT_EQ(layerUntracked->GetHpaeOriginalInfo().originalPreBuffer, nullptr);
+}
+
+/**
+ * @tc.name: GetLayerInfo_PreFrameOfflineHoldOriginalBufferBranchesTest001
+ * @tc.desc: Cover preBuffer selection branches from the held original buffer after a device offline frame.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_PreFrameOfflineHoldOriginalBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // Previous frame was offline; held original buffer is tracked and differs from current buffer: use it.
+    auto holdOriginalBuffer = CreateTestSurfaceBuffer();
+    auto newBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(holdOriginalBuffer, nullptr);
+    ASSERT_NE(newBuffer, nullptr);
+    auto result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 120, holdOriginalBuffer, true, newBuffer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), holdOriginalBuffer);
+
+    // Previous frame was offline; held original buffer equals the current buffer: clear it.
+    auto sameBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(sameBuffer, nullptr);
+    result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 121, sameBuffer, true, sameBuffer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+
+    // Previous frame was offline and no original buffer was held: clear it.
+    auto newBufferNullHold = CreateTestSurfaceBuffer();
+    ASSERT_NE(newBufferNullHold, nullptr);
+    result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 122, nullptr, false, newBufferNullHold);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+
+    // Previous frame was offline; held original buffer is not tracked by the layer: clear it.
+    auto untrackedBuffer = CreateTestSurfaceBuffer();
+    auto newBufferUntracked = CreateTestSurfaceBuffer();
+    ASSERT_NE(untrackedBuffer, nullptr);
+    ASSERT_NE(newBufferUntracked, nullptr);
+    result = InvokeOfflineToOnlineWithHoldOriginal(*renderProcessor, 123, untrackedBuffer, false, newBufferUntracked);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+}
+
+/**
+ * @tc.name: GetLayerInfo_PreFrameOfflineFalsePreBufferBranchesTest001
+ * @tc.desc: Cover preBuffer selection branches when the previous frame was not device offline.
+ * @tc.type: FUNC
+ * @tc.require: issue41
+ */
+HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_PreFrameOfflineFalsePreBufferBranchesTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+
+    // Previous frame was not offline; previous layer buffer is tracked and differs: use layerBuffer.
+    renderProcessor->composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto consumer = IConsumerSurface::Create("online-pre-frame");
+    ASSERT_NE(consumer, nullptr);
+    auto firstBuffer = CreateTestSurfaceBuffer();
+    auto secondBuffer = CreateTestSurfaceBuffer();
+    ASSERT_NE(firstBuffer, nullptr);
+    ASSERT_NE(secondBuffer, nullptr);
+    auto layer = InvokeNonOfflineGetLayerInfo(*renderProcessor, 130, firstBuffer, nullptr, consumer);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_FALSE(layer->GetUseDeviceOffline());
+    layer->SetBufferOwnerCount(CreateTestBufferOwnerCount(firstBuffer), true);
+    auto result = InvokeNonOfflineGetLayerInfo(*renderProcessor, 130, secondBuffer, nullptr, consumer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), firstBuffer);
+
+    // Previous frame was not offline; layer buffer equals the current buffer: clear it.
+    renderProcessor->composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto layerSame = InvokeNonOfflineGetLayerInfo(*renderProcessor, 131, firstBuffer, nullptr, consumer);
+    ASSERT_NE(layerSame, nullptr);
+    layerSame->SetBufferOwnerCount(CreateTestBufferOwnerCount(firstBuffer), true);
+    result = InvokeNonOfflineGetLayerInfo(*renderProcessor, 131, firstBuffer, nullptr, consumer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+
+    // Previous frame was not offline; previous layer buffer is not tracked: clear it.
+    renderProcessor->composerClient_ = RSComposerClient::Create(nullptr, nullptr);
+    auto layerUntracked = InvokeNonOfflineGetLayerInfo(*renderProcessor, 132, firstBuffer, nullptr, consumer);
+    ASSERT_NE(layerUntracked, nullptr);
+    result = InvokeNonOfflineGetLayerInfo(*renderProcessor, 132, secondBuffer, nullptr, consumer);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetPreBuffer(), nullptr);
+}
 }

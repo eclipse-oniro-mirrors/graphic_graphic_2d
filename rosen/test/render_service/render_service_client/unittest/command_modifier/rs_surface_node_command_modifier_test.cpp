@@ -2398,5 +2398,67 @@ HWTEST_F(RSSurfaceNodeCommandModifierTest, DarkColorModeTest002, TestSize.Level1
     mod->UpdateToRender();
 }
 
+/**
+ * @tc.name: SolidLayerEnabledCmdModifierTest001
+ * @tc.desc: Test SolidLayerEnabledCmdModifier UpdateToRender with valid node and isSolidLayerEnabled true,
+ *           DumpParam outputs expected text.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceNodeCommandModifierTest, SolidLayerEnabledCmdModifierTest001, TestSize.Level1)
+{
+    auto node = RSSurfaceNode::Create(RSSurfaceNodeConfig{});
+    SolidLayerEnabledCmdParam param{true};
+    auto mod = std::make_shared<SolidLayerEnabledCmdModifier>(node, param);
+    ASSERT_TRUE(mod);
+    EXPECT_EQ(mod->GetType(), RSCmdModifierType::IS_SOLID_LAYER_ENABLED);
+    // DumpParam with isSolidLayerEnabled=true
+    std::string out;
+    mod->DumpParam(out);
+    EXPECT_NE(out.find("isSolidLayerEnabled"), std::string::npos);
+    EXPECT_NE(out.find("true"), std::string::npos);
+    // UpdateToRender with a valid node: AddCommand is invoked; no crash expected.
+    mod->UpdateToRender();
+}
+
+/**
+ * @tc.name: SolidLayerEnabledCmdModifierTest002
+ * @tc.desc: Test SolidLayerEnabledCmdModifier UpdateToRender with expired (null) node, returns early safely.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceNodeCommandModifierTest, SolidLayerEnabledCmdModifierTest002, TestSize.Level1)
+{
+    SolidLayerEnabledCmdParam param{true};
+    auto mod = std::make_shared<SolidLayerEnabledCmdModifier>(MakeExpiredNode(), param);
+    ASSERT_TRUE(mod);
+    // node is expired, GetNode().lock() returns nullptr, UpdateToRender should return early.
+    mod->UpdateToRender();
+    // DumpParam still works regardless of node state
+    std::string out;
+    mod->DumpParam(out);
+    EXPECT_NE(out.find("isSolidLayerEnabled"), std::string::npos);
+}
+
+/**
+ * @tc.name: SolidLayerEnabledCmdModifierTest003
+ * @tc.desc: Test SolidLayerEnabledCmdModifier DumpParam with isSolidLayerEnabled false outputs "false".
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSSurfaceNodeCommandModifierTest, SolidLayerEnabledCmdModifierTest003, TestSize.Level1)
+{
+    auto node = RSSurfaceNode::Create(RSSurfaceNodeConfig{});
+    SolidLayerEnabledCmdParam param{false};
+    auto mod = std::make_shared<SolidLayerEnabledCmdModifier>(node, param);
+    ASSERT_TRUE(mod);
+    std::string out;
+    mod->DumpParam(out);
+    EXPECT_NE(out.find("isSolidLayerEnabled"), std::string::npos);
+    EXPECT_NE(out.find("false"), std::string::npos);
+    // UpdateToRender with valid node and isSolidLayerEnabled=false; command is created with false value.
+    mod->UpdateToRender();
+}
+
 } // namespace Rosen
 } // namespace OHOS

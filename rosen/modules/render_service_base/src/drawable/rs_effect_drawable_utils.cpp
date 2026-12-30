@@ -394,19 +394,6 @@ void RSEffectDrawableUtils::ApplyAdaptiveFrostedGlassParams(
     filter->SetDarkScale(darkScale);
 }
 
-inline void RSEffectDrawableUtils::ClipVisibleRect(RSPaintFilterCanvas* canvas)
-{
-    auto visibleRectF = canvas->GetVisibleRect();
-    visibleRectF.Round();
-    auto visibleIRect = Drawing::RectI(
-        static_cast<int32_t>(visibleRectF.GetLeft()), static_cast<int32_t>(visibleRectF.GetTop()),
-        static_cast<int32_t>(visibleRectF.GetRight()), static_cast<int32_t>(visibleRectF.GetBottom()));
-    auto deviceClipRect = canvas->GetDeviceClipBounds();
-    if (!visibleIRect.IsEmpty() && deviceClipRect.Intersect(visibleIRect)) {
-        canvas->ClipIRect(visibleIRect, Drawing::ClipOp::INTERSECT);
-    }
-}
-
 void RSEffectDrawableUtils::DrawFilter(Drawing::Canvas* canvas,
     const std::shared_ptr<RSFilter>& rsFilter, const std::unique_ptr<RSFilterCacheManager>& cacheManager,
     NodeId nodeId, const bool isForegroundFilter,

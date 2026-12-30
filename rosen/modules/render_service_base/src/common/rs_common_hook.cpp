@@ -44,7 +44,7 @@ bool RsCommonHook::GetVideoSurfaceFlag() const
     return videoSurfaceFlag_;
 }
 
-void RsCommonHook::SetSurfaceOpaqueType(const std::string &surfaceOpaqueType)
+void RsCommonHook::SetSurfaceOpaqueType(const std::string& surfaceOpaqueType)
 {
     surfaceOpaqueType_ = surfaceOpaqueType;
 }
@@ -73,6 +73,16 @@ void RsCommonHook::SetForceSRGBOutput(bool isForceSRGBOutput)
 bool RsCommonHook::IsForceSRGBOutputEnabled() const
 {
     return isForceSRGBOutput_;
+}
+
+void RsCommonHook::SetCheckHDRBrightnessPermissionEnabled(bool enabled)
+{
+    isCheckHDRBrightnessPermissionEnabled_ = enabled;
+}
+
+bool RsCommonHook::IsCheckHDRBrightnessPermissionEnabled() const
+{
+    return isCheckHDRBrightnessPermissionEnabled_;
 }
 
 // skip hwcnode hardware state updating

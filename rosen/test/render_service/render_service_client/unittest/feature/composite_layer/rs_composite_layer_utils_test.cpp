@@ -13,9 +13,9 @@
  * limitations under the License.
  */
 
+#include "feature/composite_layer/rs_composite_layer_utils.h"
 #include "gtest/gtest.h"
 
-#include "feature/composite_layer/rs_composite_layer_uitls.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_surface_node.h"
 

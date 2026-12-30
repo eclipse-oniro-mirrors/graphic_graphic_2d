@@ -365,12 +365,14 @@ HWTEST(RSRenderSurfaceLayerTest, UpdateRSLayerCmd_ColorTransform_And_LayerLinear
 HWTEST(RSRenderSurfaceLayerTest, UpdateRSLayerCmd_CornerRadiusInfoForDRM_Applied, TestSize.Level1)
 {
     auto layer = std::make_shared<RSRenderSurfaceLayer>();
-    std::vector<float> info {10.0f, 20.0f};
+    // SetCornerRadiusInfoForDRM now rejects vectors whose size is not DRM_CORNER_RADIUS_INFO_SIZE(8),
+    // so a valid command must carry exactly 8 floats.
+    std::vector<float> info { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 20.0f };
     auto propInfo = std::make_shared<RSRenderLayerCmdProperty<std::vector<float>>>(info);
     auto cmdInfo = std::make_shared<RSRenderLayerCornerRadiusInfoForDRMCmd>(propInfo);
     layer->UpdateRSLayerCmd(cmdInfo);
-    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), 2u);
-    EXPECT_FLOAT_EQ(layer->GetCornerRadiusInfoForDRM()[1], 20.0f);
+    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), 8u);
+    EXPECT_FLOAT_EQ(layer->GetCornerRadiusInfoForDRM()[7], 20.0f);
 }
 
 /**
@@ -1689,4 +1691,190 @@ HWTEST(RSRenderSurfaceLayerTest, SetGlassFree3D_GetGlassFree3D, TestSize.Level1)
     EXPECT_TRUE(layer->GetGlassFree3D());
     layer->SetGlassFree3D(false);
     EXPECT_FALSE(layer->GetGlassFree3D());
+}
+
+/**
+ * Function: SetType_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetType:
+ *                  1. valid value applied (both `< min` and `> max` false)
+ *                  2. below-range value rejected (`< GRAPHIC_LAYER_TYPE_GRAPHIC` true)
+ *                  3. above-range value rejected (`> GRAPHIC_LAYER_TYPE_TUNNEL` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetType_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetType(GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+    EXPECT_EQ(layer->GetType(), GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+
+    layer->SetType(static_cast<GraphicLayerType>(-1));
+    EXPECT_EQ(layer->GetType(), GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+
+    layer->SetType(static_cast<GraphicLayerType>(GRAPHIC_LAYER_TYPE_TUNNEL + 1));
+    EXPECT_EQ(layer->GetType(), GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+}
+
+/**
+ * Function: SetTransform_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetTransform:
+ *                  1. valid value applied (both conditions false)
+ *                  2. below-range value rejected (`< GRAPHIC_ROTATE_NONE` true)
+ *                  3. above-range value rejected (`> GRAPHIC_ROTATE_BUTT` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetTransform_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V);
+    EXPECT_EQ(layer->GetTransform(), GraphicTransformType::GRAPHIC_FLIP_V);
+
+    layer->SetTransform(static_cast<GraphicTransformType>(-1));
+    EXPECT_EQ(layer->GetTransform(), GraphicTransformType::GRAPHIC_FLIP_V);
+
+    layer->SetTransform(static_cast<GraphicTransformType>(GRAPHIC_ROTATE_BUTT + 1));
+    EXPECT_EQ(layer->GetTransform(), GraphicTransformType::GRAPHIC_FLIP_V);
+}
+
+/**
+ * Function: SetCompositionType_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetCompositionType:
+ *                  1. valid value applied (both conditions false)
+ *                  2. below-range value rejected (`< GRAPHIC_COMPOSITION_CLIENT` true)
+ *                  3. above-range value rejected (`> GRAPHIC_COMPOSITION_BUTT` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetCompositionType_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+    EXPECT_EQ(layer->GetCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+
+    layer->SetCompositionType(static_cast<GraphicCompositionType>(-1));
+    EXPECT_EQ(layer->GetCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+
+    layer->SetCompositionType(static_cast<GraphicCompositionType>(GRAPHIC_COMPOSITION_BUTT + 1));
+    EXPECT_EQ(layer->GetCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+}
+
+/**
+ * Function: SetAlphaType_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetAlphaType:
+ *                  1. valid value applied (both conditions false)
+ *                  2. below-range value rejected (`< GRAPHIC_ALPHATYPE_UNKNOWN` true)
+ *                  3. above-range value rejected (`> GRAPHIC_ALPHATYPE_UNPREMUL` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetAlphaType_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetAlphaType(GraphicAlphaType::GRAPHIC_ALPHATYPE_OPAQUE);
+    EXPECT_EQ(layer->GetAlphaType(), GraphicAlphaType::GRAPHIC_ALPHATYPE_OPAQUE);
+
+    layer->SetAlphaType(static_cast<GraphicAlphaType>(-1));
+    EXPECT_EQ(layer->GetAlphaType(), GraphicAlphaType::GRAPHIC_ALPHATYPE_OPAQUE);
+
+    layer->SetAlphaType(static_cast<GraphicAlphaType>(GRAPHIC_ALPHATYPE_UNPREMUL + 1));
+    EXPECT_EQ(layer->GetAlphaType(), GraphicAlphaType::GRAPHIC_ALPHATYPE_OPAQUE);
+}
+
+/**
+ * Function: SetHdiCompositionType_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetHdiCompositionType:
+ *                  1. valid value applied (both conditions false)
+ *                  2. below-range value rejected (`< GRAPHIC_COMPOSITION_CLIENT` true)
+ *                  3. above-range value rejected (`> GRAPHIC_COMPOSITION_BUTT` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetHdiCompositionType_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetHdiCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+    EXPECT_EQ(layer->GetHdiCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+
+    layer->SetHdiCompositionType(static_cast<GraphicCompositionType>(-1));
+    EXPECT_EQ(layer->GetHdiCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+
+    layer->SetHdiCompositionType(static_cast<GraphicCompositionType>(GRAPHIC_COMPOSITION_BUTT + 1));
+    EXPECT_EQ(layer->GetHdiCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
+}
+
+/**
+ * Function: SetBlendType_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetBlendType:
+ *                  1. valid value applied (both conditions false)
+ *                  2. below-range value rejected (`< GRAPHIC_BLEND_NONE` true)
+ *                  3. above-range value rejected (`> GRAPHIC_BLEND_BUTT` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetBlendType_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetBlendType(GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
+    EXPECT_EQ(layer->GetBlendType(), GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
+
+    layer->SetBlendType(static_cast<GraphicBlendType>(-1));
+    EXPECT_EQ(layer->GetBlendType(), GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
+
+    layer->SetBlendType(static_cast<GraphicBlendType>(GRAPHIC_BLEND_BUTT + 1));
+    EXPECT_EQ(layer->GetBlendType(), GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
+}
+
+/**
+ * Function: SetCornerRadiusInfoForDRM_InvalidSizeRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new size check in SetCornerRadiusInfoForDRM:
+ *                  1. size == 8 applied (`size != 8` false)
+ *                  2. sizes 0/2/7/9 rejected (`size != 8` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetCornerRadiusInfoForDRM_InvalidSizeRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    constexpr size_t DRM_CORNER_RADIUS_INFO_SIZE = 8;
+    std::vector<float> valid(DRM_CORNER_RADIUS_INFO_SIZE, 1.5f);
+    layer->SetCornerRadiusInfoForDRM(valid);
+    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), DRM_CORNER_RADIUS_INFO_SIZE);
+    EXPECT_FLOAT_EQ(layer->GetCornerRadiusInfoForDRM()[7], 1.5f);
+
+    std::vector<float> tooSmall(DRM_CORNER_RADIUS_INFO_SIZE - 1, 2.0f);
+    layer->SetCornerRadiusInfoForDRM(tooSmall);
+    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), DRM_CORNER_RADIUS_INFO_SIZE);
+    EXPECT_FLOAT_EQ(layer->GetCornerRadiusInfoForDRM()[7], 1.5f);
+
+    std::vector<float> tooLarge(DRM_CORNER_RADIUS_INFO_SIZE + 1, 3.0f);
+    layer->SetCornerRadiusInfoForDRM(tooLarge);
+    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), DRM_CORNER_RADIUS_INFO_SIZE);
+    EXPECT_FLOAT_EQ(layer->GetCornerRadiusInfoForDRM()[7], 1.5f);
+
+    std::vector<float> empty;
+    layer->SetCornerRadiusInfoForDRM(empty);
+    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), DRM_CORNER_RADIUS_INFO_SIZE);
+}
+
+/**
+ * Function: SetLayerMaskInfo_InvalidRejected_And_ValidApplied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: covers new range check in SetLayerMaskInfo:
+ *                  1. valid value applied (both conditions false)
+ *                  2. below-range value rejected (`< LAYER_MASK_NORMAL` true)
+ *                  3. above-range value rejected (`> LAYER_MASK_HBM_SYNC` true)
+ */
+HWTEST(RSRenderSurfaceLayerTest, SetLayerMaskInfo_InvalidRejected_And_ValidApplied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    layer->SetLayerMaskInfo(LayerMask::LAYER_MASK_HBM_SYNC);
+    EXPECT_EQ(layer->GetLayerMaskInfo(), LayerMask::LAYER_MASK_HBM_SYNC);
+
+    layer->SetLayerMaskInfo(static_cast<LayerMask>(-1));
+    EXPECT_EQ(layer->GetLayerMaskInfo(), LayerMask::LAYER_MASK_HBM_SYNC);
+
+    layer->SetLayerMaskInfo(static_cast<LayerMask>(static_cast<uint32_t>(LayerMask::LAYER_MASK_HBM_SYNC) + 1));
+    EXPECT_EQ(layer->GetLayerMaskInfo(), LayerMask::LAYER_MASK_HBM_SYNC);
 }

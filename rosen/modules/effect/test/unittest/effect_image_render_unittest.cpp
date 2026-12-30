@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <limits>
 #include "surface_buffer.h"
 #include "effect_image_render.h"
 #include "ge_linear_gradient_shader_mask.h"
@@ -418,6 +419,10 @@ HWTEST_F(EffectImageRenderUnittest, GammaCorrectionTest, TestSize.Level1)
     EXPECT_EQ(flag, nullptr);
 
     gamma = 0.0f; // boundary value
+    flag = EffectImageFilter::GammaCorrection(gamma);
+    EXPECT_EQ(flag, nullptr);
+
+    gamma = std::numeric_limits<float>::quiet_NaN(); // NaN comparisons are false: bypasses the lower bound
     flag = EffectImageFilter::GammaCorrection(gamma);
     EXPECT_EQ(flag, nullptr);
 
@@ -997,6 +1002,55 @@ HWTEST_F(EffectImageFilterUnittest, ScaleFilterWithVeryLargeScales001, TestSize.
     auto filter = EffectImageFilter::Scale(100.0f, 100.0f,
         Drawing::FilterMode::LINEAR, Drawing::MipmapMode::NONE);
     EXPECT_NE(filter, nullptr);
+}
+
+/**
+ * @tc.name: BlurNonFiniteRadiusTest
+ * @tc.desc: Test EffectImageFilter::Blur rejects NaN radius
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectImageRenderUnittest, BlurNonFiniteRadiusTest, TestSize.Level1)
+{
+    const float nanRadius = std::numeric_limits<float>::quiet_NaN();
+    auto flag = EffectImageFilter::Blur(nanRadius, Drawing::TileMode::DECAL);
+    EXPECT_EQ(flag, nullptr);
+}
+
+/**
+ * @tc.name: DirectionBlurNonAngleTest
+ * @tc.desc: Test EffectImageFilter::Blur with angle rejects NaN radius and NaN angle
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectImageRenderUnittest, DirectionBlurNonAngleTest, TestSize.Level1)
+{
+    // 0.5f is a valid blur radius
+    float radius = 0.5f;
+    const float nanAngle = std::numeric_limits<float>::quiet_NaN();
+    auto flag = EffectImageFilter::Blur(radius, nanAngle);
+    EXPECT_EQ(flag, nullptr);
+
+    // a NaN radius is rejected even when the angle is valid
+    const float nanRadius = std::numeric_limits<float>::quiet_NaN();
+    flag = EffectImageFilter::Blur(nanRadius, 0.f);
+    EXPECT_EQ(flag, nullptr);
+}
+
+/**
+ * @tc.name: ScaleFilterWithNonFiniteScales001
+ * @tc.desc: Test EffectImageFilter::Scale rejects non-finite scale factors
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectImageFilterUnittest, ScaleFilterWithNonFiniteScales001, TestSize.Level1)
+{
+    Drawing::FilterMode filterMode = Drawing::FilterMode::LINEAR;
+    Drawing::MipmapMode mipmapMode = Drawing::MipmapMode::LINEAR;
+    const float nanScale = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_EQ(EffectImageFilter::Scale(nanScale, 1.0f, filterMode, mipmapMode), nullptr);
+    EXPECT_EQ(EffectImageFilter::Scale(1.0f, nanScale, filterMode, mipmapMode), nullptr);
+
+    const float infScale = std::numeric_limits<float>::infinity();
+    EXPECT_EQ(EffectImageFilter::Scale(infScale, 1.0f, filterMode, mipmapMode), nullptr);
+    EXPECT_EQ(EffectImageFilter::Scale(1.0f, infScale, filterMode, mipmapMode), nullptr);
 }
 
 } // namespace Rosen

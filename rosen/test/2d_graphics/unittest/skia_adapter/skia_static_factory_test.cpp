@@ -126,7 +126,7 @@ HWTEST_F(SkiaStaticFactoryTest, MakeFromYUVAPixmaps001, TestSize.Level1)
         YUVInfo::YUVColorSpace::JPEG_FULL_YUVCOLORSPACE,
         YUVInfo::YUVDataType::UNORM_8);
     std::shared_ptr<ColorSpace> colorSpace = nullptr;
-    auto skiaStatic = SkiaStaticFactory::MakeFromYUVAPixmaps(gpuContext, info, nullptr, nullptr);
+    auto skiaStatic = SkiaStaticFactory::MakeFromYUVAPixmaps(gpuContext, info, nullptr, colorSpace);
     ASSERT_TRUE(skiaStatic == nullptr);
 }
 

@@ -29,6 +29,7 @@ public:
     static bool IsBlurAdaptiveAdjust();
     static bool IsMesablurAllEnable();
     static int GetSimplifiedMesaMode();
+    static int GetFilterCacheSizeThresold();
 
 protected:
     static void SetFilterCacheEnable(bool isEnable);
@@ -36,6 +37,7 @@ protected:
     static void SetBlurAdaptiveAdjust(bool isEnable);
     static void SetMesablurAllEnable(bool isEnable);
     static void SetSimplifiedMesaMode(int mode);
+    static void SetFilterCacheSizeThresold(int threshold);
 
 private:
     static inline bool isFilterCacheEnable_ = true;
@@ -43,6 +45,7 @@ private:
     static inline bool isBlurAdaptiveAdjust_ = false;
     static inline bool isMesablurAllEnbale_ = false;
     static inline int simplifiedMesaMode_ = 0;
+    static inline int filterCacheSizeThreshold_ = 0;
     friend class FilterParamParse;
 };
 } // namespace OHOS::Rosen

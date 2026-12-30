@@ -16,6 +16,8 @@
 #include <scoped_bytrace.h>
 #include "hdi_screen.h"
 #include <chrono>
+#include <cinttypes>
+#include <cstdint>
 #include "hdi_log.h"
 #include "vsync_sampler.h"
 #include <hdf_base.h>
@@ -54,18 +56,18 @@ HdiScreen::~HdiScreen()
     HLOGI("Destroy screen, screenId is %{public}u", screenId_);
 }
 
-void HdiScreen::OnVsync(uint32_t sequence, uint64_t ns, void *data)
+void HdiScreen::OnVsync(uint32_t screenId, uint64_t ns, void *data)
 {
     (void)data;
-    ScopedBytrace onVsyncTrace("HdiScreen::OnVsync_" + std::to_string((ns)));
+    ScopedBytrace onVsyncTrace("HdiScreen::OnVsync_" + std::to_string(ns) + ", screenId:" + std::to_string(screenId));
     if (ns == 0) {
         HLOGW("Vsync ns is 0, drop this callback");
         return;
     }
 
-    auto sampler = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId);
     if (sampler == nullptr) {
-        HLOGE("OnVsync failed, sampler is null");
+        HLOGE("OnVsync failed, sampler is null, screenId:%{public}u", screenId);
         return;
     }
     sampler->AddSample(ns);
@@ -189,7 +191,11 @@ int32_t HdiScreen::SetScreenVCPFeature(uint8_t vcpCode, uint16_t currentValue)
 int32_t HdiScreen::SetScreenVsyncEnabled(bool enabled) const
 {
     CHECK_DEVICE_NULL(device_);
-    auto sampler = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        HLOGE("SetScreenVsyncEnabled failed, sampler is null for screen %{public}u", screenId_);
+        return GRAPHIC_DISPLAY_NULL_PTR;
+    }
     int32_t ret = device_->SetScreenVsyncEnabled(screenId_, (enabled || sampler->GetAdaptive()));
     if (ret != HDF_SUCCESS) {
         HLOGE("SetScreenVsyncEnabled Failed, screenId:%{public}u, enabled:%{public}d, ret:%{public}d",

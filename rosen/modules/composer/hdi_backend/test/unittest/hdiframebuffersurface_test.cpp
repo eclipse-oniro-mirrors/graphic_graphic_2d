@@ -174,6 +174,37 @@ HWTEST_F(HdiFramebufferSurfaceTest, GetSurface_NoProducer001, Function | MediumT
     auto surface = fbSurface->GetSurface();
     ASSERT_EQ(surface, nullptr);
 }
+
+/**
+ * Function: UnRegisterConsumerListener_WithConsumer001
+ * Type: Function
+ * Rank: Important(3)
+ * CaseDescription: 1. use a HdiFramebufferSurface created via CreateFramebufferSurface
+ *                  2. call UnRegisterConsumerListener
+ *                  3. expect no crash (consumerSurface_ true branch)
+ */
+HWTEST_F(HdiFramebufferSurfaceTest, UnRegisterConsumerListener_WithConsumer001, Function | MediumTest| Level3)
+{
+    ASSERT_NE(hdiFramebufferSurface_, nullptr);
+    ASSERT_NE(hdiFramebufferSurface_->consumerSurface_, nullptr);
+    hdiFramebufferSurface_->UnRegisterConsumerListener();
+}
+
+/**
+ * Function: UnRegisterConsumerListener_NoConsumer001
+ * Type: Function
+ * Rank: Important(3)
+ * CaseDescription: 1. create a HdiFramebufferSurface obj without consumer
+ *                  2. call UnRegisterConsumerListener
+ *                  3. expect no crash (consumerSurface_ false branch)
+ */
+HWTEST_F(HdiFramebufferSurfaceTest, UnRegisterConsumerListener_NoConsumer001, Function | MediumTest| Level3)
+{
+    // create a HdiFramebufferSurface obj without consumer
+    sptr<HdiFramebufferSurface> fbSurface = new HdiFramebufferSurface();
+    EXPECT_EQ(fbSurface->consumerSurface_, nullptr);
+    fbSurface->UnRegisterConsumerListener(); // no crash
+}
 }
 } // namespace Rosen
 } // namespace OHOS

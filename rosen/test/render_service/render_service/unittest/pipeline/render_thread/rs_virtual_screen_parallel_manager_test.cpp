@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 #include <dlfcn.h>
+#include <unistd.h>
+#include <atomic>
 #include "gtest/gtest.h"
 
 #include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
@@ -33,6 +35,20 @@ namespace OHOS::Rosen {
 namespace {
 constexpr NodeId DEFAULT_NODE_ID = 1;
 constexpr ScreenId DEFAULT_SCREEN_ID = 10086;
+// Poll an async ffrt task flag at most 1s so submit-path tests stay deterministic.
+constexpr int32_t WAIT_TASK_ROUNDS = 200;
+constexpr useconds_t WAIT_TASK_INTERVAL_US = 5000;
+
+bool WaitForTaskExecuted(const std::atomic<bool>& executed)
+{
+    for (int32_t i = 0; i < WAIT_TASK_ROUNDS; i++) {
+        if (executed.load()) {
+            return true;
+        }
+        usleep(WAIT_TASK_INTERVAL_US);
+    }
+    return executed.load();
+}
 }
 
 class RSVirtualScreenParallelManagerTest : public testing::Test {
@@ -1646,9 +1662,10 @@ HWTEST_F(RSVirtualScreenParallelManagerTest, CleanupThreadResources_VirtualThrea
 
 /**
  * @tc.name: CleanupThreadResources_VirtualThreadManagerNull
- * @tc.desc: Test CleanupThreadResources when virtualThreadManager_ is null.
- *           The if (virtualThreadManager != nullptr) condition is false, PostTask is skipped,
- *           engine maps are not cleaned up.
+ * @tc.desc: Test CleanupThreadResources when virtualThreadManager_ is null while the engine
+ *           exists (engine != nullptr is true, virtualThreadManager != nullptr is false):
+ *           the engine release task is not posted, but the engine maps are still erased
+ *           synchronously under taskMutex_.
  * @tc.type: FUNC
  * @tc.require: issueIAXXXX
  */
@@ -1673,8 +1690,9 @@ HWTEST_F(RSVirtualScreenParallelManagerTest, CleanupThreadResources_VirtualThrea
 
     EXPECT_TRUE(localManager->ffrtThreadIndexMap_.find(testScreenId) == localManager->ffrtThreadIndexMap_.end());
     EXPECT_TRUE(localManager->screenIdToTidMap_.find(testScreenId) == localManager->screenIdToTidMap_.end());
-    EXPECT_TRUE(localManager->uniRenderEngineMap_.find(testScreenId) != localManager->uniRenderEngineMap_.end());
-    EXPECT_TRUE(localManager->tidToUniRenderEngineMap_.find(testTid) != localManager->tidToUniRenderEngineMap_.end());
+    EXPECT_TRUE(localManager->uniRenderEngineMap_.find(testScreenId) == localManager->uniRenderEngineMap_.end());
+    EXPECT_TRUE(localManager->tidToUniRenderEngineMap_.find(testTid) ==
+        localManager->tidToUniRenderEngineMap_.end());
 }
 
 /**
@@ -1715,6 +1733,314 @@ HWTEST_F(RSVirtualScreenParallelManagerTest, Destructor_VirtualThreadManagerNull
 
     localManager.reset();
     SUCCEED();
+}
+
+/**
+ * @tc.name: PostTaskByTid_EmptyMaps_ReturnsFalse
+ * @tc.desc: Test PostTaskByTid when screenIdToTidMap_ is empty: the loop body never runs,
+ *           no worker matches the tid, the task is not submitted and false is returned.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, PostTaskByTid_EmptyMaps_ReturnsFalse, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    std::atomic<bool> executed{false};
+    bool result = manager_->PostTaskByTid(-250, [&executed]() { executed = true; });
+
+    EXPECT_FALSE(result);
+    EXPECT_FALSE(executed.load());
+}
+
+/**
+ * @tc.name: PostTaskByTid_OwnerTidNotMatch_ReturnsFalse
+ * @tc.desc: Test PostTaskByTid when all entries in screenIdToTidMap_ have owner tids
+ *           different from the target tid (if (ownerTid != tid) is true, continue):
+ *           no worker is matched and false is returned.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, PostTaskByTid_OwnerTidNotMatch_ReturnsFalse, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    constexpr ScreenId testScreenId = 810001;
+    constexpr int32_t ownerTid = -200;
+    manager_->screenIdToTidMap_[testScreenId] = ownerTid;
+    manager_->ffrtThreadIndexMap_[testScreenId] = std::make_shared<ffrt::queue>("post_tid_queue");
+
+    std::atomic<bool> executed{false};
+    bool result = manager_->PostTaskByTid(-250, [&executed]() { executed = true; });
+
+    EXPECT_FALSE(result);
+    EXPECT_FALSE(executed.load());
+}
+
+/**
+ * @tc.name: PostTaskByTid_FfrtThreadEntryMissing_ReturnsFalse
+ * @tc.desc: Test PostTaskByTid when the screen owning the target tid has no entry in
+ *           ffrtThreadIndexMap_ (if (iter != ffrtThreadIndexMap_.end()) is false):
+ *           the loop finishes without submitting and false is returned.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, PostTaskByTid_FfrtThreadEntryMissing_ReturnsFalse, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    constexpr ScreenId testScreenId = 810002;
+    constexpr int32_t ownerTid = -250;
+    manager_->screenIdToTidMap_[testScreenId] = ownerTid;
+    // no ffrtThreadIndexMap_ entry for testScreenId on purpose
+
+    std::atomic<bool> executed{false};
+    bool result = manager_->PostTaskByTid(ownerTid, [&executed]() { executed = true; });
+
+    EXPECT_FALSE(result);
+    EXPECT_FALSE(executed.load());
+}
+
+/**
+ * @tc.name: PostTaskByTid_FfrtThreadNull_ReturnsFalse
+ * @tc.desc: Test PostTaskByTid when the screen owning the target tid has a null ffrt queue
+ *           cached in ffrtThreadIndexMap_ (if (iter->second) is false): the loop finishes
+ *           without submitting and false is returned.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, PostTaskByTid_FfrtThreadNull_ReturnsFalse, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    constexpr ScreenId testScreenId = 810003;
+    constexpr int32_t ownerTid = -250;
+    manager_->screenIdToTidMap_[testScreenId] = ownerTid;
+    manager_->ffrtThreadIndexMap_[testScreenId] = nullptr;
+
+    std::atomic<bool> executed{false};
+    bool result = manager_->PostTaskByTid(ownerTid, [&executed]() { executed = true; });
+
+    EXPECT_FALSE(result);
+    EXPECT_FALSE(executed.load());
+}
+
+/**
+ * @tc.name: PostTaskByTid_MatchingWorkerSubmitsTask
+ * @tc.desc: Test PostTaskByTid when a screen owns the target tid and holds a live ffrt queue
+ *           (all loop conditions true): the task is submitted to that queue, the function
+ *           returns true and the task finally runs on the worker.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, PostTaskByTid_MatchingWorkerSubmitsTask, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    constexpr ScreenId testScreenId = 810004;
+    constexpr int32_t ownerTid = -250;
+    manager_->screenIdToTidMap_[testScreenId] = ownerTid;
+    manager_->ffrtThreadIndexMap_[testScreenId] = std::make_shared<ffrt::queue>("post_tid_queue");
+
+    std::atomic<bool> executed{false};
+    bool result = manager_->PostTaskByTid(ownerTid, [&executed]() { executed = true; });
+
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(WaitForTaskExecuted(executed));
+}
+
+/**
+ * @tc.name: PostTaskByTid_MultipleScreens_MatchesSecondEntry
+ * @tc.desc: Test PostTaskByTid with several screens: non-matching entries are skipped
+ *           (if (ownerTid != tid) is true, continue) and the matching entry with a live
+ *           ffrt queue submits the task, returning true.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, PostTaskByTid_MultipleScreens_MatchesSecondEntry, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    constexpr ScreenId otherScreenId = 810005;
+    constexpr ScreenId matchScreenId = 810006;
+    constexpr int32_t otherTid = -200;
+    constexpr int32_t matchTid = -250;
+    manager_->screenIdToTidMap_[otherScreenId] = otherTid;
+    manager_->ffrtThreadIndexMap_[otherScreenId] = std::make_shared<ffrt::queue>("post_tid_queue");
+    manager_->screenIdToTidMap_[matchScreenId] = matchTid;
+    manager_->ffrtThreadIndexMap_[matchScreenId] = std::make_shared<ffrt::queue>("post_tid_queue");
+
+    std::atomic<bool> executed{false};
+    bool result = manager_->PostTaskByTid(matchTid, [&executed]() { executed = true; });
+
+    EXPECT_TRUE(result);
+    EXPECT_TRUE(WaitForTaskExecuted(executed));
+}
+
+/**
+ * @tc.name: CleanupThreadResources_EngineNotInMap_SkipsEngineRelease
+ * @tc.desc: Test CleanupThreadResources when screenId has no entry in uniRenderEngineMap_
+ *           (if (iterEngine != uniRenderEngineMap_.end()) is false): engine stays nullptr so
+ *           the engine release branch (if (engine != nullptr && virtualThreadManager != nullptr))
+ *           is skipped, while ffrt/tid resources are still erased.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, CleanupThreadResources_EngineNotInMap_SkipsEngineRelease,
+    TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+
+    constexpr ScreenId testScreenId = 820001;
+    constexpr int32_t testTid = -230;
+    manager_->screenIdToTidMap_[testScreenId] = testTid;
+    manager_->usedTidSet_.insert(testTid);
+    manager_->ffrtThreadIndexMap_[testScreenId] = std::make_shared<ffrt::queue>("test_queue");
+
+    EXPECT_NO_FATAL_FAILURE(manager_->CleanupThreadResources(testScreenId));
+
+    EXPECT_TRUE(manager_->uniRenderEngineMap_.empty());
+    EXPECT_TRUE(manager_->ffrtThreadIndexMap_.find(testScreenId) == manager_->ffrtThreadIndexMap_.end());
+    EXPECT_TRUE(manager_->screenIdToTidMap_.find(testScreenId) == manager_->screenIdToTidMap_.end());
+    EXPECT_TRUE(manager_->tidToUniRenderEngineMap_.find(testTid) == manager_->tidToUniRenderEngineMap_.end());
+}
+
+/**
+ * @tc.name: CleanupThreadResources_EngineWithNullRenderContext
+ * @tc.desc: Test CleanupThreadResources when the engine has no render context: the release task
+ *           is posted (engine and manager are non-null) but if (renderContext) inside it is
+ *           false, so AbandonContext is skipped and the cleanup itself still succeeds.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, CleanupThreadResources_EngineWithNullRenderContext, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+    ASSERT_NE(manager_->virtualThreadManager_, nullptr);
+
+    constexpr ScreenId testScreenId = 820002;
+    constexpr int32_t testTid = -240;
+    auto renderEngine = std::make_shared<RSUniRenderEngine>();
+    ASSERT_EQ(renderEngine->GetRenderContext(), nullptr);
+    manager_->uniRenderEngineMap_[testScreenId] = renderEngine;
+    manager_->tidToUniRenderEngineMap_[testTid] = renderEngine;
+    manager_->screenIdToTidMap_[testScreenId] = testTid;
+
+    EXPECT_NO_FATAL_FAILURE(manager_->CleanupThreadResources(testScreenId));
+    usleep(10 * 1000); // let the posted engine release task run
+
+    EXPECT_TRUE(manager_->uniRenderEngineMap_.find(testScreenId) == manager_->uniRenderEngineMap_.end());
+    EXPECT_TRUE(manager_->tidToUniRenderEngineMap_.find(testTid) == manager_->tidToUniRenderEngineMap_.end());
+}
+
+/**
+ * @tc.name: CleanupThreadResources_EngineWithRenderContext
+ * @tc.desc: Test CleanupThreadResources when the engine holds a render context: the release task
+ *           is posted and if (renderContext) inside it is true, so AbandonContext is invoked on
+ *           the management thread; the engine maps are erased under taskMutex_.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, CleanupThreadResources_EngineWithRenderContext, TestSize.Level1)
+{
+    ASSERT_NE(manager_, nullptr);
+    ASSERT_NE(manager_->virtualThreadManager_, nullptr);
+
+    constexpr ScreenId testScreenId = 820003;
+    constexpr int32_t testTid = -250;
+    auto renderEngine = std::make_shared<RSUniRenderEngine>();
+    renderEngine->renderContext_ = RenderContext::Create();
+    ASSERT_NE(renderEngine->GetRenderContext(), nullptr);
+    manager_->uniRenderEngineMap_[testScreenId] = renderEngine;
+    manager_->tidToUniRenderEngineMap_[testTid] = renderEngine;
+    manager_->screenIdToTidMap_[testScreenId] = testTid;
+
+    EXPECT_NO_FATAL_FAILURE(manager_->CleanupThreadResources(testScreenId));
+    usleep(10 * 1000); // let the posted engine release task run
+
+    EXPECT_TRUE(manager_->uniRenderEngineMap_.find(testScreenId) == manager_->uniRenderEngineMap_.end());
+    EXPECT_TRUE(manager_->tidToUniRenderEngineMap_.find(testTid) == manager_->tidToUniRenderEngineMap_.end());
+}
+
+/**
+ * @tc.name: IsVirtualScreenThreadIndex_BoundaryValues
+ * @tc.desc: Test IsVirtualScreenThreadIndex at range boundaries: below VIRTUAL_SCREEN_THREAD_INDEX
+ *           first (>= false), inside the range (both true, including both endpoints) and above
+ *           the second (<= false).
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, IsVirtualScreenThreadIndex_BoundaryValues, TestSize.Level1)
+{
+    EXPECT_FALSE(RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(0));
+    EXPECT_FALSE(RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(199));
+    EXPECT_TRUE(RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(200));
+    EXPECT_TRUE(RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(250));
+    EXPECT_TRUE(RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(300));
+    EXPECT_FALSE(RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(301));
+}
+
+/**
+ * @tc.name: AdaptVirtualScreenFfrtThreadId_NonPaintFilterCanvas
+ * @tc.desc: Test AdaptVirtualScreenFfrtThreadId with a canvas whose drawing type is not
+ *           PAINT_FILTER (outer if false): threadId is left unchanged.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, AdaptVirtualScreenFfrtThreadId_NonPaintFilterCanvas, TestSize.Level1)
+{
+    Drawing::Canvas plainCanvas;
+    pid_t threadId = 123;
+
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(plainCanvas, threadId);
+
+    EXPECT_EQ(threadId, 123);
+}
+
+/**
+ * @tc.name: AdaptVirtualScreenFfrtThreadId_VirtualThreadIndex
+ * @tc.desc: Test AdaptVirtualScreenFfrtThreadId with a paint filter canvas whose thread index
+ *           is inside [200, 300] (inner if true): threadId is adapted to the negated index.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, AdaptVirtualScreenFfrtThreadId_VirtualThreadIndex, TestSize.Level1)
+{
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+
+    canvas.SetParallelThreadIdx(200);
+    pid_t threadId = 123;
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(canvas, threadId);
+    EXPECT_EQ(threadId, -200);
+
+    canvas.SetParallelThreadIdx(300);
+    threadId = 123;
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(canvas, threadId);
+    EXPECT_EQ(threadId, -300);
+}
+
+/**
+ * @tc.name: AdaptVirtualScreenFfrtThreadId_RegularThreadIndex
+ * @tc.desc: Test AdaptVirtualScreenFfrtThreadId with a paint filter canvas whose thread index
+ *           is outside [200, 300] (inner if false): threadId is left unchanged.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSVirtualScreenParallelManagerTest, AdaptVirtualScreenFfrtThreadId_RegularThreadIndex, TestSize.Level1)
+{
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+
+    canvas.SetParallelThreadIdx(199);
+    pid_t threadId = 123;
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(canvas, threadId);
+    EXPECT_EQ(threadId, 123);
+
+    canvas.SetParallelThreadIdx(301);
+    threadId = 123;
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(canvas, threadId);
+    EXPECT_EQ(threadId, 123);
 }
 
 } // namespace OHOS::Rosen

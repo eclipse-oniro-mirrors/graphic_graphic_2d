@@ -294,7 +294,7 @@ HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_LinearMatrix_And_CornerRadi
     auto propInfo = std::make_shared<RSRenderLayerCmdProperty<std::vector<float>>>(info);
     auto cmdInfo = std::make_shared<RSRenderLayerCornerRadiusInfoForDRMCmd>(propInfo);
     layer->UpdateRSLayerCmd(cmdInfo);
-    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), 2u);
+    ASSERT_EQ(layer->GetCornerRadiusInfoForDRM().size(), 0u);
 }
 
 /**

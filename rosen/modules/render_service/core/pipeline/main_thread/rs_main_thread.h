@@ -28,7 +28,7 @@
 
 #include "refbase.h"
 #include "pipeline/render_thread/rs_draw_frame.h"
-#include "vsync_manager_agent.h"
+#include "ivsync_manager_agent.h"
 #include "vsync_receiver.h"
 
 #include "command/rs_command.h"
@@ -116,7 +116,7 @@ public:
 
     void Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler, const std::shared_ptr<VSyncReceiver>& receiver,
         const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-        const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent,
+        const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent,
         const std::shared_ptr<RSComposerClientManager>& composerClientManager);
     void OnScreenConnected(const sptr<RSScreenProperty>& property);
     void OnScreenDisconnected(ScreenId screenId);
@@ -220,7 +220,7 @@ public:
     const std::unordered_map<NodeId, bool>& GetCacheCmdSkippedNodes() const;
     std::string GetFocusAppBundleName() const;
 
-    sptr<RSVsyncManagerAgent> rsVsyncManagerAgent_ = nullptr;
+    sptr<IVSyncManagerAgent> rsVsyncManagerAgent_ = nullptr;
 
     void ReleaseSurface();
     void AddToReleaseQueue(std::shared_ptr<Drawing::Surface>&& surface);
@@ -326,7 +326,8 @@ public:
 
     void SurfaceOcclusionChangeCallback(VisibleData& dstCurVisVec);
     void SurfaceOcclusionCallback();
-    bool CheckSurfaceOcclusionNeedProcess(NodeId id);
+    bool CheckSurfaceOcclusionNeedProcess(NodeId id, std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
+        std::shared_ptr<RSSurfaceRenderNode>& appWindowNode);
     void SubscribeAppState();
     void HandleOnTrim(Memory::SystemMemoryLevel level);
     void SetCurtainScreenUsingStatus(bool isCurtainScreenOn);
@@ -389,6 +390,7 @@ public:
 
     bool IsSystemAnimatedScenesListEmpty() const
     {
+        std::lock_guard<std::mutex> lock(systemAnimatedScenesMutex_);
         return systemAnimatedScenesList_.empty();
     }
 
@@ -544,6 +546,10 @@ private:
     void HandlePowerStatusChanged(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandlePhysicalModeParamsChanged(
         ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    void HandlePostProcessingShaderChanged(
+        ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#endif
     void UpdateScreenProperty(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandleProtectiveSolidNode(ScreenId id);
     void UpdateSubSurfaceCnt();
@@ -665,6 +671,9 @@ private:
     void CollectInfoForHardwareComposer();
     void ResetHardwareEnabledState(bool isUniRender);
     void CheckIfHardwareForcedDisabled();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool IsDistortionCorrectionForcedGpuComposite() const;
+#endif
     bool DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNode);
     // SolidLayerEnabled node without buffer: create solid color layer directly and return true;
     // otherwise return false to fall through to the buffer-based path.
@@ -672,7 +681,7 @@ private:
         RSSurfaceRenderNode& surfaceNode, RSSurfaceHandler& surfaceHandler, RSProcessor& processor);
     void UpdateDirectCompositionByAnimate(bool animateNeedRequestNextVsync);
     bool NeedConsumeMultiCommand(int32_t& dvsyncPid);
-    bool NeedConsumeDVSyncCommand(uint32_t& endIndex,
+    bool NeedConsumeDVSyncCommand(uint64_t& endIndex,
         std::vector<std::unique_ptr<RSTransactionData>>& transactionVec);
     bool IfStatusBarDirtyOnly();
     void CleanRenderNodes(pid_t remotePid) noexcept;
@@ -690,6 +699,8 @@ private:
     void DoDirectCompositionForDelegateModeIfNeed(std::shared_ptr<RSBaseRenderNode>& rootNode);
     void UpdateWillGoDirectCompositionFlag(bool& willGoDirectComposition, bool& delegateModeSupport);
     void UpdateDirectCompositionFlagForDelegateMode();
+    bool UpdateDoDirectCompositionFlagForAncoMode(std::shared_ptr<TransactionDataMap>& transactionDataEffective);
+    void UpdateDirectCompositionFlagForAncoMode();
 
     bool isUniRender_ = RSUniRenderJudgement::IsUniRender();
     bool needWaitUnmarshalFinished_ = true;
@@ -901,8 +912,9 @@ private:
         std::vector<float>, uint8_t>> surfaceOcclusionListeners_;
     // map<pid, registered listener count>, kept in sync with surfaceOcclusionListeners_
     std::unordered_map<pid_t, int> surfaceOcclusionListenerCount_;
-    std::unordered_map<NodeId, // map<node ID, <surface node, app window node>>
-        std::pair<std::shared_ptr<RSSurfaceRenderNode>, std::shared_ptr<RSSurfaceRenderNode>>> savedAppWindowNode_;
+    // map<node ID, <surface node, app window node>>, weak so the cache never keeps a node alive
+    std::unordered_map<NodeId, std::pair<std::weak_ptr<RSSurfaceRenderNode>, std::weak_ptr<RSSurfaceRenderNode>>>
+        savedAppWindowNode_;
 
     // used for watermark
     std::mutex watermarkMutex_;

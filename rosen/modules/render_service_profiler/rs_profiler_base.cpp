@@ -42,6 +42,7 @@
 #include "command/rs_effect_node_command.h"
 #include "command/rs_proxy_node_command.h"
 #include "command/rs_root_node_command.h"
+#include "command/rs_union_node_command.h"
 #include "command/rs_surface_node_command.h"
 #include "feature/window_keyframe/rs_window_keyframe_node_command.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
@@ -167,7 +168,7 @@ bool RSProfiler::IsEnabled()
 
 bool RSProfiler::IsHrpServiceEnabled()
 {
-    return hrpServiceEnabled_;
+    return hrpServiceEnabled_ || RSSystemProperties::GetProfilerEnabled();
 }
 
 void RSProfiler::SetHrpServiceEnabled(bool enabled)
@@ -446,6 +447,23 @@ bool RSProfiler::IsPlaybackParcel(const Parcel& parcel)
 {
     return (IsReadMode() || IsReadEmulationMode())
         && IsParcelMock(parcel);
+}
+
+sptr<SyncFence> RSProfiler::ReadSyncFence(
+    Parcel& parcel, std::function<int(Parcel& parcel, std::function<int(Parcel&)> readFdDefaultFunc)> readSafeFdFunc)
+{
+    if (!IsPlaybackParcel(parcel)) {
+        return SyncFence::ReadFromMessageParcel(static_cast<MessageParcel&>(parcel), std::move(readSafeFdFunc));
+    }
+
+    int32_t fence = -1;
+    if (!parcel.ReadInt32(fence)) {
+        return SyncFence::InvalidFence();
+    }
+    if (fence >= 0) {
+        parcel.SkipBytes(sizeof(flat_binder_object));
+    }
+    return SyncFence::InvalidFence();
 }
 
 std::shared_ptr<MessageParcel> RSProfiler::CopyParcel(const MessageParcel& parcel)
@@ -816,6 +834,11 @@ void RSProfiler::MarshalNode(const RSRenderNode& node, std::stringstream& data, 
         data.write(reinterpret_cast<const char*>(&isRepaintBoundary), sizeof(isRepaintBoundary));
     }
 
+    if (fileVersion >= RSFILE_VERSION_EXCLUDED_FROM_NODE_GROUP) {
+        const bool isExcludedFromNodeGroup = node.IsExcludedFromNodeGroup();
+        data.write(reinterpret_cast<const char*>(&isExcludedFromNodeGroup), sizeof(isExcludedFromNodeGroup));
+    }
+
     MarshalNodeModifiers(node, data, fileVersion, skipDrawCmdModifiers, isBetaRecording);
 }
 
@@ -903,14 +926,19 @@ bool RSProfiler::MarshalDrawCmdModifier(const ModifierNG::RSRenderModifier& modi
     return false;
 }
 
-static std::shared_ptr<ModifierNG::RSRenderModifier> CreateSnapshotModifier(const RSRenderNode& node, uint32_t version)
+std::shared_ptr<ModifierNG::RSRenderModifier> RSProfiler::CreateSnapshotModifier(
+    const RSRenderNode& node, uint32_t version)
 {
     if (!node.IsInstanceOf<RSCanvasDrawingRenderNode>() || (version < RSFILE_VERSION_SELF_DRAWING_RESTORES)) {
         return nullptr;
     }
 
-    const auto drawable = node.GetRenderDrawable();
-    const auto image = drawable ? drawable->Snapshot() : nullptr;
+    std::shared_ptr<Drawing::Image> image;
+    PostRenderThreadTaskAndWait([&node, &image]() {
+        const auto drawable = node.GetRenderDrawable();
+        image = drawable ? drawable->Snapshot() : nullptr;
+    });
+
     if (!image) {
         return nullptr;
     }
@@ -1107,6 +1135,8 @@ std::string RSProfiler::UnmarshalNode(RSContext& context, std::stringstream& dat
         RSCanvasDrawingNodeCommandHelper::Create(context, id, isTextureExportNode);
     } else if (type == RSRenderNodeType::WINDOW_KEYFRAME_NODE) {
         RSWindowKeyFrameNodeCommandHelper::Create(context, id, isTextureExportNode);
+    } else if (type == RSRenderNodeType::UNION_NODE) {
+        UnionNodeCommandHelper::Create(context, id, isTextureExportNode);
     } else {
         RootNodeCommandHelper::Create(context, id, isTextureExportNode);
     }
@@ -1148,10 +1178,19 @@ std::string RSProfiler::UnmarshalNode(RSContext& context, std::stringstream& dat
         return "UnmarshalNode: Cannot read isRepaintBoundary";
     }
 
+    bool isExcludedFromNodeGroup = false;
+    if ((fileVersion >= RSFILE_VERSION_EXCLUDED_FROM_NODE_GROUP) &&
+        !data.read(reinterpret_cast<char*>(&isExcludedFromNodeGroup), sizeof(isExcludedFromNodeGroup))) {
+        return "UnmarshalNode: Cannot read isExcludedFromNodeGroup";
+    }
+
     if (const auto node = context.GetMutableNodeMap().GetRenderNode(nodeId)) {
         node->GetMutableRenderProperties().SetPositionZ(positionZ);
         node->GetMutableRenderProperties().SetPivotZ(pivotZ);
         node->nodeGroupType_ = nodeGroupType;
+        if (isExcludedFromNodeGroup) {
+            node->ExcludedFromNodeGroup(true);
+        }
 #ifdef SUBTREE_PARALLEL_ENABLE
         node->MarkRepaintBoundary(repaintBoundary);
 #endif
@@ -1716,6 +1755,7 @@ void CacheSharedTypeface(uint64_t id, const Drawing::SharedTypeface& typeface)
         IsTypefaceVariation(typeface)) {
         return;
     }
+
     // fd_ is a sealed memfd (O_RDWR): a MAP_SHARED read-only mapping is rejected with
     // EPERM after F_SEAL_WRITE, so map privately over the same page-cache pages.
     const auto data = ::mmap(nullptr, typeface.size_, PROT_READ, MAP_PRIVATE, typeface.fd_, 0);

@@ -19,6 +19,7 @@
 #include <iremote_broker.h>
 #include <optional>
 #include <string>
+#include "common/rs_common_def.h"
 #include "transaction/rs_render_service_client_info.h"
 #ifndef ENABLE_RS_PROXY
 #include <surface.h>
@@ -53,6 +54,7 @@
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/rs_virtual_screen_resolution.h"
+#include "common/rs_live_direct_def.h"
 #include "transaction/rs_hrp_service.h"
 #include "transaction/rs_transaction_data.h"
 #include "ivsync_connection.h"
@@ -142,6 +144,14 @@ public:
 
     virtual void RemoveVirtualScreen(ScreenId id) = 0;
 
+    // Live direct mode
+    virtual int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface) = 0;
+
+    virtual int32_t ExitLiveDirectMode(ScreenId id) = 0;
+
+    virtual int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation) = 0;
+
     virtual int32_t SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback) = 0;
 
     virtual int32_t SetScreenSwitchingNotifyCallback(sptr<RSIScreenSwitchingNotifyCallback> callback) = 0;
@@ -222,6 +232,8 @@ public:
     virtual ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) = 0;
 
     virtual std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) = 0;
+
+    virtual uint64_t GetRenderServiceGLMemory(int32_t renderPid) = 0;
 
     virtual ErrCode GetScreenBacklight(uint64_t id, int32_t& level) = 0;
 

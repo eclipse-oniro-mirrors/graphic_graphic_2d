@@ -189,6 +189,7 @@ private:
     bool hgmAbilityEnabled_ = true;
     std::unique_ptr<XMLParser> mParser_ = nullptr;
     std::shared_ptr<PolicyConfigData> mPolicyConfigData_ = nullptr;
+    std::atomic<bool> policyEnabled_ { false };
     std::shared_ptr<PolicyConfigVisitor> mPolicyConfigVisitor_ = nullptr;
 
     mutable std::mutex listMutex_;

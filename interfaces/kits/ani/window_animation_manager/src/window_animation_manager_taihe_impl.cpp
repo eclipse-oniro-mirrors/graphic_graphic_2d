@@ -31,7 +31,7 @@ using namespace ohos::animation::windowAnimationManager;
 
 namespace OHOS {
 namespace Rosen {
-constexpr int32_t ERR_NOT_OK = 0;
+constexpr int32_t ERR_NOT_OK = -1;
 constexpr int32_t ERR_NOT_SYSTEM_APP = 202;
 
 void SetController(WindowAnimationController const& controller)
@@ -53,13 +53,14 @@ void SetController(WindowAnimationController const& controller)
 WindowAnimationFinishedCallback OnMinimizeWindowWithAnimation(WindowAnimationTarget const& windowTarget)
 {
     TWA_LOGD("OnMinimizeWindowWithAnimation");
-    uint32_t windowId = 0;
+    uint32_t windowId = windowTarget.windowId;
     std::vector<uint32_t> windowIds = { windowId };
     sptr<RSIWindowAnimationFinishedCallback> finishedCallback;
     SingletonContainer::Get<WindowAdapter>().MinimizeWindowsByLauncher(windowIds, true, finishedCallback);
     if (finishedCallback == nullptr) {
         TWA_LOGE("Window animation finished callback is null!");
         set_business_error(ERR_NOT_OK, "Animation finished callback is null!");
+        return make_holder<WindowAnimationFinishedCallbackImpl, WindowAnimationFinishedCallback>(nullptr);
     }
     return make_holder<WindowAnimationFinishedCallbackImpl, WindowAnimationFinishedCallback>(finishedCallback);
 }

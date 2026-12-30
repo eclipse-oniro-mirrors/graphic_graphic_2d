@@ -189,7 +189,7 @@ bool RSComposerClient::WaitComposerThreadTaskExecute(std::unique_lock<std::mutex
 {
 #ifdef RS_ENABLE_GPU
     RS_TRACE_NAME_FMT("%s task num: %d", __func__, GetUnExecuteTaskNum());
-    return composerThreadTaskCond_.wait_until(lock, std::chrono::system_clock::now() +
+    return composerThreadTaskCond_.wait_until(lock, std::chrono::steady_clock::now() +
         std::chrono::milliseconds(WAIT_FOR_COMPOSER_THREAD_TASK_TIMEOUT),
         [this]() { return GetUnExecuteTaskNum() <= COMPOSER_THREAD_TASK_NUM; });
 #else

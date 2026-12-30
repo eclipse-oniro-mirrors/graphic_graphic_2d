@@ -126,6 +126,10 @@ bool RSIClientToRenderConnectionInterfaceCodeAccessVerifier::IsExclusiveVerifica
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::FREEZE_SCREEN");
             break;
         }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_LOGICAL_CAMERA_ROTATION_CORRECTION): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_LOGICAL_CAMERA_ROTATION_CORRECTION");
+            break;
+        }
         case static_cast<CodeUnderlyingType>(CodeEnumType::REGISTER_OCCLUSION_CHANGE_CALLBACK): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::REGISTER_OCCLUSION_CHANGE_CALLBACK");
             break;
@@ -185,7 +189,6 @@ bool RSIClientToRenderConnectionInterfaceCodeAccessVerifier::IsExclusiveVerifica
         case static_cast<CodeUnderlyingType>(CodeEnumType::TAKE_SELF_SURFACE_CAPTURE):
         case static_cast<CodeUnderlyingType>(CodeEnumType::TAKE_SURFACE_CAPTURE_SOLO):
         case static_cast<CodeUnderlyingType>(CodeEnumType::SET_HIDE_PRIVACY_CONTENT):
-        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_LOGICAL_CAMERA_ROTATION_CORRECTION):
         case static_cast<CodeUnderlyingType>(CodeEnumType::GET_MAX_GPU_BUFFER_SIZE): {
             hasPermission = true;
             break;

@@ -282,7 +282,8 @@ void RSRenderSpringAnimation::OnInitialize(int64_t time, bool isCustom)
 
         // blend response by linear interpolation
         const float animationScale = isCustom ? 1.0f : RSAnimationFraction::GetAnimationScale();
-        uint64_t blendTime = (time - lastFrameTime) * animationScale;
+        uint64_t blendTime = time > lastFrameTime ?
+            static_cast<uint64_t>((time - lastFrameTime) * animationScale) : 0;
         if (blendTime < blendDuration_) {
             auto blendRatio = static_cast<float>(blendTime) / static_cast<float>(blendDuration_);
             auto response = springValueEstimator_->GetResponse();

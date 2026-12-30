@@ -13,10 +13,14 @@
  * limitations under the License.
  */
 
+#include <atomic>
+#include <unistd.h>
+
+#include "feature_cfg/feature_param/performance_feature/node_mem_release_param.h"
 #include "gtest/gtest.h"
+
 #include "common/rs_common_def.h"
 #include "drawable/rs_canvas_drawing_render_node_drawable.h"
-#include "feature_cfg/feature_param/performance_feature/node_mem_release_param.h"
 #include "params/rs_canvas_drawing_render_params.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
@@ -28,8 +32,12 @@
 #include "common/rs_background_thread.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_render_engine.h"
+#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_context.h"
+#include "pipeline/rs_task_dispatcher.h"
+#include "pipeline/rs_virtual_screen_thread_id_adapt.h"
+#include "memory/rs_tag_tracker.h"
 #include "platform/ohos/backend/surface_buffer_utils.h"
 
 using namespace testing;
@@ -123,8 +131,14 @@ void RSCanvasDrawingRenderNodeDrawableTest::TearDownTestCase()
 #endif
     const_cast<std::shared_ptr<RSInterpolator>&>(RSInterpolator::DEFAULT).reset();
 }
-void RSCanvasDrawingRenderNodeDrawableTest::SetUp() {}
-void RSCanvasDrawingRenderNodeDrawableTest::TearDown() {}
+void RSCanvasDrawingRenderNodeDrawableTest::SetUp()
+{
+    RSTagTracker::UpdateReleaseResourceEnabled(false);
+}
+void RSCanvasDrawingRenderNodeDrawableTest::TearDown()
+{
+    RSTagTracker::UpdateReleaseResourceEnabled(true);
+}
 
 std::shared_ptr<RSCanvasDrawingRenderNodeDrawable> RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable()
 {
@@ -327,6 +341,228 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PlaybackInCorrespondThreadTest, 
     auto surface_ = std::make_shared<Drawing::Surface>();
     drawable->curThreadInfo_.second(surface_);
     ASSERT_TRUE(surface_);
+}
+
+// Tids for the PostPlaybackInCorrespondThread dispatch branch. Tids inside
+// [VIRTUAL_TID_RANGE_MIN, VIRTUAL_TID_RANGE_MAX] take the virtual screen manager path, others
+// take the RSTaskDispatcher path. Each test registers its RSTaskDispatcher hook with an
+// unique tid, because the global dispatch func map keeps the first registration per tid.
+constexpr int32_t VIRTUAL_TID_RANGE_MIN =
+    -static_cast<int32_t>(RSVirtualScreenThreadIdAdapt::VIRTUAL_SCREEN_THREAD_INDEX.second);
+constexpr int32_t VIRTUAL_TID_RANGE_MAX =
+    -static_cast<int32_t>(RSVirtualScreenThreadIdAdapt::VIRTUAL_SCREEN_THREAD_INDEX.first);
+constexpr int32_t VIRTUAL_TID_IN_RANGE = (VIRTUAL_TID_RANGE_MIN + VIRTUAL_TID_RANGE_MAX) / 2;
+constexpr int32_t VIRTUAL_TID_IN_RANGE_SECOND = VIRTUAL_TID_IN_RANGE - 1;
+constexpr int32_t VIRTUAL_TID_IN_RANGE_THIRD = VIRTUAL_TID_IN_RANGE - 2;
+constexpr int32_t TID_BELOW_RANGE_MIN = VIRTUAL_TID_RANGE_MIN - 1;
+constexpr int32_t TID_ABOVE_RANGE_MAX = VIRTUAL_TID_RANGE_MAX + 1;
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidManagerNull
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is a virtual screen tid (both
+ *           threadId >= virtualTidMin and threadId <= virtualTidMax are true) and
+ *           RSMainThread has no virtual screen manager (manager != nullptr is false): the
+ *           playback is dropped and RSTaskDispatcher is not used.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidManagerNull, TestSize.Level1)
+{
+    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
+    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+
+    std::atomic<bool> dispatched { false };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        VIRTUAL_TID_IN_RANGE, [&dispatched](RSTaskDispatcher::RSTask, bool) { dispatched = true; });
+
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = nullptr;
+    drawable->threadId_ = VIRTUAL_TID_IN_RANGE;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    EXPECT_FALSE(dispatched.load());
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidBoundary
+ * @tc.desc: Test PostPlaybackInCorrespondThread at the virtual screen tid boundaries:
+ *           virtualTidMin and virtualTidMax itself are inside the range (threadId >=
+ *           virtualTidMin and threadId <= virtualTidMax are true at equality), so the
+ *           playback is dropped with a null manager and RSTaskDispatcher is not used.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidBoundary, TestSize.Level1)
+{
+    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
+    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+
+    std::atomic<bool> minDispatched { false };
+    std::atomic<bool> maxDispatched { false };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        VIRTUAL_TID_RANGE_MIN, [&minDispatched](RSTaskDispatcher::RSTask, bool) { minDispatched = true; });
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        VIRTUAL_TID_RANGE_MAX, [&maxDispatched](RSTaskDispatcher::RSTask, bool) { maxDispatched = true; });
+
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = nullptr;
+
+    drawable->threadId_ = VIRTUAL_TID_RANGE_MIN;
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    drawable->threadId_ = VIRTUAL_TID_RANGE_MAX;
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    EXPECT_FALSE(minDispatched.load());
+    EXPECT_FALSE(maxDispatched.load());
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_TidBelowVirtualTidMin
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is smaller than virtualTidMin
+ *           (threadId >= virtualTidMin is false): the task is posted through
+ *           RSTaskDispatcher instead of the virtual screen manager.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_TidBelowVirtualTidMin, TestSize.Level1)
+{
+    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
+    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+
+    std::atomic<bool> dispatched { false };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        TID_BELOW_RANGE_MIN, [&dispatched](RSTaskDispatcher::RSTask, bool) { dispatched = true; });
+    drawable->threadId_ = TID_BELOW_RANGE_MIN;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    EXPECT_TRUE(dispatched.load());
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_TidAboveVirtualTidMax
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is larger than virtualTidMax
+ *           (threadId <= virtualTidMax is false): the task is posted through
+ *           RSTaskDispatcher instead of the virtual screen manager.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_TidAboveVirtualTidMax, TestSize.Level1)
+{
+    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
+    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+
+    std::atomic<bool> dispatched { false };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        TID_ABOVE_RANGE_MAX, [&dispatched](RSTaskDispatcher::RSTask, bool) { dispatched = true; });
+    drawable->threadId_ = TID_ABOVE_RANGE_MAX;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    EXPECT_TRUE(dispatched.load());
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidNoLiveWorker
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is a virtual screen tid (range
+ *           check true), the manager exists (manager != nullptr is true) but PostTaskByTid
+ *           returns false because no screen owns the tid: the playback is dropped instead
+ *           of falling through to RSTaskDispatcher.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidNoLiveWorker, TestSize.Level1)
+{
+    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
+    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+
+    std::atomic<bool> dispatched { false };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        VIRTUAL_TID_IN_RANGE_SECOND, [&dispatched](RSTaskDispatcher::RSTask, bool) { dispatched = true; });
+
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>(); // no tid registered
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = manager;
+    drawable->threadId_ = VIRTUAL_TID_IN_RANGE_SECOND;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    EXPECT_FALSE(dispatched.load());
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidTaskSubmitted
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is a virtual screen tid (range
+ *           check true), the manager exists and PostTaskByTid returns true (manager->
+ *           PostTaskByTid is true): the playback task is submitted to the virtual screen
+ *           ffrt worker and RSTaskDispatcher is not used.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidTaskSubmitted, TestSize.Level1)
+{
+    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
+    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+
+    std::atomic<bool> dispatched { false };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(
+        VIRTUAL_TID_IN_RANGE_THIRD, [&dispatched](RSTaskDispatcher::RSTask, bool) { dispatched = true; });
+
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>();
+    constexpr ScreenId testScreenId = 840001;
+    manager->screenIdToTidMap_[testScreenId] = VIRTUAL_TID_IN_RANGE_THIRD;
+    manager->ffrtThreadIndexMap_[testScreenId] = std::make_shared<ffrt::queue>("vs_playback_queue");
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = manager;
+    drawable->threadId_ = VIRTUAL_TID_IN_RANGE_THIRD;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    EXPECT_FALSE(dispatched.load());
+    usleep(10 * 1000); // let the submitted task run on the ffrt worker
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
 }
 
 /**

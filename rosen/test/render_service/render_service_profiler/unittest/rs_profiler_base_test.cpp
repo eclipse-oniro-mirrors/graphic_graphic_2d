@@ -40,6 +40,12 @@
 #include "render_server/rs_render_service.h"
 #include "transaction/rs_service_to_render_connection.h"
 
+#include "drawable/rs_render_node_drawable.h"
+#include "drawable/rs_render_node_drawable_adapter.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "params/rs_render_params.h"
+#include "pipeline/rs_paint_filter_canvas.h"
+
 using namespace testing;
 using namespace testing::ext;
 
@@ -599,7 +605,7 @@ HWTEST(RSProfilerMarshalTest, MarshalNode, TestSize.Level1 | Standard) {
         ++words;
     }
 
-    EXPECT_EQ(size, 45u);
+    EXPECT_EQ(size, 46u);
 
     EXPECT_EQ(words, 1u);
 }
@@ -623,7 +629,7 @@ HWTEST(RSProfilerMarshalTest, MarshalNodes, TestSize.Level1 | Standard) {
         ++words;
     }
 
-    EXPECT_EQ(size, 77u);
+    EXPECT_EQ(size, 78u);
 
     EXPECT_EQ(words, 1u);
 }
@@ -671,7 +677,7 @@ HWTEST(RSProfilerMarshalTest, MarshalSubTreeLo, TestSize.Level1 | Standard) {
         ++words;
     }
 
-    EXPECT_EQ(size, 57u);
+    EXPECT_EQ(size, 58u);
 
     EXPECT_EQ(words, 1u);
 }
@@ -1269,6 +1275,120 @@ HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsOtherFilterTypes, Level1)
 
     auto dump = DumpDecoration(properties);
     EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+namespace {
+// RAII helper: converges the GPU measure wrap state to "disabled" and restores every global
+// flag (profiler gpu measure mode, filter cache statics, drawing cache dfx statics) on exit,
+// so GPU-measure test cases never leak state into other cases.
+class GPUMeasureStateGuard {
+public:
+    GPUMeasureStateGuard()
+    {
+        savedFilterInvalid_ = RSFilterCacheManager::GetFilterInvalid();
+        savedFilterCacheEnabled_ = RSFilterCacheManager::IsFilterCacheEnabled();
+        savedCacheEnabled_ = DrawableV2::RSRenderNodeDrawable::isDrawingCacheEnabled_;
+        savedDfxEnabled_ = DrawableV2::RSRenderNodeDrawable::isDrawingCacheDfxEnabled_;
+        savedAutoCache_ = DrawableV2::RSRenderNodeDrawable::autoCacheDrawingEnable_;
+        // Disable measure mode first so an already active wrap gets restored, converging the
+        // internal wrap state to "disabled" no matter what previous cases left behind.
+        RSProfiler::SetGPUMeasureMode(false);
+        DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    }
+
+    ~GPUMeasureStateGuard()
+    {
+        RSProfiler::SetGPUMeasureMode(false);
+        DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+        RSFilterCacheManager::SetFilterInvalid(savedFilterInvalid_);
+        RSFilterCacheManager::SetFilterCacheEnabledByCCM(savedFilterCacheEnabled_);
+        DrawableV2::RSRenderNodeDrawable::isDrawingCacheEnabled_ = savedCacheEnabled_;
+        DrawableV2::RSRenderNodeDrawable::isDrawingCacheDfxEnabled_ = savedDfxEnabled_;
+        DrawableV2::RSRenderNodeDrawable::autoCacheDrawingEnable_ = savedAutoCache_;
+    }
+
+private:
+    bool savedFilterInvalid_;
+    bool savedFilterCacheEnabled_;
+    bool savedCacheEnabled_;
+    bool savedDfxEnabled_;
+    bool savedAutoCache_;
+};
+} // namespace
+
+/*
+ * @tc.name: SetupGPUMeasureStateEnableAndRestore
+ * @tc.desc: GPU measure mode on wraps and invalidates the filter cache state, off restores it
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, SetupGPUMeasureStateEnableAndRestore, Level1)
+{
+    GPUMeasureStateGuard guard;
+    RSFilterCacheManager::SetFilterInvalid(false);
+    const bool filterCacheEnabledBefore = RSFilterCacheManager::IsFilterCacheEnabled();
+
+    // 1. enter GPU measure mode: filter cache must be invalidated for the current session
+    RSProfiler::SetGPUMeasureMode(true);
+    DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    EXPECT_TRUE(RSFilterCacheManager::GetFilterInvalid());
+
+    // 2. repeated calls within the same session keep the wrapped state (no re-wrap)
+    DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    EXPECT_TRUE(RSFilterCacheManager::GetFilterInvalid());
+
+    // 3. leave GPU measure mode: the previous filter cache state must be restored
+    RSProfiler::SetGPUMeasureMode(false);
+    DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    EXPECT_FALSE(RSFilterCacheManager::GetFilterInvalid());
+    EXPECT_EQ(RSFilterCacheManager::IsFilterCacheEnabled(), filterCacheEnabledBefore);
+}
+
+/*
+ * @tc.name: SetupGPUMeasureStateDisabledNoop
+ * @tc.desc: SetupGPUMeasureState keeps filter cache state untouched while measure mode stays off
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, SetupGPUMeasureStateDisabledNoop, Level1)
+{
+    GPUMeasureStateGuard guard;
+    const bool filterCacheEnabledBefore = RSFilterCacheManager::IsFilterCacheEnabled();
+
+    RSFilterCacheManager::SetFilterInvalid(false);
+    // measure mode disabled and wrap state disabled: both branches must be no-ops
+    DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    DrawableV2::RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    EXPECT_FALSE(RSProfiler::IsGPUMeasureMode());
+    EXPECT_FALSE(RSFilterCacheManager::GetFilterInvalid());
+    EXPECT_EQ(RSFilterCacheManager::IsFilterCacheEnabled(), filterCacheEnabledBefore);
+}
+
+/*
+ * @tc.name: InitDfxForCacheInfoUnderGPUMeasure
+ * @tc.desc: InitDfxForCacheInfo forces drawing cache flags off while GPU measure mode is on
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, InitDfxForCacheInfoUnderGPUMeasure, Level1)
+{
+    GPUMeasureStateGuard guard;
+
+    // NOTE: isDrawingCacheEnabled_ / isDrawingCacheDfxEnabled_ are C++17 inline static members.
+    // Each DSO that includes the header gets its own weak definition, so the test executable
+    // and librender_service.z.so observe different copies. InitDfxForCacheInfo() runs inside the
+    // library and updates the library's copy through direct (non-preemptible) access, which the
+    // test executable cannot observe. Verify the library-visible GPU measure gate that the
+    // force-off branch consumes, then verify InitDfxForCacheInfo() stays safe under that mode.
+    EXPECT_FALSE(RSProfiler::IsGPUMeasureMode());
+
+    RSProfiler::SetGPUMeasureMode(true);
+    ASSERT_TRUE(RSProfiler::IsGPUMeasureMode());
+    EXPECT_NO_FATAL_FAILURE(DrawableV2::RSRenderNodeDrawable::InitDfxForCacheInfo());
+
+    // With the flags forced off, DrawDfxForCacheInfo must be a no-op instead of a crash.
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas paintFilterCanvas(&drawingCanvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+    EXPECT_NO_FATAL_FAILURE(
+        DrawableV2::RSRenderNodeDrawable::DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
 }
 
 } // namespace OHOS::Rosen

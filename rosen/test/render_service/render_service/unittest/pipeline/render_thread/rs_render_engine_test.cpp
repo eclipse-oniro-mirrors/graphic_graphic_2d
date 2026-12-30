@@ -361,6 +361,29 @@ HWTEST_F(RSRenderEngineTest, SetColorFilterModeToPaint003, TestSize.Level1)
     ASSERT_NE(brush, nullptr);
 }
 
+/**
+ * @tc.name: SetColorFilterModeToPaint004
+ * @tc.desc: test SetColorFilterModeToPaint covers both branches of the non-end color filter mode check
+ * @tc.type: FUNC
+ * @tc.require: issue27372
+ */
+HWTEST_F(RSRenderEngineTest, SetColorFilterModeToPaint004, TestSize.Level1)
+{
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    renderEngine->Init();
+    std::unique_ptr<Drawing::Brush> brush = std::make_unique<Drawing::Brush>();
+    ASSERT_NE(brush, nullptr);
+
+    RSRenderEngine::SetColorFilterMode(ColorFilterMode::COLOR_FILTER_END);
+    RSRenderEngine::SetColorFilterMode(ColorFilterMode::DALTONIZATION_PROTANOMALY_MODE);
+    ASSERT_EQ(RSRenderEngine::GetColorFilterMode(), ColorFilterMode::DALTONIZATION_PROTANOMALY_MODE);
+    renderEngine->SetColorFilterModeToPaint(*brush);
+
+    RSRenderEngine::SetColorFilterMode(ColorFilterMode::COLOR_FILTER_END);
+    ASSERT_EQ(RSRenderEngine::GetColorFilterMode(), ColorFilterMode::COLOR_FILTER_END);
+    renderEngine->SetColorFilterModeToPaint(*brush);
+}
+
 /*
  * @tc.name: CaptureSingleSurfaceNodeWithoutUni001
  * @tc.desc: Test RSRenderEngineTest.CaptureSingleSurfaceNodeWithoutUni

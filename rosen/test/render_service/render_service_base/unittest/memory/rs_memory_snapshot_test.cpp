@@ -623,7 +623,7 @@ HWTEST_F(RSMemorySnapshotTest, FillMemorySnapshotTest002, testing::ext::TestSize
     MemorySnapshotInfo result;
     MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, result);
     ASSERT_TRUE(result.bundleName.empty());
-    ASSERT_EQ(result.uid, 0);
+    ASSERT_EQ(result.uid, -1);
 
     // Verify dirty list is cleared
     std::vector<pid_t> dirtyList;

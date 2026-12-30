@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 #include "vsync_sampler.h"
 #include "vsync_generator.h"
+#include "vsync_agent_registry.h"
 
 #include "event_handler.h"
 
@@ -795,6 +796,484 @@ HWTEST_F(VSyncSamplerTest, RegGetScreenVsyncEnableByIdCallback, Function | Mediu
     sampler->RegGetScreenVsyncEnableByIdCallback([](uint64_t vsyncEnabledScreenId)->uint64_t{return 0;});
     ASSERT_NE(sampler->getScreenVsyncEnableByIdCallback_, nullptr);
     sampler->getScreenVsyncEnableByIdCallback_ = nullptr;
+}
+
+/*
+* Function: SetMultiTeCalibrationAllowedTest001
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test SetMultiTeCalibrationAllowed with allowed=false
+*/
+HWTEST_F(VSyncSamplerTest, SetMultiTeCalibrationAllowedTest001, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->fastConsumeEnded_ = true;
+    vsyncSampler->SetMultiTeCalibrationAllowed(false);
+    ASSERT_EQ(sampler->fastConsumeEnded_, false);
+    // restore default so following tests are not affected
+    sampler->fastConsumeEnded_ = true;
+}
+
+/*
+* Function: SetMultiTeCalibrationAllowedTest002
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test SetMultiTeCalibrationAllowed with allowed=true, newReferenceTime greater
+*/
+HWTEST_F(VSyncSamplerTest, SetMultiTeCalibrationAllowedTest002, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->fastConsumeEnded_ = false;
+    sampler->presentFenceTimeOffset_ = 0;
+    constexpr uint32_t lastIdx =
+        (0u + impl::VSyncSampler::NUM_PRESENT - 1u) % impl::VSyncSampler::NUM_PRESENT;
+    sampler->presentFenceTime_[lastIdx] = 5000; // 5000 > referenceTime_
+    sampler->referenceTime_ = 1000;
+    vsyncSampler->SetMultiTeCalibrationAllowed(true);
+    ASSERT_EQ(sampler->fastConsumeEnded_, true);
+    ASSERT_EQ(sampler->referenceTime_, 5000); // updated to the larger value
+    sampler->fastConsumeEnded_ = true;
+    Reset();
+}
+
+/*
+* Function: SetMultiTeCalibrationAllowedTest003
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test SetMultiTeCalibrationAllowed with allowed=true, newReferenceTime not greater
+*/
+HWTEST_F(VSyncSamplerTest, SetMultiTeCalibrationAllowedTest003, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->fastConsumeEnded_ = false;
+    sampler->presentFenceTimeOffset_ = 0;
+    constexpr uint32_t lastIdx =
+        (0u + impl::VSyncSampler::NUM_PRESENT - 1u) % impl::VSyncSampler::NUM_PRESENT;
+    sampler->presentFenceTime_[lastIdx] = 200; // 200 < referenceTime_
+    sampler->referenceTime_ = 9000;
+    vsyncSampler->SetMultiTeCalibrationAllowed(true);
+    ASSERT_EQ(sampler->fastConsumeEnded_, true);
+    ASSERT_EQ(sampler->referenceTime_, 9000); // not updated
+    sampler->fastConsumeEnded_ = true;
+    Reset();
+}
+
+/*
+* Function: AddPresentFenceTimeFastConsumeEndedTest
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test AddPresentFenceTime returns false when fastConsumeEnded_ is false
+*/
+HWTEST_F(VSyncSamplerTest, AddPresentFenceTimeFastConsumeEndedTest, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->fastConsumeEnded_ = false;
+    vsyncSampler->SetVsyncEnabledScreenId(0);
+    // fastConsumeEnded_ is false, AddPresentFenceTime must return false regardless of modeUpdated_/error_
+    ASSERT_EQ(vsyncSampler->AddPresentFenceTime(0, 1000), false);
+    // restore default
+    sampler->fastConsumeEnded_ = true;
+    Reset();
+}
+
+/*
+* Function: AddPresentFenceTimeFastConsumeEndedTrueTest
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test AddPresentFenceTime skips the fastConsumeEnded_ early return when true
+*/
+HWTEST_F(VSyncSamplerTest, AddPresentFenceTimeFastConsumeEndedTrueTest, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    Reset();
+    sampler->fastConsumeEnded_ = true; // explicitly true -> the if (!fastConsumeEnded_) branch is NOT taken
+    sampler->modeUpdated_ = false; // !modeUpdated_ -> return true
+    vsyncSampler->SetVsyncEnabledScreenId(0);
+    ASSERT_EQ(vsyncSampler->AddPresentFenceTime(0, 1000), true); // reaches the final return
+    sampler->fastConsumeEnded_ = true;
+    Reset();
+}
+
+/*
+* Function: UpdateModeForASLockedFastConsumeEndedTest
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test UpdateModeForASLocked returns early when fastConsumeEnded_ is false
+*/
+HWTEST_F(VSyncSamplerTest, UpdateModeForASLockedFastConsumeEndedTest, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    Reset();
+    sampler->isAdaptive_ = true;
+    sampler->period_ = PERIOD_FOR_120;
+    sampler->numSamples_ = 2; // > 1 to pass the numSamples_ check
+    sampler->frameCount_ = 0;
+    sampler->diffSum_ = 0;
+    sampler->samples_[0] = 1000;
+    sampler->samples_[1] = 1000 + PERIOD_FOR_120; // diff == period_ -> asTriggered false
+    sampler->fastConsumeEnded_ = false; // fastConsumeEnded_ false -> return early
+    auto generator = CreateVSyncGenerator();
+    static_cast<impl::VSyncGenerator*>(generator.GetRefPtr())->pulse_ = 2700000; // > 0
+    sampler->UpdateModeForASLocked();
+    // frameCount_ still incremented before the fastConsumeEnded_ check
+    ASSERT_EQ(sampler->frameCount_, 1);
+    // diffSum_ computed before the check (== 0 because diff == period_)
+    ASSERT_EQ(sampler->diffSum_, 0);
+    // not reset by the normal/AS UpdateMode branch (early returned)
+    ASSERT_EQ(sampler->isAdaptive_, true);
+    sampler->fastConsumeEnded_ = true;
+    static_cast<impl::VSyncGenerator*>(generator.GetRefPtr())->pulse_ = 0;
+    Reset();
+}
+
+/*
+* Function: UpdateModeForASLockedAsTriggeredTest
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. test UpdateModeForASLocked returns early when asTriggered is true
+*/
+HWTEST_F(VSyncSamplerTest, UpdateModeForASLockedAsTriggeredTest, Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    Reset();
+    sampler->isAdaptive_ = true;
+    sampler->period_ = PERIOD_FOR_120;
+    sampler->numSamples_ = 2;
+    sampler->frameCount_ = 0;
+    sampler->diffSum_ = 0;
+    // diff far from period_ -> |diff - period_| % period_ > pulse * ADAPTIVE_DIFF_RATIO
+    sampler->samples_[0] = 0;
+    sampler->samples_[1] = PERIOD_FOR_120 / 2; // diff = period_/2, |diff-period_|%period_ = period_/2
+    sampler->fastConsumeEnded_ = true; // pass the fastConsumeEnded_ check
+    auto generator = CreateVSyncGenerator();
+    // pulse small enough that asTriggered is true: pulse * 0.6 < period_/2
+    static_cast<impl::VSyncGenerator*>(generator.GetRefPtr())->pulse_ = 1000000; // 1000000 * 0.6 = 600000 < 4166666
+    sampler->UpdateModeForASLocked();
+    // frameCount_ incremented before asTriggered check
+    ASSERT_EQ(sampler->frameCount_, 1);
+    // not reset by the normal/AS UpdateMode branch (early returned by asTriggered)
+    ASSERT_EQ(sampler->isAdaptive_, true);
+    static_cast<impl::VSyncGenerator*>(generator.GetRefPtr())->pulse_ = 0;
+    Reset();
+}
+
+/*
+ * Function: SetAndGetCalibrationStateTest
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. call SetCalibrationState then GetCalibrationState returns the same state
+ */
+HWTEST_F(VSyncSamplerTest, SetAndGetCalibrationStateTest, Function | MediumTest| Level3)
+{
+    int64_t period = PERIOD_FOR_120;
+    int64_t phase = 1000;
+    int64_t referenceTime = 123456789;
+    VSyncSamplerTest::vsyncSampler->SetCalibrationState(period, phase, referenceTime);
+
+    int64_t outPeriod = 0;
+    int64_t outPhase = 0;
+    int64_t outReferenceTime = 0;
+    VSyncSamplerTest::vsyncSampler->GetCalibrationState(outPeriod, outPhase, outReferenceTime);
+    EXPECT_EQ(outPeriod, period);
+    EXPECT_EQ(outPhase, phase);
+    EXPECT_EQ(outReferenceTime, referenceTime);
+    Reset();
+}
+
+/*
+ * Function: GetCalibrationStateDefaultTest
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. GetCalibrationState returns zero state after Reset
+ */
+HWTEST_F(VSyncSamplerTest, GetCalibrationStateDefaultTest, Function | MediumTest| Level3)
+{
+    Reset();
+    int64_t period = -1;
+    int64_t phase = -1;
+    int64_t referenceTime = -1;
+    VSyncSamplerTest::vsyncSampler->GetCalibrationState(period, phase, referenceTime);
+    EXPECT_EQ(period, 0);
+    EXPECT_EQ(phase, 0);
+    EXPECT_EQ(referenceTime, 0);
+}
+/*
+ * Function: AddSample_AdaptiveHardwareOff
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test AddSample returns true in adaptive mode when hardware VSync is off
+ */
+HWTEST_F(VSyncSamplerTest, AddSample_AdaptiveHardwareOff, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->isAdaptive_ = true;
+    sampler->hardwareVSyncStatus_ = false;
+    sampler->numSamples_ = 0;
+    ASSERT_EQ(vsyncSampler->AddSample(1000000), true);
+    Reset();
+    sampler->isAdaptive_ = false;
+}
+
+/*
+ * Function: UpdateModeForASLocked_NoPulse
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test UpdateModeForASLocked takes no-pulse branch
+ */
+HWTEST_F(VSyncSamplerTest, UpdateModeForASLocked_NoPulse, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    auto generator = static_cast<impl::VSyncGenerator*>(sampler->generator_.GetRefPtr());
+    int64_t savedPulse = generator->pulse_;
+    sampler->isAdaptive_ = true;
+    sampler->period_ = PERIOD_FOR_120;
+    sampler->firstSampleIndex_ = 0;
+    sampler->samples_[0] = 0;
+    sampler->samples_[1] = PERIOD_FOR_120;
+    sampler->numSamples_ = 2;
+    sampler->frameCount_ = 1;
+    generator->pulse_ = 0;
+    sampler->UpdateModeForASLocked();
+    generator->pulse_ = savedPulse;
+    sampler->isAdaptive_ = false;
+    Reset();
+}
+
+/*
+ * Function: UpdateReferenceTimeLocked_FrameRateChanging
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test UpdateReferenceTimeLocked in frame-rate-changing branch
+ */
+HWTEST_F(VSyncSamplerTest, UpdateReferenceTimeLocked_FrameRateChanging, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    auto generator = static_cast<impl::VSyncGenerator*>(sampler->generator_.GetRefPtr());
+    generator->SetFrameRateChangingStatus(true);
+    sampler->firstSampleIndex_ = 0;
+    sampler->samples_[0] = 0;
+    sampler->samples_[1] = PERIOD_FOR_120;
+    sampler->numSamples_ = 2;
+    sampler->UpdateReferenceTimeLocked();
+    generator->SetFrameRateChangingStatus(false);
+    Reset();
+}
+
+/*
+ * Function: UpdateErrorLocked_NoErrorSamples
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test UpdateErrorLocked sets error to 0 when no valid present fence samples
+ */
+HWTEST_F(VSyncSamplerTest, UpdateErrorLocked_NoErrorSamples, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->modeUpdated_ = true;
+    sampler->period_ = 10000000;
+    for (uint32_t i = 0; i < impl::VSyncSampler::NUM_PRESENT; i++) {
+        sampler->presentFenceTime_[i] = -1;
+    }
+    sampler->UpdateErrorLocked();
+    ASSERT_EQ(sampler->error_, 0);
+    Reset();
+}
+
+/*
+ * Function: AddPresentFenceTime_AdaptiveSample
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test AddPresentFenceTime detects adaptive sample and updates lastAdaptiveTime_
+ */
+HWTEST_F(VSyncSamplerTest, AddPresentFenceTime_AdaptiveSample, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    auto generator = static_cast<impl::VSyncGenerator*>(sampler->generator_.GetRefPtr());
+    int64_t savedPulse = generator->pulse_;
+    sampler->isAdaptive_ = true;
+    sampler->vsyncEnabledScreenId_ = 0;
+    sampler->period_ = PERIOD_FOR_120;
+    sampler->presentFenceTimeOffset_ = 0;
+    sampler->presentFenceTime_[impl::VSyncSampler::NUM_PRESENT - 1] = 0;
+    generator->pulse_ = 2700000;
+    vsyncSampler->AddPresentFenceTime(0, PERIOD_FOR_120);
+    ASSERT_GT(sampler->lastAdaptiveTime_, 0);
+    generator->pulse_ = savedPulse;
+    sampler->isAdaptive_ = false;
+    Reset();
+}
+
+/*
+ * Function: CheckIfFirstRefreshAfterIdle
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test CheckIfFirstRefreshAfterIdleLocked triggers StartRefresh after idle
+ */
+HWTEST_F(VSyncSamplerTest, CheckIfFirstRefreshAfterIdle, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    auto generator = static_cast<impl::VSyncGenerator*>(sampler->generator_.GetRefPtr());
+    int64_t now = SystemTime();
+    sampler->presentFenceTimeOffset_ = 1;
+    sampler->presentFenceTime_[1] = now;
+    sampler->presentFenceTime_[0] = now - 1000000000; // 1s > 900ms idle threshold
+    generator->startRefresh_ = false;
+    sampler->CheckIfFirstRefreshAfterIdleLocked();
+    ASSERT_EQ(generator->startRefresh_, true);
+    generator->startRefresh_ = false;
+    Reset();
+}
+
+/*
+ * Function: RegSetScreenVsyncCallbackForRenderService_ReturnsFalse
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test callback is not registered when updateVsyncEnabledScreenIdCallback_ returns false
+ */
+HWTEST_F(VSyncSamplerTest, RegSetScreenVsyncCallbackForRenderService_ReturnsFalse, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->updateVsyncEnabledScreenIdCallback_ = [](uint64_t) { return false; };
+    sampler->setScreenVsyncEnabledCallback_ = nullptr;
+    vsyncSampler->RegSetScreenVsyncEnabledCallbackForRenderService(0, nullptr);
+    ASSERT_EQ(sampler->setScreenVsyncEnabledCallback_, nullptr);
+}
+
+/*
+ * Function: StartSample_Disabled
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test StartSample returns API_FAILED when sampler is disabled
+ */
+HWTEST_F(VSyncSamplerTest, StartSample_Disabled, Function | MediumTest | Level3)
+{
+    vsyncSampler->SetVsyncSamplerEnabled(false);
+    ASSERT_EQ(vsyncSampler->StartSample(true), VSYNC_ERROR_API_FAILED);
+    vsyncSampler->SetVsyncSamplerEnabled(true);
+    Reset();
+}
+
+/*
+ * Function: UpdateModeLocked_PeriodZero
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test UpdateModeLocked returns early when computed period is zero
+ */
+HWTEST_F(VSyncSamplerTest, UpdateModeLocked_PeriodZero, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->hardwareVSyncStatus_ = true;
+    sampler->isAdaptive_ = false;
+    sampler->modeUpdated_ = false;
+    sampler->firstSampleIndex_ = 0;
+    sampler->numSamples_ = 6;
+    for (uint32_t i = 0; i < sampler->numSamples_; i++) {
+        sampler->samples_[i] = 1000000; // all identical -> diffs are zero
+    }
+    sampler->UpdateModeLocked();
+    ASSERT_EQ(sampler->GetPeriod(), 0);
+    Reset();
+}
+
+/*
+ * Function: AddSample_MaxSamplesWrap
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test AddSample wraps samples and resets count in adaptive mode
+ */
+HWTEST_F(VSyncSamplerTest, AddSample_MaxSamplesWrap, Function | MediumTest | Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    sampler->hardwareVSyncStatus_ = true;
+    sampler->isAdaptive_ = false;
+    sampler->numSamples_ = 0;
+    for (uint32_t i = 0; i < impl::VSyncSampler::MAX_SAMPLES + 1; i++) {
+        vsyncSampler->AddSample(static_cast<int64_t>(1000000 + i * 1000000));
+    }
+    ASSERT_EQ(sampler->numSamples_, impl::VSyncSampler::MAX_SAMPLES - 1);
+
+    sampler->isAdaptive_ = true;
+    sampler->numSamples_ = 0;
+    for (uint32_t i = 0; i < impl::VSyncSampler::MAX_SAMPLES + 1; i++) {
+        vsyncSampler->AddSample(static_cast<int64_t>(2000000 + i * 1000000));
+    }
+    ASSERT_EQ(sampler->numSamples_, 0u);
+
+    sampler->isAdaptive_ = false;
+    Reset();
+}
+
+HWTEST_F(VSyncSamplerTest, CreateVSyncSampler_MultiScreenBranches, Function | MediumTest| Level3)
+{
+    auto& registry = VsyncAgentRegistry::GetInstance();
+    const bool savedEnabled = registry.IsMultiScreenVsyncEnabled();
+    const sptr<IVSyncManagerAgent> savedAgent = registry.GetAgent();
+
+    registry.SetMultiScreenVsyncEnabled(false);
+    ASSERT_NE(CreateVSyncSampler(), nullptr);
+
+    registry.SetMultiScreenVsyncEnabled(true);
+    registry.SetAgent(nullptr);
+    ASSERT_EQ(CreateVSyncSampler(), nullptr);
+
+    registry.SetAgent(savedAgent);
+    registry.SetMultiScreenVsyncEnabled(savedEnabled);
+}
+
+HWTEST_F(VSyncSamplerTest, RegSetScreenVsyncEnabledCallbackForRenderService_TaskBody,
+    Function | MediumTest| Level3)
+{
+    auto sampler = static_cast<impl::VSyncSampler*>(vsyncSampler.GetRefPtr());
+    auto callCount = std::make_shared<int32_t>(0);
+    sampler->updateVsyncEnabledScreenIdCallback_ = [](uint64_t) { return true; };
+    sampler->setScreenVsyncEnableByIdCallback_ = [callCount](uint64_t, uint64_t, bool) {
+        (*callCount)++;
+    };
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
+    sampler->RegSetScreenVsyncEnabledCallbackForRenderService(1, handler);
+    ASSERT_NE(sampler->setScreenVsyncEnabledCallback_, nullptr);
+    sampler->setScreenVsyncEnabledCallback_(2, true);
+    // Drain the task queue so the posted task has run before asserting.
+    handler->PostSyncTask([]() {});
+    ASSERT_EQ(*callCount, 1);
+
+    sampler->setScreenVsyncEnableByIdCallback_ = nullptr;
+    sampler->updateVsyncEnabledScreenIdCallback_ = nullptr;
+    sampler->setScreenVsyncEnabledCallback_ = nullptr;
+    runner->Stop();
+}
+
+HWTEST_F(VSyncSamplerTest, SetCalibrationState_NullGeneratorBranch, Function | MediumTest| Level3)
+{
+    sptr<impl::VSyncSampler> sampler = new impl::VSyncSampler(nullptr);
+    ASSERT_EQ(sampler->GetGenerator(), nullptr);
+    sampler->SetCalibrationState(8333333, 100, 200);
+    int64_t period = 0;
+    int64_t phase = 0;
+    int64_t referenceTime = 0;
+    sampler->GetCalibrationState(period, phase, referenceTime);
+    ASSERT_EQ(period, 8333333);
+    ASSERT_EQ(phase, 100);
+    ASSERT_EQ(referenceTime, 200);
 }
 } // namespace
 } // namespace Rosen

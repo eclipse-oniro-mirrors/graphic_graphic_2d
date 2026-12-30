@@ -23,6 +23,7 @@ namespace OHOS {
 namespace Rosen {
 constexpr uint32_t MIN_STABLE_DURATION = 100;
 constexpr uint32_t MAX_STABLE_DURATION = 5000;
+constexpr uint32_t DEFAULT_FRAME_STABILITY_DURATION = 200;
 constexpr float MIN_CHANGE_PERCENT = 0.0f;
 constexpr float MAX_CHANGE_PERCENT = 1.0f;
 enum class FrameStabilityErrorCode : int32_t {
@@ -42,10 +43,10 @@ enum class FrameStabilityTargetType : uint32_t {
 };
 
 struct FrameStabilityConfig {
-    // Stable duration in milliseconds (50ms-500ms)
-    uint32_t stableDuration = 200;
-    // Change percentage threshold (0-1.f)
-    float changePercent = 0.0f;
+    // Stable duration in milliseconds (MIN_STABLE_DURATION-MAX_STABLE_DURATION)
+    uint32_t stableDuration = DEFAULT_FRAME_STABILITY_DURATION;
+    // Change percentage threshold (MIN_CHANGE_PERCENT-MAX_CHANGE_PERCENT)
+    float changePercent = MIN_CHANGE_PERCENT;
 };
 
 // Target for frame stability detection or collection, identified by an ID and type

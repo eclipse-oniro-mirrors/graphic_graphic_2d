@@ -475,6 +475,12 @@ HWTEST_F(RSUniRenderThreadTest, DefaultClearMemoryCache001, TestSize.Level1)
 HWTEST_F(RSUniRenderThreadTest, ResetClearMemoryTask001, TestSize.Level1)
 {
     RSUniRenderThread& instance = RSUniRenderThread::Instance();
+    {
+        // be self-contained: do not rely on state left by earlier cases,
+        // which may have been reset by the async CLEAR_GPU_CACHE task
+        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
+        instance.clearMemoryFinished_ = false;
+    }
     instance.ResetClearMemoryTask();
     EXPECT_FALSE(instance.clearMemoryFinished_);
 
@@ -521,6 +527,29 @@ HWTEST_F(RSUniRenderThreadTest, ResetClearMemoryTask002, TestSize.Level1)
     mainThread->SetIfStatusBarDirtyOnly(false);
     RSReclaimMemoryManager::Instance().SetReclaimInterrupt(true);
     uniRenderThread.ResetClearMemoryTask();
+}
+
+/**
+ * @tc.name: ResetClearMemoryTask003
+ * @tc.desc: Test ResetClearMemoryTask covers the isDefaultCleanTaskFinished branch
+ * @tc.type: FUNC
+ * @tc.require: issue27372
+ */
+HWTEST_F(RSUniRenderThreadTest, ResetClearMemoryTask003, TestSize.Level1)
+{
+    RSUniRenderThread& instance = RSUniRenderThread::Instance();
+
+    instance.SetDefaultClearMemoryFinished(false);
+    EXPECT_FALSE(instance.IsDefaultClearMemoryFinished());
+    instance.ResetClearMemoryTask();
+
+    instance.SetDefaultClearMemoryFinished(false);
+    EXPECT_FALSE(instance.IsDefaultClearMemoryFinished());
+    instance.ResetClearMemoryTask(true);
+
+    instance.SetDefaultClearMemoryFinished(true);
+    EXPECT_TRUE(instance.IsDefaultClearMemoryFinished());
+    instance.ResetClearMemoryTask();
 }
 
 /**
@@ -817,9 +846,19 @@ HWTEST_F(RSUniRenderThreadTest, PostClearMemoryTask001, TestSize.Level1)
     ASSERT_NE(instance.GetRenderEngine()->GetRenderContext()->GetDrGPUContext(), nullptr);
 
     isDefaultClean = false;
+    {
+        // be self-contained: seed the set explicitly, do not rely on state left
+        // by earlier cases, which may have been cleared by the async clear task
+        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
+        instance.exitedPidSet_ = { -1 };
+    }
     instance.PostClearMemoryTask(moment, deeply, isDefaultClean);
     EXPECT_TRUE(instance.exitedPidSet_.size());
 
+    {
+        std::lock_guard<std::mutex> lock(instance.clearMemoryMutex_);
+        instance.exitedPidSet_ = { -1 };
+    }
     instance.PostClearMemoryTask(ClearMemoryMoment::FILTER_INVALID, true, true);
     EXPECT_TRUE(instance.exitedPidSet_.size());
 

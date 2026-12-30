@@ -149,7 +149,9 @@ public:
 
     void SetVirtualScreenParallelManager(std::shared_ptr<RSVirtualScreenParallelManager> manager)
     {
-        virtualScreenParallelManager_ = manager;
+        if (virtualScreenParallelManager_ == nullptr) {
+            virtualScreenParallelManager_ = manager;
+        }
     }
 
     std::shared_ptr<RSVirtualScreenParallelManager> GetVirtualScreenParallelManager() const
@@ -271,7 +273,7 @@ private:
     void UpdateHwcNodesIfVisibleForApp(std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
         const std::weak_ptr<RSSurfaceRenderNode>& hwcNode, bool& hasVisibleHwcNodes, bool& needForceUpdateHwcNodes);
     void PrevalidateHwcNode();
-    void UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, RequestCompositionType> &strategy,
+    void UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, LayerStrategyWithOpr> &strategy,
         const RSRenderNodeMap& nodeMap);
     bool PrepareForCloneNode(RSSurfaceRenderNode& node);
     void UpdateInfoForClonedNode(RSSurfaceRenderNode& node);

@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <unordered_map>
 
+#include "common/rs_common_def.h"
 #include "hgm_config_callback_manager.h"
 #include "ipc_callbacks/active_screen_id_changed_callback.h"
 #include "ipc_callbacks/buffer_available_callback.h"
@@ -31,7 +32,7 @@
 #include "zidl/rs_client_to_service_connection_stub.h"
 #include "screen_manager/public/rs_screen_manager_agent.h"
 #include "delayed_resource/rs_delayed_resource_handler.h"
-#include "vsync/vsync_manager.h"
+#include "ivsync_manager_agent.h"
 #include "iremote_object.h"
 #include "render_server/rs_render_service_agent.h"
 #include "render_server/rs_render_process_manager_agent.h"
@@ -47,7 +48,7 @@ public:
         sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent,
         sptr<RSScreenManagerAgent> screenManagerAgent,
         sptr<IRemoteObject> token,
-        sptr<RSVsyncManagerAgent> vsyncManagerAgent,
+        sptr<IVSyncManagerAgent> vsyncManagerAgent,
         bool needRefresh = false);
     ~RSClientToServiceConnection() noexcept;
     RSClientToServiceConnection(const RSClientToServiceConnection&) = delete;
@@ -93,9 +94,12 @@ private:
     ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) override;
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid) override;
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetUniRenderEnabled(bool& enable) override;
     ErrCode GetBackgroundRebuildEnabled(uint8_t& enable) override;
+
+    bool IsVSyncScreenValid(ScreenId screenId);
 
     ErrCode CreateVSyncConnection(sptr<IVSyncConnection>& vsyncConn,
                                   const std::string& name,
@@ -125,6 +129,13 @@ private:
     ErrCode AddVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList, int32_t& repCode) override;
 
     ErrCode RemoveVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList, int32_t& repCode) override;
+
+    int32_t EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+        sptr<Surface>& producerSurface) override;
+
+    int32_t ExitLiveDirectMode(ScreenId id) override;
+
+    int32_t SetLiveDirectRotation(ScreenId id, ScreenRotation rotation) override;
 
     ErrCode AddVirtualScreenWhiteList(ScreenId id, const std::vector<NodeId>& whiteList, int32_t& repCode) override;
 
@@ -491,7 +502,7 @@ private:
     const std::string VOTER_SCENE_GPU = "VOTER_SCENE_GPU";
     const std::string VIDEO_TUNNEL = "VIDEO_TUNNEL";
     static const std::string GPU_FREQ_PREF;
-    sptr<RSVsyncManagerAgent> vsyncManagerAgent_ = nullptr;
+    sptr<IVSyncManagerAgent> vsyncManagerAgent_ = nullptr;
     bool needRefresh_ = false;
 
 #ifdef RS_PROFILER_ENABLED

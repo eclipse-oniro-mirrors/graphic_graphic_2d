@@ -39,7 +39,7 @@
 #include "feature/capture/rs_ui_capture_task_parallel.h"
 #include "feature/capture/rs_ui_capture_solo_task_parallel.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
-#include "feature/pointer_window_manager/rs_pointer_window_manager.h"
+#include "feature/uifirst/rs_sub_thread_manager.h"
 #include "feature/uifirst/rs_uifirst_frame_rate_control.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
@@ -47,22 +47,14 @@
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
 #include "feature/overlay_display/rs_overlay_display_manager.h"
 #endif
-#include "info_collection/rs_hdr_collection.h"
-#ifdef RS_ENABLE_GPU
-#include "feature/uifirst/rs_sub_thread_manager.h"
-#endif
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 #include "feature_cfg/feature_param/performance_feature/node_mem_release_param.h"
-#include "memory/rs_canvas_dma_buffer_cache.h"
 #endif
 #include "memory/rs_memory_manager.h"
-#include "monitor/self_drawing_node_monitor.h"
-#include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_render_node_map.h"
-#include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/main_thread/rs_main_thread.h"
-#include "pipeline/rs_surface_buffer_callback_manager.h"
+#include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_task_dispatcher.h"
 #include "pipeline/rs_uni_render_judgement.h"
@@ -70,16 +62,10 @@
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "platform/ohos/rs_jank_stats_helper.h"
-#include "render/rs_typeface_cache.h"
 #include "transaction/rs_unmarshal_thread.h"
-#include "transaction/rs_transaction_data_callback_manager.h"
-#include "dirty_region/rs_optimize_canvas_dirty_collector.h"
-
 #include "hgm_config_callback_manager.h"
 #include "render_server/rs_render_service.h"
 
-#include "ipc_callbacks/buffer_available_callback.h"
-#include "ipc_callbacks/buffer_clear_callback.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "transaction/zidl/rs_client_to_render_connection_stub.h"
 
@@ -98,13 +84,11 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr int SLEEP_TIME_US = 1000;
-// The high 16 bits of listenerId encode the creator pid; keep in sync with
-// SurfaceTransactionListener::CreateUniqueId in render_service_client.
+// Only 16 pid bits are kept in listenerId, so remote pids are compared in the low 16 bits;
+// pids colliding there are indistinguishable, which is already assumed by listener routing.
 constexpr uint32_t LISTENER_ID_PID_SHIFT_BITS = 48;
 constexpr uint32_t PID_MASK_16BIT = 0xFFFF;
 
-// Only 16 pid bits are kept in listenerId, so remote pids are compared in the low 16 bits;
-// pids colliding there are indistinguishable, which is already assumed by listener routing.
 bool IsListenerIdOwnedByRemote(uint64_t listenerId, pid_t remotePid)
 {
     return static_cast<uint32_t>(listenerId >> LISTENER_ID_PID_SHIFT_BITS) ==
@@ -216,6 +200,8 @@ void RSClientToRenderConnection::CleanAll(bool toDelete) noexcept
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (cleanDone_) {
+            RS_LOGI("RSClientToRenderConnection::CleanAll pid=%{public}d toDelete=%{public}d already done, skip",
+                remotePid_, toDelete);
             return;
         }
         if (!isPublished_) {
@@ -231,11 +217,15 @@ void RSClientToRenderConnection::CleanAll(bool toDelete) noexcept
         cleanDone_ = true;
     }
 
+    RS_LOGI("RSClientToRenderConnection::CleanAll START pid=%{public}d toDelete=%{public}d",
+        remotePid_, toDelete);
     renderPipelineAgent_->Clean(remotePid_, false);
     if (toDelete) {
         auto token = iface_cast<RSIConnectionToken>(GetToken());
         renderPipelineAgent_->RemoveConnection(remotePid_, token);
     }
+
+    RS_LOGI("RSClientToRenderConnection::CleanAll END pid=%{public}d", remotePid_);
 }
 
 void RSClientToRenderConnection::CleanForRefresh() noexcept
@@ -307,8 +297,7 @@ void RSClientToRenderConnection::RSConnectionRefreshRecipient::OnRemoteRefreshed
 }
 
 RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient::RSApplicationRenderThreadDeathRecipient(
-    wptr<RSClientToRenderConnection> conn) : conn_(conn)
-{}
+    wptr<RSClientToRenderConnection> conn) : conn_(conn) {}
 
 void RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient::OnRemoteDied(const wptr<IRemoteObject>& token)
 {
@@ -330,12 +319,12 @@ void RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient::OnRemo
     rsConn->renderPipelineAgent_->UnRegisterApplicationAgent(app);
 }
 
-ErrCode RSClientToRenderConnection::CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData)
+void RSClientToRenderConnection::CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData)
 {
     if (renderPipelineAgent_ == nullptr) {
         RS_LOGE("RSClientToRenderConnection::CommitTransaction renderPipelineAgent_ is null, "
             "transaction dropped, hasData:%{public}d", transactionData != nullptr);
-        return ERR_INVALID_VALUE;
+        return;
     }
     pid_t callingPid = RS_PROFILER_GET_CALLING_PID(this);
     bool isTokenTypeValid = true;
@@ -350,15 +339,14 @@ ErrCode RSClientToRenderConnection::CommitTransaction(std::unique_ptr<RSTransact
         const auto& nodeMap = RSMainThread::Instance()->GetContext().GetNodeMap();
         transactionData->IsCallingPidValid(remotePid_, nodeMap);
     }
-    return renderPipelineAgent_->CommitTransaction(
-        callingPid, isTokenTypeValid, isNonSystemAppCalling, transactionData);
+    renderPipelineAgent_->CommitTransaction(callingPid, isTokenTypeValid, isNonSystemAppCalling, transactionData);
 }
 
 ErrCode RSClientToRenderConnection::ExecuteSynchronousTask(
     const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel)
 {
     if (renderPipelineAgent_ == nullptr) {
-        return ERR_INVALID_VALUE;
+        return ERR_INVALID_STATE;
     }
     return renderPipelineAgent_->ExecuteSynchronousTask(task, replyParcel);
 }
@@ -482,6 +470,7 @@ ErrCode RSClientToRenderConnection::SetSystemAnimatedScenes(
         success = false;
         return ERR_INVALID_VALUE;
     }
+
 #ifdef RS_ENABLE_GPU
     return renderPipelineAgent_->SetSystemAnimatedScenes(systemAnimatedScenes, isRegularAnimation, success);
 #else
@@ -511,8 +500,7 @@ ErrCode RSClientToRenderConnection::SetHidePrivacyContent(NodeId id, bool needHi
 ErrCode RSClientToRenderConnection::SetFocusAppInfo(const FocusAppInfo& info, int32_t& repCode)
 {
     if (renderPipelineAgent_ == nullptr) {
-        repCode = INVALID_ARGUMENTS;
-        return ERR_INVALID_VALUE;
+        return INVALID_ARGUMENTS;
     }
     return renderPipelineAgent_->SetFocusAppInfo(info, repCode);
 }
@@ -582,17 +570,16 @@ ErrCode RSClientToRenderConnection::FreezeScreen(NodeId id, bool isFreeze, bool 
     return renderPipelineAgent_->FreezeScreen(id, isFreeze, needSync);
 }
 
-ErrCode RSClientToRenderConnection::SetWindowFreezeImmediately(NodeId id, bool isFreeze,
+void RSClientToRenderConnection::SetWindowFreezeImmediately(NodeId id, bool isFreeze,
     sptr<RSISurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig,
     const RSSurfaceCaptureBlurParam& blurParam)
 {
     if (renderPipelineAgent_ == nullptr) {
-        return ERR_INVALID_VALUE;
+        return;
     }
     bool isSystemCalling = RSInterfaceCodeAccessVerifierBase::IsSystemCalling(
         RSIClientToRenderConnectionInterfaceCodeAccessVerifier::codeEnumTypeName_ + "::SET_WINDOW_FREEZE_IMMEDIATELY");
-    return renderPipelineAgent_->SetWindowFreezeImmediately(
-        id, isFreeze, callback, captureConfig, blurParam, isSystemCalling);
+    renderPipelineAgent_->SetWindowFreezeImmediately(id, isFreeze, callback, captureConfig, blurParam, isSystemCalling);
 }
 
 void RSClientToRenderConnection::TakeUICaptureInRange(
@@ -619,6 +606,7 @@ int32_t RSClientToRenderConnection::GetBrightnessInfo(ScreenId screenId, Brightn
     if (renderPipelineAgent_ == nullptr) {
         return ERR_INVALID_VALUE;
     }
+
     return renderPipelineAgent_->GetBrightnessInfo(screenId, brightnessInfo);
 }
 
@@ -647,21 +635,21 @@ ErrCode RSClientToRenderConnection::SetAncoForceDoDirect(bool direct, bool& res)
     return renderPipelineAgent_->SetAncoForceDoDirect(direct, res);
 }
 
-ErrCode RSClientToRenderConnection::RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
+void RSClientToRenderConnection::RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
     sptr<RSISurfaceBufferCallback> callback)
 {
     if (renderPipelineAgent_ == nullptr) {
-        return ERR_INVALID_VALUE;
+        return;
     }
-    return renderPipelineAgent_->RegisterSurfaceBufferCallback(pid, uid, callback);
+    renderPipelineAgent_->RegisterSurfaceBufferCallback(pid, uid, callback);
 }
 
-ErrCode RSClientToRenderConnection::UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid)
+void RSClientToRenderConnection::UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid)
 {
     if (renderPipelineAgent_ == nullptr) {
-        return ERR_INVALID_VALUE;
+        return;
     }
-    return renderPipelineAgent_->UnregisterSurfaceBufferCallback(pid, uid);
+    renderPipelineAgent_->UnregisterSurfaceBufferCallback(pid, uid);
 }
 
 ErrCode RSClientToRenderConnection::SetLayerTopForHWC(NodeId nodeId, bool isTop, uint32_t zOrder)
@@ -683,12 +671,12 @@ void RSClientToRenderConnection::RegisterTransactionDataCallback(uint64_t token,
     renderPipelineAgent_->RegisterTransactionDataCallback(token, timeStamp, callback, remotePid_);
 }
 
-ErrCode RSClientToRenderConnection::SetWindowContainer(NodeId nodeId, bool value)
+void RSClientToRenderConnection::SetWindowContainer(NodeId nodeId, bool value)
 {
     if (renderPipelineAgent_ == nullptr) {
-        return ERR_INVALID_VALUE;
+        return;
     }
-    return renderPipelineAgent_->SetWindowContainer(nodeId, value);
+    renderPipelineAgent_->SetWindowContainer(nodeId, value);
 }
 
 void RSClientToRenderConnection::ClearUifirstCache(NodeId id)
@@ -734,10 +722,10 @@ uint32_t RSClientToRenderConnection::SetSurfaceWatermark(pid_t pid, const std::s
             "callingPid != pid", name.c_str());
         return WATER_MARK_RS_CONNECTION_ERROR;
     }
-    return renderPipelineAgent_->SetSurfaceWatermark(pid, name, watermark,
-        nodeIdList, watermarkType, isSystemCalling, rowCount, colCount);
+    return renderPipelineAgent_->SetSurfaceWatermark(
+        pid, name, watermark, nodeIdList, watermarkType, isSystemCalling, rowCount, colCount);
 }
-    
+
 void RSClientToRenderConnection::ClearSurfaceWatermarkForNodes(pid_t pid, const std::string &name,
     const std::vector<NodeId> &nodeIdList)
 {
@@ -910,7 +898,7 @@ sptr<Surface> RSClientToRenderConnection::CreateCanvasDrawingNodeSurface(NodeId 
     }
     return nullptr;
 }
- 
+
 void RSClientToRenderConnection::ReleaseCanvasDrawingNodeSurface(NodeId nodeId)
 {
     if (renderPipelineAgent_ != nullptr) {
@@ -959,10 +947,6 @@ bool RSClientToRenderConnection::SetDelegateMode(NodeId id, bool isSetDelegateMo
     if (renderPipelineAgent_ == nullptr) {
         return false;
     }
-    // MARK_WEB_NODE is a oneway IPC: GetCallingPid() always returns 0 on Linux kernel binder,
-    // so ownership is validated against remotePid_, the trusted peer pid captured at
-    // (synchronous) connection creation. Only the node owner may enable delegate mode,
-    // otherwise any process could hijack another process's surface into delegate compositing.
     if (ExtractPid(id) != remotePid_ || pid != remotePid_) {
         RS_LOGE("DelegateModeDebugTag: SetDelegateMode fail: node %{public}" PRIu64
                 " or pid %{public}d not owned by remote pid %{public}d",
@@ -986,19 +970,12 @@ bool RSClientToRenderConnection::RegisterSurfaceTransactionListenerNew(sptr<RSIS
     if (renderPipelineAgent_ == nullptr) {
         return false;
     }
-    // The delegate identity must belong to the caller itself: surfaceTransactionIdentityInfoMap_
-    // decides which (pid, tid) transactions are diverted into the delegate composite queue, so a
-    // forged identity would hijack another process's transaction flow. remotePid_ also covers
-    // oneway calls where GetCallingPid() returns 0.
     if (static_cast<pid_t>(pid) != remotePid_) {
         RS_LOGE("DelegateModeDebugTag: RegisterSurfaceTransactionListenerNew fail: "
                 "identity pid %{public}u not owned by remote pid %{public}d",
             pid, remotePid_);
         return false;
     }
-    // listenerId must stay in the caller's own bucket: listeners are grouped by the pid encoded
-    // in its high 16 bits, and a foreign-pid listenerId could fill the victim's bucket up to
-    // MAX_MAP_SIZE and block the victim's own registration.
     if (!IsListenerIdOwnedByRemote(listenerId, remotePid_)) {
         RS_LOGE("DelegateModeDebugTag: RegisterSurfaceTransactionListenerNew fail: "
                 "listenerId %{public}" PRIu64 " not owned by remote pid %{public}d",
@@ -1013,8 +990,6 @@ bool RSClientToRenderConnection::UnRegisterSurfaceTransactionListener(uint64_t l
     if (renderPipelineAgent_ == nullptr) {
         return false;
     }
-    // Only the owner may unregister its listener, otherwise one process could tear down
-    // another process's delegate listener and break its buffer release notifications.
     if (!IsListenerIdOwnedByRemote(listenerId, remotePid_)) {
         RS_LOGE("DelegateModeDebugTag: UnRegisterSurfaceTransactionListener fail: "
                 "listenerId %{public}" PRIu64 " not owned by remote pid %{public}d",
@@ -1048,7 +1023,7 @@ bool RSClientToRenderConnection::CleanDelegateModeBufferCmd(NodeId id)
     }
     if (ExtractPid(id) != remotePid_) {
         RS_LOGE("DelegateModeDebugTag: CleanDelegateModeBufferCmd fail: node %{public}" PRIu64
-                " not owned by remote pid %{public}d",
+                " not owned by remotePid %{public}d",
             id, remotePid_);
         return false;
     }

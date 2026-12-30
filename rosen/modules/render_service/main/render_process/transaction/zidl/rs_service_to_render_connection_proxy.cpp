@@ -782,6 +782,30 @@ ErrCode RSServiceToRenderConnectionProxy::GetMemoryGraphics(std::vector<MemoryGr
     return ERR_OK;
 }
 
+ErrCode RSServiceToRenderConnectionProxy::GetRenderServiceGLMemory(uint64_t& glMemory)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_SYNC);
+    if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        return ERR_INVALID_VALUE;
+    }
+
+    if (!reply.ReadUint64(glMemory)) {
+        ROSEN_LOGE("RSServiceToRenderConnectionProxy::GetRenderServiceGLMemory Read glMemory failed");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
+
 int32_t RSServiceToRenderConnectionProxy::SetBrightnessInfoChangeCallback(pid_t pid,
     sptr<RSIBrightnessInfoChangeCallback> callback)
 {

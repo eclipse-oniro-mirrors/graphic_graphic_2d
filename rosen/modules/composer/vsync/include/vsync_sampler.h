@@ -17,6 +17,7 @@
 #define VSYNC_VSYNC_SAMPLER_H
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <refbase.h>
@@ -28,6 +29,7 @@ namespace AppExecFwk {
 class EventHandler;
 }
 namespace Rosen {
+class VSyncGenerator;
 class VSyncSampler : public RefBase {
 public:
     using SetScreenVsyncEnabledCallback = std::function<void(uint64_t, bool)>;
@@ -39,6 +41,7 @@ public:
     using GetScreenVsyncEnableByIdCallback = std::function<uint64_t(uint64_t)>;
     VSyncSampler() = default;
     virtual ~VSyncSampler() noexcept = default;
+    virtual sptr<VSyncGenerator> GetGenerator() const = 0;
     virtual bool AddSample(int64_t timestamp) = 0;
     virtual int64_t GetPeriod() const = 0;
     virtual int64_t GetPhase() const = 0;
@@ -71,20 +74,33 @@ public:
     virtual void RegUpdateFoldScreenConnectStatusLockedCallback(UpdateFoldScreenConnectStatusLockedCallback cb) = 0;
     virtual void RegSetScreenVsyncEnableByIdCallback(SetScreenVsyncEnableByIdCallback cb) = 0;
     virtual void RegGetScreenVsyncEnableByIdCallback(GetScreenVsyncEnableByIdCallback cb) = 0;
+    // used by rs fast consume
+    virtual void SetMultiTeCalibrationAllowed(bool allowed) = 0;
+    // Calibration state handover: exports/imports the converged period/phase/referenceTime
+    // so that a fallback sampler can keep emitting at the last screen's rate.
+    virtual void SetCalibrationState(int64_t period, int64_t phase, int64_t referenceTime) = 0;
+    virtual void GetCalibrationState(int64_t& period, int64_t& phase, int64_t& referenceTime) const = 0;
+
+    std::function<void()> CreateClearAllSamplesCallback();
+
 protected:
     SetScreenVsyncEnabledCallback setScreenVsyncEnabledCallback_ = nullptr;
 };
 
-sptr<VSyncSampler> CreateVSyncSampler();
+sptr<VSyncSampler> CreateVSyncSampler(ScreenId screenId = INVALID_SCREEN_ID);
 
 namespace impl {
 class VSyncSampler : public OHOS::Rosen::VSyncSampler {
 public:
     static sptr<OHOS::Rosen::VSyncSampler> GetInstance() noexcept;
 
+    VSyncSampler();
+    VSyncSampler(const sptr<OHOS::Rosen::VSyncGenerator>& generator);
+
     // nocopyable
     VSyncSampler(const VSyncSampler &) = delete;
     VSyncSampler &operator=(const VSyncSampler &) = delete;
+    virtual sptr<OHOS::Rosen::VSyncGenerator> GetGenerator() const override;
     virtual bool AddSample(int64_t timestamp) override;
     virtual int64_t GetPeriod() const override;
     virtual int64_t GetPhase() const override;
@@ -118,6 +134,10 @@ public:
         UpdateFoldScreenConnectStatusLockedCallback cb) override;
     virtual void RegSetScreenVsyncEnableByIdCallback(SetScreenVsyncEnableByIdCallback cb) override;
     virtual void RegGetScreenVsyncEnableByIdCallback(GetScreenVsyncEnableByIdCallback cb) override;
+    // used by rs fast consume
+    virtual void SetMultiTeCalibrationAllowed(bool allowed) override;
+    virtual void SetCalibrationState(int64_t period, int64_t phase, int64_t referenceTime) override;
+    virtual void GetCalibrationState(int64_t& period, int64_t& phase, int64_t& referenceTime) const override;
 
 private:
     friend class OHOS::Rosen::VSyncSampler;
@@ -126,7 +146,6 @@ private:
     enum : uint32_t { MAX_SAMPLES_WITHOUT_PRESENT = 4 };
     enum : uint32_t { NUM_PRESENT = 8 };
 
-    VSyncSampler();
     ~VSyncSampler() override;
 
     void UpdateModeLocked();
@@ -155,6 +174,8 @@ private:
 
     mutable std::mutex mutex_;
 
+    sptr<OHOS::Rosen::VSyncGenerator> generator_;
+
     static std::once_flag createFlag_;
     static sptr<OHOS::Rosen::VSyncSampler> instance_;
     bool hardwareVSyncStatus_ = true;
@@ -163,6 +184,8 @@ private:
     std::atomic<bool> enableVsyncSample_ = true;
     uint64_t vsyncEnabledScreenId_ = UINT64_MAX;
 
+    // used by rs fast consume
+    bool fastConsumeEnded_ = true;
     // Adaptive Sync
     bool isAdaptive_ = false;
     int64_t lastAdaptiveTime_ = 0;

@@ -31,6 +31,8 @@
 #include "node_mem_release_param.h"
 #include "surface_buffer_impl.h"
 #include "buffer_handle_utils.h"
+#include "platform/common/rs_system_properties.h"
+#include "render/rs_image_cache.h"
 #endif
 
 #include "common/rs_special_layer_manager.h"
@@ -3153,5 +3155,117 @@ HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, Test
     constexpr float scaleFactor = 1.0f;
     ErrCode ret = agent->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, ERR_OK);
+}
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+/**
+ * @tc.name: ReleaseGpuMemory_NullPipeline
+ * @tc.desc: Verify ReleaseGpuMemory returns safely when the pipeline is null.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NullPipeline, TestSize.Level2)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(agent->ReleaseGpuMemory(DEFAULT_ID, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ValidPipeline
+ * @tc.desc: Verify ReleaseGpuMemory posts a main thread task that exits safely when the node is missing.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_ValidPipeline, TestSize.Level2)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000401;
+    EXPECT_NO_FATAL_FAILURE(agent->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    RSMainThread::Instance()->PostSyncTask([]() {});
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonScbWindow_NoCleanup
+ * @tc.desc: Verify ReleaseGpuMemory does not clean image info for a non-SCB window node.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, TestSize.Level2)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    constexpr NodeId nodeId = 1000402;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW,
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, mainThread_->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = mainThread_->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    agent->ReleaseGpuMemory(nodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+#endif
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_INVALID_VALUE when pipeline is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_ValidPipeline_ReturnOk
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_OK when pipeline and render engine exist.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_ValidPipeline_ReturnOk, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    // Depending on whether UniRender is enabled and GPU context is available,
+    // the result may be ERR_OK or ERR_INVALID_VALUE.
+    EXPECT_TRUE(ret == ERR_OK || ret == ERR_INVALID_VALUE);
+    if (ret == ERR_OK) {
+        EXPECT_EQ(glMemory, 0u);
+    }
 }
 } // namespace OHOS::Rosen

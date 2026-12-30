@@ -89,6 +89,21 @@ HWTEST_F(RSProxyTest, CreateConnectionTest002, TestSize.Level1)
     bool isConnectionRemoved = renderService->RemoveConnection(token);
     EXPECT_TRUE(isConnectionRemoved);
 }
+
+/**
+ * @tc.name: RemoveConnectionTest000
+ * @tc.desc: CreateConnectionTest
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSProxyTest, RemoveConnectionTest000, TestSize.Level1)
+{
+    ASSERT_NE(renderService, nullptr);
+    sptr<RSIConnectionToken> token = nullptr;
+    bool isConnectionRemoved = renderService->RemoveConnection(token);
+    EXPECT_FALSE(isConnectionRemoved);
+}
+
 /**
  * @tc.name: RemoveConnectionTest001
  * @tc.desc: CreateConnectionTest
@@ -101,7 +116,7 @@ HWTEST_F(RSProxyTest, RemoveConnectionTest001, TestSize.Level1)
     bool isConnectionRemoved = renderService->RemoveConnection(nullptr);
     EXPECT_FALSE(isConnectionRemoved);
 }
-
+ 
 /**
  * @tc.name: RemoveConnectionTest002
  * @tc.desc: CreateConnectionTest
@@ -118,6 +133,7 @@ HWTEST_F(RSProxyTest, RemoveConnectionTest002, TestSize.Level1)
     bool isConnectionRemoved = renderService->RemoveConnection(token);
     EXPECT_FALSE(isConnectionRemoved);
 }
+
 /**
  * @tc.name: SetRenderContext Test
  * @tc.desc: SetRenderContext Test

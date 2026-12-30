@@ -53,6 +53,11 @@ std::vector<MemoryGraphic> RSRenderServiceClient::GetMemoryGraphicsByRenderPid(i
     return {};
 }
 
+uint64_t RSRenderServiceClient::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    return 0;
+}
+
 bool RSRenderServiceClient::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {
     return {};
@@ -118,6 +123,14 @@ std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
     uint64_t id,
     NodeId windowNodeId,
     bool fromXcomponent)
+{
+    return std::make_shared<VSyncReceiverDarwin>();
+}
+
+std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
+    const std::string& name,
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+    const VSyncConnParam& param)
 {
     return std::make_shared<VSyncReceiverDarwin>();
 }
@@ -358,12 +371,14 @@ PanelPowerStatus RSRenderServiceClient::GetPanelPowerStatus(ScreenId id)
 
 int32_t RSRenderServiceClient::GetScreenSupportedColorGamuts(ScreenId id, std::vector<ScreenColorGamut>& mode)
 {
-    return {};
+    mode.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenSupportedMetaDataKeys(ScreenId id, std::vector<ScreenHDRMetadataKey>& keys)
 {
-    return {};
+    keys.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenColorGamut(ScreenId id, ScreenColorGamut& mode)
@@ -383,7 +398,8 @@ int32_t RSRenderServiceClient::SetVirtualScreenHDRMode(ScreenId id, HDRMode mode
 
 int32_t RSRenderServiceClient::GetVirtualScreenHDRMode(ScreenId id, HDRMode& mode)
 {
-    return {};
+    mode = HDRMode::NONE;
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::SetScreenGamutMap(ScreenId id, ScreenGamutMap mode)
@@ -418,7 +434,7 @@ bool RSRenderServiceClient::SetVirtualMirrorScreenScaleMode(ScreenId id, ScreenS
 
 int32_t RSRenderServiceClient::GetScreenGamutMap(ScreenId id, ScreenGamutMap& mode)
 {
-    return {};
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenHDRCapability(ScreenId id, RSScreenHDRCapability& screenHdrCapability)
@@ -456,12 +472,14 @@ int32_t RSRenderServiceClient::SetScreenHDRFormat(ScreenId id, int32_t modeIdx)
 int32_t RSRenderServiceClient::GetScreenSupportedColorSpaces(
     ScreenId id, std::vector<GraphicCM_ColorSpaceType>& colorSpaces)
 {
-    return {};
+    colorSpaces.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::GetScreenColorSpace(ScreenId id, GraphicCM_ColorSpaceType& colorSpace)
 {
-    return {};
+    colorSpace = GraphicCM_ColorSpaceType::GRAPHIC_CM_COLORSPACE_NONE;
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::SetScreenColorSpace(ScreenId id, GraphicCM_ColorSpaceType colorSpace)
@@ -493,7 +511,8 @@ bool RSRenderServiceClient::UnRegisterTypeface(uint32_t uniqueId)
 int32_t RSRenderServiceClient::GetDisplayIdentificationData(ScreenId id, uint8_t& outPort,
     std::vector<uint8_t>& edidData)
 {
-    return 0;
+    edidData.clear();
+    return StatusCode::RENDER_SERVICE_NULL;
 }
 
 int32_t RSRenderServiceClient::SetVirtualScreenSecurityExemptionList(
@@ -832,6 +851,22 @@ bool RSRenderServiceClient::AvcodecVideoGet(uint64_t uniqueId)
 bool RSRenderServiceClient::AvcodecVideoGetRecent()
 {
     return false;
+}
+
+int32_t RSRenderServiceClient::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
+{
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+}
+
+int32_t RSRenderServiceClient::ExitLiveDirectMode(ScreenId id)
+{
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+}
+
+int32_t RSRenderServiceClient::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
 }
 
 void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)

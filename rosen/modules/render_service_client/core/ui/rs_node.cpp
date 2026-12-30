@@ -559,18 +559,24 @@ void RSNode::FallbackAnimationsToContext()
         ROSEN_LOGE("RSNode::FallbackAnimationsToContext, rsUIContext is null!");
         return;
     }
-    std::unique_lock<std::recursive_mutex> lock(animationMutex_);
-    for (auto& [animationId, animation] : animations_) {
+    std::map<AnimationId, std::shared_ptr<RSAnimation>> toBeFallback;
+    {
+        std::unique_lock<std::recursive_mutex> lock(animationMutex_);
+        animations_.swap(toBeFallback);
+    }
+    // Move animations to context and destroy skipped animations outside the lock, since destroying
+    // them may trigger OnFinish callbacks (via AnimationCallback::~AnimationCallback), and callbacks
+    // may add/remove other animations, doing this with the lock would cause a deadlock.
+    for (auto& [animationId, animation] : toBeFallback) {
         // Skip null or infinite UI animations to destroy them:
         // - Continue prevents animation from being moved to context/root (no owner)
-        // - animations_.clear() removes the last reference, triggering destruction
+        // - toBeFallback going out of scope removes the last reference, triggering destruction
         // - This ensures infinite loop UI animations stop when node falls back
         if (!animation || (animation->GetRepeatCount() == -1 && animation->IsUiAnimation())) {
             continue;
         }
         rsUIContext_->AddAnimationInner(std::move(animation));
     }
-    animations_.clear();
 }
 
 void RSNode::AddAnimationInner(const std::shared_ptr<RSAnimation>& animation)
@@ -3135,6 +3141,10 @@ void RSNode::NotifyTransition(const std::shared_ptr<const RSTransitionEffect>& e
         ROSEN_LOGE("RSNode::NotifyTransition, rsUIContext is null!");
         return;
     }
+    if (effect == nullptr) {
+        ROSEN_LOGE("RSNode::NotifyTransition, effect is null!");
+        return;
+    }
     auto implicitAnimator = rsUIContext_->GetRSImplicitAnimator();
     if (!implicitAnimator->NeedImplicitAnimation()) {
         return;
@@ -4022,7 +4032,9 @@ void RSNode::SetIsOnTheTree(bool flag)
     }
     isOnTheTreeInit_ = true;
     isOnTheTree_ = flag;
-    for (auto child : children_) {
+    // Copy the child list because recursive SetIsOnTheTree() callbacks may add or remove children.
+    auto children = GetChildren();
+    for (auto child : children) {
         auto childPtr = child.lock();
         if (childPtr == nullptr) {
             continue;
@@ -4393,7 +4405,9 @@ void RSNode::ClearChildren()
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
     RS_OPTIONAL_TRACE_NAME_FMT("RSNode::ClearChildren id:%" PRIu64 "", GetId());
-    for (auto child : children_) {
+    // Copy the child list because SetIsOnTheTree(false) callbacks may add or remove children.
+    auto children = GetChildren();
+    for (auto child : children) {
         auto childPtr = child.lock();
         if (childPtr) {
             childPtr->SetIsOnTheTree(false);
@@ -5026,7 +5040,7 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
             RebuildTree();
         }
         modifiersNG_.emplace(modifier->GetId(), modifier);
-        if (GetNodeState() == RSNodeState::INACTIVE) {
+        if (GetNodeState() != RSNodeState::ACTIVE) {
             return;
         }
     }

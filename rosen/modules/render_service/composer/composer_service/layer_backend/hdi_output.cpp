@@ -158,6 +158,9 @@ HdiOutput::~HdiOutput()
         UnregisterGlobalTunnelLayersLocked();
     }
     ClearBufferCache();
+    if (fbSurface_ != nullptr) {
+        fbSurface_->UnRegisterConsumerListener();
+    }
 }
 
 GSError HdiOutput::ClearFrameBuffer()
@@ -705,16 +708,20 @@ void HdiOutput::RegisterCreatedLayerLocked(uint64_t surfaceId, const std::shared
     }
 }
 
-void HdiOutput::SetLayerPerFrameParameters(uint32_t layerId, const std::shared_ptr<RSLayer>& rsLayer)
+void HdiOutput::SetLayerPerFrameParameters(const std::shared_ptr<HdiLayer>& hdiLayer,
+    const std::shared_ptr<RSLayer>& rsLayer)
 {
-    if (device_ == nullptr) {
+    if (device_ == nullptr || hdiLayer == nullptr) {
         HLOGE("[%{public}s]HdiDevice is nullptr.", __func__);
         return;
     }
+    uint32_t layerId = hdiLayer->GetLayerId();
 
     if ((arsrPreEnabledForVm_ && CheckSupportArsrPreMetadata() && CheckIfDoArsrPreForVm(rsLayer)) ||
         (arsrPreEnabled_ && CheckSupportArsrPreMetadata() && CheckIfDoArsrPre(rsLayer))) {
-        const std::vector<int8_t> valueBlob{static_cast<int8_t>(1)};
+        hdiLayer->SetArsrBase(true);
+        // creation-time initial value is the real tag, so prevalidation off reaches HDI directly
+        const std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer->GetLayerArsr())};
         if (device_->SetLayerPerFrameParameter(screenId_,
             layerId, GENERIC_METADATA_KEY_ARSR_PRE_NEEDED, valueBlob) != GRAPHIC_DISPLAY_SUCCESS) {
             HLOGE("SetLayerPerFrameParameter Fail!");
@@ -767,7 +774,7 @@ int32_t HdiOutput::CreateLayerLocked(uint64_t surfaceId, const std::shared_ptr<R
     }
 
     RegisterCreatedLayerLocked(surfaceId, hdiLayer, rsLayer, tunnelCreationSucceeded);
-    SetLayerPerFrameParameters(hdiLayer->GetLayerId(), rsLayer);
+    SetLayerPerFrameParameters(hdiLayer, rsLayer);
     return GRAPHIC_DISPLAY_SUCCESS;
 }
 
@@ -959,8 +966,8 @@ bool HdiOutput::CheckIfDoArsrPre(const std::shared_ptr<RSLayer>& rsLayer)
         return false;
     }
 
-    if (((yuvFormats.count(static_cast<GraphicPixelFormat>(rsLayer->GetBuffer()->GetFormat())) > 0) ||
-        (videoLayers.count(rsLayer->GetSurfaceName()) > 0)) && rsLayer->GetLayerArsr()) {
+    if ((yuvFormats.count(static_cast<GraphicPixelFormat>(rsLayer->GetBuffer()->GetFormat())) > 0) ||
+        (videoLayers.count(rsLayer->GetSurfaceName()) > 0)) {
         return true;
     }
 
@@ -1147,8 +1154,9 @@ int32_t HdiOutput::UpdateInfosAfterCommit(sptr<SyncFence> fbFence)
     std::unique_lock<std::mutex> lock(mutex_);
     UpdatePrevRSLayerLocked();
 
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return GRAPHIC_DISPLAY_FAILURE;
     }
     if (thirdFrameAheadPresentFence_ == nullptr) {
         return GRAPHIC_DISPLAY_NULL_PTR;
@@ -1166,7 +1174,7 @@ int32_t HdiOutput::UpdateInfosAfterCommit(sptr<SyncFence> fbFence)
     const bool reportValid = isTunnelMeta ? decision.reportValid : (timestamp != SyncFence::FENCE_PENDING_TIMESTAMP);
     const int64_t reportValue = isTunnelMeta ? static_cast<int64_t>(decision.reportTs) : timestamp;
     if (timestamp != SyncFence::FENCE_PENDING_TIMESTAMP) {
-        startSample = sampler_->GetVsyncSamplerEnabled() && sampler_->AddPresentFenceTime(screenId_, timestamp);
+        startSample = sampler->GetVsyncSamplerEnabled() && sampler->AddPresentFenceTime(screenId_, timestamp);
         RecordCompositionTime(timestamp);
         thirdFrameAheadPresentFenceFd_ = thirdFrameAheadPresentFence_->Get();
         thirdFrameAheadPresentTime_ = timestamp;
@@ -1176,7 +1184,7 @@ int32_t HdiOutput::UpdateInfosAfterCommit(sptr<SyncFence> fbFence)
     }
     int32_t ret = GRAPHIC_DISPLAY_SUCCESS;
     if (startSample) {
-        ret = StartVSyncSampler();
+        ret = StartVSyncSampler(false, sampler);
     }
     UpdateThirdFrameAheadPresentFence(fbFence);
     if (fbFence != nullptr) {
@@ -1275,18 +1283,20 @@ std::vector<LayerCreatedInfo> HdiOutput::CollectPendingLayerCreatedInfosLocked()
 
 void HdiOutput::SetVsyncSamplerEnabled(bool enabled)
 {
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return;
     }
-    sampler_->SetVsyncSamplerEnabled(enabled);
+    sampler->SetVsyncSamplerEnabled(enabled);
 }
 
 bool HdiOutput::GetVsyncSamplerEnabled()
 {
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return false;
     }
-    return sampler_->GetVsyncSamplerEnabled();
+    return sampler->GetVsyncSamplerEnabled();
 }
 
 int32_t HdiOutput::ReleaseFramebuffer(const sptr<SyncFence>& releaseFence)
@@ -1407,12 +1417,15 @@ std::unordered_map<std::shared_ptr<RSLayer>, sptr<SyncFence>> HdiOutput::GetLaye
     return res;
 }
 
-int32_t HdiOutput::StartVSyncSampler(bool forceReSample)
+int32_t HdiOutput::StartVSyncSampler(bool forceReSample, sptr<VSyncSampler> sampler)
 {
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    if (sampler == nullptr) {
+        sampler = CreateVSyncSampler(screenId_);
     }
-    if (sampler_->StartSample(forceReSample) == VSYNC_ERROR_OK) {
+    if (sampler == nullptr) {
+        return GRAPHIC_DISPLAY_FAILURE;
+    }
+    if (sampler->StartSample(forceReSample) == VSYNC_ERROR_OK) {
         return GRAPHIC_DISPLAY_SUCCESS;
     } else {
         return GRAPHIC_DISPLAY_FAILURE;
@@ -1422,11 +1435,12 @@ int32_t HdiOutput::StartVSyncSampler(bool forceReSample)
 void HdiOutput::SetPendingMode(int64_t period, int64_t timestamp)
 {
     RS_TRACE_NAME_FMT("VSyncSampler::SetPendingMode period:%" PRId64 ", timestamp:%" PRId64, period, timestamp);
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return;
     }
-    sampler_->SetPendingPeriod(period);
-    CreateVSyncGenerator()->SetPendingMode(period, timestamp);
+    sampler->SetPendingPeriod(period);
+    sampler->GetGenerator()->SetPendingMode(period, timestamp);
 }
 
 // only used for separate rendering
@@ -1464,8 +1478,11 @@ void HdiOutput::Dump(std::string& result, bool isSplitRender) const
         result += "FrameBufferSurface\n";
         fbSurface_->Dump(result);
     }
-    CreateVSyncGenerator()->Dump(result);
-    CreateVSyncSampler()->Dump(result);
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler != nullptr) {
+        sampler->GetGenerator()->Dump(result);
+        sampler->Dump(result);
+    }
 }
 
 // only used for separate rendering
@@ -1831,7 +1848,7 @@ void HdiOutput::Repaint()
     if (device_ != nullptr) {
         int32_t readBackRet = device_->SetDisplayReadBackSmq(screenId_, readBackDisabled_);
         if (readBackRet != GRAPHIC_DISPLAY_SUCCESS) {
-            HLOGW("%{public}s SetDisplayReadBackSmq failed, screenId:%{public}u, readBackRet=%{public}d",
+            HLOGD("%{public}s SetDisplayReadBackSmq failed, screenId:%{public}u, readBackRet=%{public}d",
                 __func__, screenId_, readBackRet);
         }
     } else {
@@ -1874,11 +1891,7 @@ void HdiOutput::Repaint()
     bool commitSucceeded = ret == GRAPHIC_DISPLAY_SUCCESS;
     ret = UpdateInfosAfterCommit(fbFence);
     FinalizePostCommit(commitSucceeded);
-    if (ret != GRAPHIC_DISPLAY_SUCCESS) {
-        return;
-    }
-
-    ret = ReleaseFramebuffer(fbFence);
+    ret |= ReleaseFramebuffer(fbFence);
     if (ret != GRAPHIC_DISPLAY_SUCCESS) {
         return;
     }

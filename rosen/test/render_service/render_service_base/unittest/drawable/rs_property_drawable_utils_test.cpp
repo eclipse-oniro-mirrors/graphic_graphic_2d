@@ -843,6 +843,10 @@ HWTEST_F(RSPropertyDrawableUtilsTest, PickColorAndGpuScaleImageTest001, testing:
 
     utils->PickColor(gpuContext, image, color);
     utils->GpuScaleImage(gpuContext, image);
+
+    // valid dimensions pass the entry checks; without a GPU context the surface cannot be created
+    image->imageImplPtr = std::make_shared<DimensionSkiaImage>(10, 10);
+    EXPECT_EQ(utils->GpuScaleImage(gpuContext, image), nullptr);
 }
 
 /**

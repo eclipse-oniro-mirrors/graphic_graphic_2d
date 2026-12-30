@@ -304,5 +304,73 @@ HWTEST_F(RSWindowAnimationProxyTest, OnWallpaperUpdate001, TestSize.Level1)
     GTEST_LOG_(INFO) << "RSWindowAnimationStubTest OnWallpaperUpdate001 end";
 }
 
+/**
+ * @tc.name: OnStartAppNullCallback001
+ * @tc.desc: Verify OnStartApp does not crash when finishedCallback is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSWindowAnimationProxyTest, OnStartAppNullCallback001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnStartAppNullCallback001 start";
+    ASSERT_TRUE(proxy_ != nullptr);
+    proxy_->OnStartApp(StartingAppType::FROM_LAUNCHER, windowAnimationTarget_, nullptr);
+    proxy_->OnStartApp(StartingAppType::FROM_LAUNCHER, nullptr, nullptr);
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnStartAppNullCallback001 end";
+}
+
+/**
+ * @tc.name: OnAppTransitionNullCallback001
+ * @tc.desc: Verify OnAppTransition does not crash when finishedCallback is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSWindowAnimationProxyTest, OnAppTransitionNullCallback001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnAppTransitionNullCallback001 start";
+    ASSERT_TRUE(proxy_ != nullptr);
+    proxy_->OnAppTransition(windowAnimationTarget_, windowAnimationTarget_, nullptr);
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnAppTransitionNullCallback001 end";
+}
+
+/**
+ * @tc.name: OnAppBackTransitionNullCallback001
+ * @tc.desc: Verify OnAppBackTransition does not crash when finishedCallback is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSWindowAnimationProxyTest, OnAppBackTransitionNullCallback001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnAppBackTransitionNullCallback001 start";
+    ASSERT_TRUE(proxy_ != nullptr);
+    proxy_->OnAppBackTransition(windowAnimationTarget_, windowAnimationTarget_, nullptr);
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnAppBackTransitionNullCallback001 end";
+}
+
+/**
+ * @tc.name: OnMinimizeAllWindowNullCallback001
+ * @tc.desc: Verify OnMinimizeAllWindow does not crash when finishedCallback is null with non-empty vector
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSWindowAnimationProxyTest, OnMinimizeAllWindowNullCallback001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnMinimizeAllWindowNullCallback001 start";
+    ASSERT_TRUE(proxy_ != nullptr);
+    std::vector<sptr<RSWindowAnimationTarget>> minimizingWindowsTarget;
+    minimizingWindowsTarget.push_back(windowAnimationTarget_);
+    proxy_->OnMinimizeAllWindow(minimizingWindowsTarget, nullptr);
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnMinimizeAllWindowNullCallback001 end";
+}
+
+/**
+ * @tc.name: OnScreenUnlockNullCallback001
+ * @tc.desc: Verify OnScreenUnlock does not crash when finishedCallback is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSWindowAnimationProxyTest, OnScreenUnlockNullCallback001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnScreenUnlockNullCallback001 start";
+    ASSERT_TRUE(proxy_ != nullptr);
+    proxy_->OnScreenUnlock(nullptr);
+    GTEST_LOG_(INFO) << "RSWindowAnimationProxyTest OnScreenUnlockNullCallback001 end";
+}
+
 } // namespace Rosen
 } // namespace OHOS

@@ -42,6 +42,9 @@
 #include "feature/color_picker/rs_color_picker_thread.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
 #include "feature/dirty/rs_uni_dirty_occlusion_util.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/drm/rs_drm_util.h"
 #include "feature/frame_stability/rs_frame_stability_manager.h"
 #include "feature/hdr/rs_hdr_util.h"
@@ -50,9 +53,11 @@
 #include "feature/tunnel_layer/rs_tunnel_layer_manager.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
 #include "feature/tunnel_layer/rs_tunnel_route_arbiter.h"
+#include "feature/uec_info_collection/rs_uec_info_collection.h"
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
 #include "feature/opinc/rs_opinc_manager.h"
+#include "feature/layer/rs_layer_cache_manager.h"
 #include "feature/power_off_render_skip/rs_power_off_render_controller.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
@@ -77,6 +82,7 @@
 #endif
 #include "feature/hpae/rs_hpae_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "feature/livedirect/rs_live_direct_service.h"
 #include "frame_report.h"
 #include "gfx/performance/rs_perfmonitor_reporter.h"
 #include "gpuComposition/rs_gpu_cache_manager.h"
@@ -189,6 +195,7 @@
 #include "rs_render_composer_manager.h"
 
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
+#include "feature/anco_transaction/rs_anco_transaction_serializer.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
 
 #ifdef HETERO_HDR_ENABLE
@@ -656,7 +663,7 @@ void RSMainThread::CheckCommandOverLimit(const std::shared_ptr<TransactionDataMa
 void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
     const std::shared_ptr<VSyncReceiver>& receiver,
     const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-    const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent,
+    const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent,
     const std::shared_ptr<RSComposerClientManager>& composerClientManager)
 {
     RS_LOGI("RSMainThread init.");
@@ -676,6 +683,11 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
         SetRSEventDetectorLoopStartTag();
         ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "RSMainThread::DoComposition: " + std::to_string(curTime_));
         ProcessDelegateCompositeCommand();
+#if !defined(ROSEN_CROSS_PLATFORM)
+        if (RSAncoTransactionSerializer::GetInstance().Process(GetContext())) {
+            RequestNextVSync();
+        }
+#endif
         ConsumeAndUpdateAllNodes();
         RSLayerSplitManager::GetInstance()->Reset();
         ClearNeedDropframePidList();
@@ -821,6 +833,9 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
     RSColorPickerThread::Instance().RegisterNotifyClientCallback(
         std::bind(&RSMainThread::SendColorPickerCallback, this, std::placeholders::_1, std::placeholders::_2));
     RSEffectUtils::Init();
+#ifdef SUBTREE_PARALLEL_ENABLE
+    RSLayerCacheManager::Init();
+#endif
     rsVsyncManagerAgent_ = rsVsyncManagerAgent;
     if (isUniRender_) {
         unmarshalBarrierTask_ = [this]() {
@@ -1198,6 +1213,9 @@ void RSMainThread::OnScreenPropertyChanged(
         RS_LOGE("%{public}s, property is nullptr.", __func__);
         return;
     }
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    HandlePostProcessingShaderChanged(id, type, property);
+#endif
     HandleScreenPropertyRefreshOneFrame(id, type);
     HandlePowerStatusChanged(id, type, property);
     HandlePhysicalModeParamsChanged(id, type, property);
@@ -1685,7 +1703,7 @@ bool RSMainThread::NeedConsumeMultiCommand(int32_t& dvsyncPid)
     return false;
 }
 
-bool RSMainThread::NeedConsumeDVSyncCommand(uint32_t& endIndex,
+bool RSMainThread::NeedConsumeDVSyncCommand(uint64_t& endIndex,
     std::vector<std::unique_ptr<RSTransactionData>>& transactionVec)
 {
     uint64_t lastTime = 0;
@@ -1750,7 +1768,7 @@ void RSMainThread::CheckAndUpdateTransactionIndex(std::shared_ptr<TransactionDat
         auto& lastIndex = rsTransactionElem.second.first;
         auto& transactionVec = rsTransactionElem.second.second;
         auto iter = transactionVec.begin();
-        uint32_t endIndex = 0;
+        uint64_t endIndex = 0;
         bool isDVSyncConsume = false;
         if (needConsume && pid == dvsyncPid) {
             isDVSyncConsume = NeedConsumeDVSyncCommand(endIndex, transactionVec);
@@ -1813,12 +1831,15 @@ void RSMainThread::ProcessCommandForUniRender()
     DelayedSingleton<RSFrameRateVote>::GetInstance()->SetTransactionFlags(transactionFlags);
     bool delegateModeFlag = doDirectComposition_ ? true : false;
     bool splitLayerFlag = doDirectComposition_ ? true : false;
+    bool ancoModeFlag = false;
     if (transactionDataEffective != nullptr && !transactionDataEffective->empty()) {
         delegateModeFlag &= UpdateDoDirectCompositionFlagForDelegateMode(transactionDataEffective);
+        ancoModeFlag = UpdateDoDirectCompositionFlagForAncoMode(transactionDataEffective);
     } else {
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
         UpdateDirectCompositionFlagForDelegateMode();
 #endif
+        UpdateDirectCompositionFlagForAncoMode();
     }
     RS_TRACE_NAME("RSMainThread::ProcessCommandUni" + transactionFlags);
     if (transactionFlags != "") {
@@ -1829,7 +1850,8 @@ void RSMainThread::ProcessCommandForUniRender()
         for (auto& rsTransactionElem : *transactionDataEffective) {
             for (auto& rsTransaction : rsTransactionElem.second) {
                 if (rsTransaction) {
-                    RS_TRACE_NAME_FMT("[pid:%d, index:%d]", rsTransactionElem.first, rsTransaction->GetIndex());
+                    RS_TRACE_NAME_FMT("[pid:%d, index:%" PRIu64 "]", rsTransactionElem.first,
+                        rsTransaction->GetIndex());
                 }
                 // If this transaction is marked as requiring synchronization and the SyncId for synchronization is not
                 // 0, or if there have been previous transactions of this process considered as synchronous, then all
@@ -1846,9 +1868,9 @@ void RSMainThread::ProcessCommandForUniRender()
         }
 
         splitLayerFlag &= RSLayerSplitManager::GetInstance()->CheckDoDirectCompositionWithSplitLayer();
-        if (!delegateModeFlag && !splitLayerFlag) {
+        if (!delegateModeFlag && !splitLayerFlag && !ancoModeFlag) {
             doDirectComposition_ = false;
-            AddDisableReason("delegateMode or splitLayer not enabled and transactionDataEffective not empty");
+            AddDisableReason("delegateMode or splitLayer or ancoMode not enabled");
         }
 
         if (isWebCommandOnly_ && doDirectComposition_) {
@@ -2232,6 +2254,9 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
                     }
                     surfaceNode->UpdateBufferInfo(buffer, bufferOwnerCount, surfaceHandler->GetDamageRegion(),
                         surfaceHandler->GetAcquireFence(), preBuffer, preBufferOwnerCount);
+#ifdef RS_ENABLE_TV_PQ_METADATA
+                    RSTvMetadataManager::UpdateKeyFrameSeq(surfaceNode);
+#endif
                     auto scalingModeChanged = surfaceHandler->CheckScalingModeChanged();
                     if (surfaceHandler->GetBufferSizeChanged() || surfaceHandler->GetBufferTransformTypeChanged() ||
                         scalingModeChanged) {
@@ -2550,6 +2575,26 @@ bool RSMainThread::IsMultiScreenDirectCompositionAllowed() const
     return allowed;
 }
 
+#ifdef RS_MULTI_DISPLAY_FEATURES
+// Distortion correction only applies to the GPU canvas; HWC layers bypass it, so force GPU composition.
+// The plugin is usually unavailable, short-circuit first to avoid per-frame traversal and plugin queries.
+bool RSMainThread::IsDistortionCorrectionForcedGpuComposite() const
+{
+    if (!RSDistortionCorrectionManager::Instance().IsDistortionCorrectionAvailable()) {
+        return false;
+    }
+    bool enabled = false;
+    const auto& nodeMap = context_->GetNodeMap();
+    nodeMap.TraverseScreenNodes([&enabled](const auto& node) {
+        if (enabled || node == nullptr) {
+            return;
+        }
+        enabled = RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(node->GetScreenId());
+    });
+    return enabled;
+}
+#endif
+
 void RSMainThread::CheckIfHardwareForcedDisabled()
 {
     ColorFilterMode colorFilterMode = RSBaseRenderEngine::GetColorFilterMode();
@@ -2582,6 +2627,11 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
     bool isExpandScreenOrWiredProjectionCase = itr != children->end();
     bool multiScreenDirectAllowed = IsMultiScreenDirectCompositionAllowed();
     bool enableHwcForWiredMirror = HWCParam::IsEnableHwcOnWiredMirror();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool distortionForcedGpuComposite = IsDistortionCorrectionForcedGpuComposite();
+#else
+    constexpr bool distortionForcedGpuComposite = false;
+#endif
     // Wired mirror can keep main screen hardware composer enabled when enableHwcForWiredMirror is on
     bool disableByMultiDisplay = isMultiDisplay && !multiScreenDirectAllowed &&
         isExpandScreenOrWiredProjectionCase && !enableHwcForWiredMirror;
@@ -2589,13 +2639,14 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
         (!hasProtectedLayer_ &&
          (isHardwareForcedDisabled_ || isFoldScreenSwitching ||
           disableByMultiDisplay || hasColorFilter)) ||
-        CheckOverlayDisplayEnable();
+        CheckOverlayDisplayEnable() || distortionForcedGpuComposite;
     RS_OPTIONAL_TRACE_FMT("hwc debug: CheckIfHardwareForcedDisabled hasProtectedLayer:%d isHardwareForcedDisabled:%d"
         " isFoldScreenSwitching:%d isMultiDisplay:%d isExpandScreenOrWiredProjectionCase:%d"
-        " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d",
+        " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d"
+        " distortionForcedGpuComposite:%d",
         hasProtectedLayer_, isHardwareForcedDisabled_, isFoldScreenSwitching, isMultiDisplay,
         isExpandScreenOrWiredProjectionCase, enableHwcForWiredMirror, hasColorFilter, CheckOverlayDisplayEnable(),
-        multiScreenDirectAllowed);
+        multiScreenDirectAllowed, distortionForcedGpuComposite);
     if (isMultiDisplay && !isHardwareForcedDisabled_ && !multiScreenDirectAllowed) {
         // Disable direct composition when hardware composer is enabled for virtual screen
         doDirectComposition_ = false;
@@ -3618,14 +3669,9 @@ bool RSMainThread::ProcessSolidLayerInDirectComposition(
     if (params == nullptr) {
         return false;
     }
-    // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-    if (!params->GetSolidLayerEnabled() || surfaceHandler.GetBuffer() != nullptr) {
-        return false;
-    }
     RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: DoDirectComposition create solid color layer, "
         "name:%s id:%" PRIu64, surfaceNode.GetName().c_str(), surfaceNode.GetId());
     processor.CreateSolidColorLayerDirect(surfaceNode, *params);
-    params->SetBufferSynced(true);
     return true;
 }
 
@@ -3808,8 +3854,14 @@ void RSMainThread::CheckSystemSceneStatus()
 
 void RSMainThread::CallbackDrawContextStatusToWMS(bool isUniRender)
 {
-    auto& curDrawStatusVec = isUniRender ? RSUniRenderThread::Instance().GetDrawStatusVec() : curDrawStatusVec_;
-    auto timestamp = isUniRender ? RSUniRenderThread::Instance().GetCurrentTimestamp() : timestamp_;
+    std::vector<NodeId> curDrawStatusVec;
+    uint64_t timestamp = timestamp_;
+    if (isUniRender) {
+        RSUniRenderThread::Instance().CollectAllDrawStatusVec(curDrawStatusVec);
+        timestamp = RSUniRenderThread::Instance().GetCurrentTimestamp();
+    } else {
+        curDrawStatusVec.swap(curDrawStatusVec_);
+    }
     VisibleData drawStatusVec;
     for (auto dynamicNodeId : curDrawStatusVec) {
         if (lastDrawStatusMap_.find(dynamicNodeId) == lastDrawStatusMap_.end()) {
@@ -4085,14 +4137,16 @@ void RSMainThread::SurfaceOcclusionCallback()
     {
         std::lock_guard<std::mutex> lock(surfaceOcclusionMutex_);
         for (auto& listener : surfaceOcclusionListeners_) {
-            if (!CheckSurfaceOcclusionNeedProcess(listener.first)) {
+            std::shared_ptr<RSSurfaceRenderNode> surfaceNode;
+            std::shared_ptr<RSSurfaceRenderNode> appWindowNode;
+            if (!CheckSurfaceOcclusionNeedProcess(listener.first, surfaceNode, appWindowNode)) {
                 continue;
             }
             uint8_t level = 0;
             float visibleAreaRatio = 0.0f;
-            bool isOnTheTree = savedAppWindowNode_[listener.first].first->IsOnTheTree();
+            bool isOnTheTree = surfaceNode->IsOnTheTree();
             if (isOnTheTree) {
-                const auto& property = savedAppWindowNode_[listener.first].second->GetRenderProperties();
+                const auto& property = appWindowNode->GetRenderProperties();
                 auto& geoPtr = property.GetBoundsGeometry();
                 if (!geoPtr) {
                     continue;
@@ -4102,7 +4156,7 @@ void RSMainThread::SurfaceOcclusionCallback()
                     continue;
                 }
                 auto surfaceRegion = Occlusion::Region{ Occlusion::Rect{ absRect } };
-                auto visibleRegion = savedAppWindowNode_[listener.first].second->GetVisibleRegion();
+                auto visibleRegion = appWindowNode->GetVisibleRegion();
                 // take the intersection of these two regions to get rid of shadow area, then calculate visible ratio
                 visibleAreaRatio = static_cast<float>(visibleRegion.And(surfaceRegion).Area()) /
                     static_cast<float>(surfaceRegion.Area());
@@ -4140,8 +4194,11 @@ void RSMainThread::SurfaceOcclusionCallback()
     }
 }
 
-bool RSMainThread::CheckSurfaceOcclusionNeedProcess(NodeId id)
+bool RSMainThread::CheckSurfaceOcclusionNeedProcess(
+    NodeId id, std::shared_ptr<RSSurfaceRenderNode>& surfaceNode, std::shared_ptr<RSSurfaceRenderNode>& appWindowNode)
 {
+    surfaceNode.reset();
+    appWindowNode.reset();
     const auto& nodeMap = context_->GetNodeMap();
     if (savedAppWindowNode_.find(id) == savedAppWindowNode_.end()) {
         auto node = nodeMap.GetRenderNode(id);
@@ -4156,27 +4213,30 @@ bool RSMainThread::CheckSurfaceOcclusionNeedProcess(NodeId id)
                 PRIu64 " cannot find app window node.", id);
             return false;
         }
-        auto surfaceNode = node->ReinterpretCastTo<RSSurfaceRenderNode>();
-        auto appWindowNode =
-            RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(nodeMap.GetRenderNode(appWindowNodeId));
+        surfaceNode = node->ReinterpretCastTo<RSSurfaceRenderNode>();
+        appWindowNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(nodeMap.GetRenderNode(appWindowNodeId));
         if (!surfaceNode || !appWindowNode) {
             RS_LOGD_IF(DEBUG_PIPELINE, "SurfaceOcclusionCallback ReinterpretCastTo fail.");
             return false;
         }
         savedAppWindowNode_[id] = std::make_pair(surfaceNode, appWindowNode);
     } else {
-        if (!savedAppWindowNode_[id].first || !savedAppWindowNode_[id].second) {
+        surfaceNode = savedAppWindowNode_[id].first.lock();
+        appWindowNode = savedAppWindowNode_[id].second.lock();
+        if (surfaceNode == nullptr || appWindowNode == nullptr) {
+            savedAppWindowNode_.erase(id);
             return false;
         }
-        auto appWindowNodeId = savedAppWindowNode_[id].first->GetInstanceRootNodeId();
-        auto lastAppWindowNodeId = savedAppWindowNode_[id].second->GetId();
+        auto appWindowNodeId = surfaceNode->GetInstanceRootNodeId();
+        auto lastAppWindowNodeId = appWindowNode->GetId();
         if (appWindowNodeId != lastAppWindowNodeId && appWindowNodeId != INVALID_NODEID) {
-            auto appWindowNode =
+            auto newAppWindowNode =
                 RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(nodeMap.GetRenderNode(appWindowNodeId));
-            if (!appWindowNode) {
+            if (newAppWindowNode == nullptr) {
                 return false;
             }
-            savedAppWindowNode_[id].second = appWindowNode;
+            savedAppWindowNode_[id].second = newAppWindowNode;
+            appWindowNode = newAppWindowNode;
         }
     }
     return true;
@@ -4841,10 +4901,17 @@ bool RSMainThread::SurfaceOcclusionCallBackIfOnTreeStateChanged()
     std::vector<NodeId> registeredSurfaceOnTree;
     {
         std::lock_guard<std::mutex> lock(surfaceOcclusionMutex_);
-        for (auto it = savedAppWindowNode_.begin(); it != savedAppWindowNode_.end(); ++it) {
-            if (it->second.first != nullptr && it->second.first->IsOnTheTree()) {
+        for (auto it = savedAppWindowNode_.begin(); it != savedAppWindowNode_.end();) {
+            auto surfaceNode = it->second.first.lock();
+            auto appWindowNode = it->second.second.lock();
+            if (surfaceNode == nullptr || appWindowNode == nullptr) {
+                it = savedAppWindowNode_.erase(it);
+                continue;
+            }
+            if (surfaceNode->IsOnTheTree()) {
                 registeredSurfaceOnTree.push_back(it->first);
             }
+            ++it;
         }
     }
     if (lastRegisteredSurfaceOnTree_ != registeredSurfaceOnTree) {
@@ -6090,8 +6157,8 @@ void RSMainThread::SetAncoForceDoDirect(bool direct)
 void RSMainThread::UIExtensionNodesTraverseAndCallback()
 {
     std::lock_guard<std::mutex> lock(uiExtensionMutex_);
-    RSUniRenderUtil::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), uiExtensionCallbackData_);
-    RSUniRenderUtil::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), unobscureduiExtensionCallbackData_,
+    RSUecInfoCollection::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), uiExtensionCallbackData_);
+    RSUecInfoCollection::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), unobscureduiExtensionCallbackData_,
         true);
     if (CheckUIExtensionCallbackDataChanged()) {
         RS_OPTIONAL_TRACE_NAME_FMT("RSMainThread::UIExtensionNodesTraverseAndCallback data size: [%lu]",
@@ -6289,6 +6356,9 @@ static bool NeedForceRefreshOneFrame(ScreenPropertyType type)
         case ScreenPropertyType::DUAL_SCREEN_STATE:
         case ScreenPropertyType::WHITE_LIST:
         case ScreenPropertyType::VIRTUAL_SCREEN_HDR_MODE:
+#ifdef RS_MULTI_DISPLAY_FEATURES
+        case ScreenPropertyType::POST_PROCESSING_SHADER:
+#endif
             return true;
         default:
             return false;
@@ -6404,6 +6474,29 @@ void RSMainThread::HandlePhysicalModeParamsChanged(
     }
 }
 
+#ifdef RS_MULTI_DISPLAY_FEATURES
+// Distortion params come from SetPostProcessingShader; the host passes them through without parsing
+void RSMainThread::HandlePostProcessingShaderChanged(
+    ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property)
+{
+    if (type != ScreenPropertyType::POST_PROCESSING_SHADER) {
+        return;
+    }
+    using T = typename PropertyTypeMapper<ScreenPropertyType::POST_PROCESSING_SHADER>::value_type;
+    auto shaderProperty = static_cast<ScreenProperty<T>*>(property.GetRefPtr());
+    if (shaderProperty == nullptr) {
+        return;
+    }
+    const auto param = shaderProperty->Get();
+    if (param.empty()) {
+        return;
+    }
+    bool ret = RSDistortionCorrectionManager::Instance().UpdateDistortionParam(id, param.data(), param.size());
+    RS_LOGI("%{public}s: screenId:%{public}" PRIu64 " paramSize:%{public}zu ret:%{public}d",
+        __func__, id, param.size(), ret);
+}
+#endif
+
 void RSMainThread::DestroyScreenNode(ScreenId screenId)
 {
     RS_LOGI("%{public}s, screen id: %{public}" PRIu64, __func__, screenId);
@@ -6417,6 +6510,9 @@ void RSMainThread::DestroyScreenNode(ScreenId screenId)
     });
     if (screenNode == nullptr) {
         return;
+    }
+    if (UNLIKELY(screenNode->GetLiveDirectChannel() != nullptr)) {
+        RSLiveDirectService::Instance().OnScreenDestroyed(screenNode);
     }
     ScreenSpecialLayerInfo::ClearByScreenId(screenId);
     screenNode->ResetMirrorSource();
@@ -6794,6 +6890,34 @@ void RSMainThread::UpdateDirectCompositionFlagForDelegateMode()
             RS_OPTIONAL_TRACE_NAME("debug: disable directComposition by delegateModeCmd not support");
         }
     }
+}
+
+bool RSMainThread::UpdateDoDirectCompositionFlagForAncoMode(
+    std::shared_ptr<TransactionDataMap>& transactionDataEffective)
+{
+#if !defined(ROSEN_CROSS_PLATFORM)
+    if (doDirectComposition_ &&
+        RSAncoTransactionSerializer::GetInstance().CheckAncoCompositeOnly(transactionDataEffective)) {
+        return true;
+    }
+#endif
+    return false;
+}
+
+void RSMainThread::UpdateDirectCompositionFlagForAncoMode()
+{
+#if !defined(ROSEN_CROSS_PLATFORM)
+    bool hasCommandProcess = false;
+    bool doDirectCompositionSupport = false;
+    RSAncoTransactionSerializer::GetInstance().QueryAndResetCommandProcessFlag(
+        hasCommandProcess, doDirectCompositionSupport);
+    if (!hasCommandProcess) {
+        return;
+    }
+    if (doDirectComposition_) {
+        doDirectComposition_ = doDirectCompositionSupport;
+    }
+#endif
 }
 } // namespace Rosen
 } // namespace OHOS

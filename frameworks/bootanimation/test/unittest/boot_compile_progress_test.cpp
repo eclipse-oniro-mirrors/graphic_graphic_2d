@@ -38,6 +38,7 @@ namespace {
     constexpr int64_t TEST_END_TIME_PREDICT_MS = 100000;
     constexpr int32_t TEST_TIME_LIMIT_SEC = 100;
     constexpr int32_t TEST_ROTATE_DEGREE_90 = 90;
+    constexpr int32_t TEST_ROTATE_DEGREE_270 = 270;
     constexpr int32_t TEST_PROGRESS_OFFSET = 10;
     constexpr int32_t TEST_PROGRESS_HEIGHT = 100;
     constexpr int32_t TEST_PROGRESS_FRAME_HEIGHT = 50;
@@ -61,6 +62,15 @@ namespace {
     constexpr float TEST_SHARP_CURVE_CTLX2 = 0.67f;
     constexpr float TEST_SHARP_CURVE_CTLY2 = 1.0f;
     constexpr int32_t TEST_INVALID_SCREEN_ID = 999;
+    constexpr int32_t TEST_PROGRESS_DEGREE_NOT_ROTATION = 45;
+    constexpr int32_t TEST_EXPLICIT_FONT_SIZE_INPUT = 12;
+    constexpr float TEST_EXPECTED_ROG_PERCENT = 4.0f / 3.0f;
+    constexpr float TEST_EXPECTED_ROT_FRAME_HEIGHT = TEST_PROGRESS_FRAME_HEIGHT * TEST_EXPECTED_ROG_PERCENT;
+    constexpr int32_t TEST_EXPECTED_ROT_FONT_SIZE = 16;
+    constexpr float TEST_EXPECTED_ROT_RADIUS = TEST_PROGRESS_RADIUS_SIZE * TEST_EXPECTED_ROG_PERCENT;
+    constexpr float TEST_EXPECTED_DEFAULT_ROT_FRAME_HEIGHT = TEST_ROG_WIDTH_1440 * 0.05f;
+    constexpr float TEST_EXPECTED_ROG_FRAME_HEIGHT = TEST_ROG_HEIGHT_2560 * 0.05f;
+    constexpr float TEST_EXPECTED_OTHER_FRAME_HEIGHT = 96.0f;
 }
 
 class MockIRemoteObject : public IRemoteObject {
@@ -504,6 +514,7 @@ HWTEST_F(BootCompileProgressTest, SetFrame_RogMode_Normal, TestSize.Level1)
     progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
     progress->rogWidth_ = TEST_ROG_WIDTH_1440;
     progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->isRogMode_ = true;
     progress->SetFrame();
     EXPECT_TRUE(true);
 }
@@ -542,7 +553,52 @@ HWTEST_F(BootCompileProgressTest, SetFrameForRog_Normal, TestSize.Level1)
     progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
     progress->rogWidth_ = TEST_ROG_WIDTH_1440;
     progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
-    progress->SetFrameForRog();
+    progress->SetFrameForRog(TEST_INVALID_SCREEN_ID);
+    EXPECT_TRUE(true);
+}
+
+/**
+ * @tc.name: SetFrameForRog_Rotation_Normal
+ * @tc.desc: Verify the SetFrameForRog function with rotation degree config.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrameForRog_Rotation_Normal, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressDegree = TEST_ROTATE_DEGREE_90;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->rogWidth_ = TEST_ROG_WIDTH_1440;
+    progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->SetFrameForRog(0);
+    EXPECT_TRUE(true);
+}
+ 
+/**
+ * @tc.name: SetFrameForRog_Rotation_NegativeConfig
+ * @tc.desc: Verify the SetFrameForRog function with rotation degree and negative config.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrameForRog_Rotation_NegativeConfig, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressDegree = TEST_ROTATE_DEGREE_270;
+    config.progressFrameHeight = TEST_SCREEN_STATUS_NEGATIVE;
+    config.progressFontSize = TEST_SCREEN_STATUS_NEGATIVE;
+    config.progressRadiusSize = TEST_SCREEN_STATUS_NEGATIVE;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->rogWidth_ = TEST_ROG_WIDTH_1440;
+    progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->SetFrameForRog(0);
     EXPECT_TRUE(true);
 }
 
@@ -617,6 +673,176 @@ HWTEST_F(BootCompileProgressTest, RefreshRate_SetZero_FallbackTo60Hz, TestSize.L
     int32_t changeFreq = std::max(1, static_cast<int32_t>(base * 4 / 60));
     EXPECT_EQ(base, 60);
     EXPECT_EQ(changeFreq, TEST_CHANGE_FREQ_60);
+}
+
+/**
+ * @tc.name: SetFrame_RogMode_Rotation270_ExplicitConfig
+ * @tc.desc: Verify SetFrame with ROG mode and a 270-degree config with explicit size fields; the frame
+ *           dimensions, font size and radius are derived from the explicit config scaled by rogPercent.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrame_RogMode_Rotation270_ExplicitConfig, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressScreenId = 0;
+    config.progressDegree = TEST_ROTATE_DEGREE_270;
+    config.progressFrameHeight = TEST_PROGRESS_FRAME_HEIGHT;
+    config.progressFontSize = TEST_EXPLICIT_FONT_SIZE_INPUT;
+    config.progressRadiusSize = TEST_PROGRESS_RADIUS_SIZE;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->screenId_ = 0;
+    progress->screenStatus_ = TEST_SCREEN_STATUS_NEGATIVE;
+    progress->isRogMode_ = true;
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->rogWidth_ = TEST_ROG_WIDTH_1440;
+    progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->SetFrame();
+    EXPECT_EQ(progress->frameWidth_, TEST_ROG_HEIGHT_2560);
+    EXPECT_NEAR(progress->frameHeight_, TEST_EXPECTED_ROT_FRAME_HEIGHT, 0.01f);
+    EXPECT_EQ(progress->fontSize_, TEST_EXPECTED_ROT_FONT_SIZE);
+    EXPECT_NEAR(progress->currentRadius_, TEST_EXPECTED_ROT_RADIUS, 0.01f);
+}
+ 
+/**
+ * @tc.name: SetFrame_RogMode_Rotation270_DefaultConfig
+ * @tc.desc: Verify SetFrame with ROG mode, a 270-degree config with default (-1) size fields and
+ *           isOther_ device type; the isOther_ branches of the fallback size ternaries are taken.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrame_RogMode_Rotation270_DefaultConfig, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressScreenId = 0;
+    config.progressDegree = TEST_ROTATE_DEGREE_270;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->screenId_ = 0;
+    progress->screenStatus_ = TEST_SCREEN_STATUS_NEGATIVE;
+    progress->isRogMode_ = true;
+    progress->isOther_ = true;
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->rogWidth_ = TEST_ROG_WIDTH_1440;
+    progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->SetFrame();
+    EXPECT_EQ(progress->frameWidth_, TEST_ROG_HEIGHT_2560);
+    EXPECT_NEAR(progress->frameHeight_, TEST_EXPECTED_DEFAULT_ROT_FRAME_HEIGHT, 0.01f);
+}
+ 
+/**
+ * @tc.name: SetFrame_RogMode_Rotation90_DefaultConfig
+ * @tc.desc: Verify SetFrame with ROG mode, a 90-degree config with default (-1) size fields and
+ *           non-other device type; the isOther_ false branches of the fallback size ternaries are taken.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrame_RogMode_Rotation90_DefaultConfig, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressScreenId = 0;
+    config.progressDegree = TEST_ROTATE_DEGREE_90;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->screenId_ = 0;
+    progress->screenStatus_ = TEST_SCREEN_STATUS_NEGATIVE;
+    progress->isRogMode_ = true;
+    progress->isOther_ = false;
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->rogWidth_ = TEST_ROG_WIDTH_1440;
+    progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->SetFrame();
+    EXPECT_EQ(progress->frameWidth_, TEST_ROG_HEIGHT_2560);
+    EXPECT_NEAR(progress->frameHeight_, TEST_EXPECTED_DEFAULT_ROT_FRAME_HEIGHT, 0.01f);
+}
+ 
+/**
+ * @tc.name: SetFrame_RogMode_DegreeNotRotation
+ * @tc.desc: Verify SetFrame with ROG mode and a config whose degree is neither 270 nor 90; the
+ *           rotation branch is skipped and the non-rotation ROG frame path is used.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrame_RogMode_DegreeNotRotation, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressScreenId = 0;
+    config.progressDegree = TEST_PROGRESS_DEGREE_NOT_ROTATION;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->screenId_ = 0;
+    progress->screenStatus_ = TEST_SCREEN_STATUS_NEGATIVE;
+    progress->isRogMode_ = true;
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->rogWidth_ = TEST_ROG_WIDTH_1440;
+    progress->rogHeight_ = TEST_ROG_HEIGHT_2560;
+    progress->SetFrame();
+    EXPECT_EQ(progress->frameWidth_, TEST_WINDOW_WIDTH_1080);
+    EXPECT_NEAR(progress->frameHeight_, TEST_EXPECTED_ROG_FRAME_HEIGHT, 0.01f);
+}
+ 
+/**
+ * @tc.name: SetFrame_OtherDevice_NoProgressConfig
+ * @tc.desc: Verify SetFrame for a non-ROG, non-wearable, isOther_ device without progress config;
+ *           the isOther_ else-branch computes the frame from image gap geometry.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetFrame_OtherDevice_NoProgressConfig, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    progress->progressConfigsMap_.clear();
+    progress->isRogMode_ = false;
+    progress->isWearable_ = false;
+    progress->isOther_ = true;
+    progress->fontSize_ = TEST_EXPLICIT_FONT_SIZE_INPUT;
+    progress->currentRadius_ = TEST_PROGRESS_RADIUS_SIZE;
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->SetFrame();
+    EXPECT_EQ(progress->frameWidth_, TEST_WINDOW_WIDTH_1080);
+    EXPECT_NEAR(progress->frameHeight_, TEST_EXPECTED_OTHER_FRAME_HEIGHT, 0.01f);
+}
+ 
+/**
+ * @tc.name: SetSpecialProgressFrame_OtherDevice_DefaultConfig
+ * @tc.desc: Verify SetSpecialProgressFrame for an isOther_ device with default (-1) size fields;
+ *           both isOther_ branches (frame height and position) are taken and explicit sizes are kept.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootCompileProgressTest, SetSpecialProgressFrame_OtherDevice_DefaultConfig, TestSize.Level1)
+{
+    std::shared_ptr<BootCompileProgress> progress = std::make_shared<BootCompileProgress>();
+    ASSERT_NE(progress, nullptr);
+    progress->rsCanvasNode_ = Rosen::RSCanvasNode::Create();
+    BootAnimationProgressConfig config;
+    config.progressScreenId = 0;
+    config.progressOffset = TEST_SCREEN_STATUS_NEGATIVE;
+    config.progressHeight = TEST_SCREEN_STATUS_NEGATIVE;
+    config.progressFrameHeight = TEST_SCREEN_STATUS_NEGATIVE;
+    config.progressFontSize = TEST_SCREEN_STATUS_NEGATIVE;
+    config.progressRadiusSize = TEST_SCREEN_STATUS_NEGATIVE;
+    progress->progressConfigsMap_.emplace(0, config);
+    progress->isOther_ = true;
+    progress->fontSize_ = TEST_EXPLICIT_FONT_SIZE_INPUT;
+    progress->currentRadius_ = TEST_PROGRESS_RADIUS_SIZE;
+    progress->windowWidth_ = TEST_WINDOW_WIDTH_1080;
+    progress->windowHeight_ = TEST_WINDOW_HEIGHT_1920;
+    progress->SetSpecialProgressFrame(0);
+    EXPECT_EQ(progress->frameWidth_, TEST_WINDOW_WIDTH_1080);
+    EXPECT_NEAR(progress->frameHeight_, TEST_EXPECTED_OTHER_FRAME_HEIGHT, 0.01f);
+    EXPECT_EQ(progress->fontSize_, TEST_EXPLICIT_FONT_SIZE_INPUT);
+    EXPECT_EQ(progress->currentRadius_, TEST_PROGRESS_RADIUS_SIZE);
 }
 
 }

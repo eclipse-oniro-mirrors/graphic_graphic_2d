@@ -38,7 +38,13 @@ std::shared_ptr<RSTransitionEffect> RSTransitionEffect::Create()
 std::shared_ptr<RSTransitionEffect> RSTransitionEffect::Asymmetric(
     const std::shared_ptr<RSTransitionEffect>& transitionIn, const std::shared_ptr<RSTransitionEffect>& transitionOut)
 {
-    return std::shared_ptr<RSTransitionEffect>(new RSTransitionEffect(transitionIn, transitionOut));
+    auto empty = RSTransitionEffect::Create();
+    auto in = transitionIn != nullptr ? transitionIn : empty;
+    auto out = transitionOut != nullptr ? transitionOut : empty;
+    if (transitionIn == nullptr || transitionOut == nullptr) {
+        ROSEN_LOGE("RSTransitionEffect::Asymmetric, transitionIn or transitionOut is null, using empty effect!");
+    }
+    return std::shared_ptr<RSTransitionEffect>(new RSTransitionEffect(in, out));
 }
 
 RSTransitionEffect::RSTransitionEffect(
@@ -49,10 +55,8 @@ RSTransitionEffect::RSTransitionEffect(
 
 std::shared_ptr<RSTransitionEffect> RSTransitionEffect::Opacity(float opacity)
 {
-    static uint32_t count = 0;
     if (ROSEN_EQ(opacity, 1.0f)) {
-        // 10% probability to accept
-        ROSEN_LOGI_IF(((count++) % 10) == 0, "RSTransitionEffect::Opacity: Skip empty transition effect");
+        RS_LOGI_LIMIT("RSTransitionEffect::Opacity: Skip empty transition effect");
         return shared_from_this();
     }
     auto opacityEffect = std::make_shared<RSTransitionFade>(opacity);

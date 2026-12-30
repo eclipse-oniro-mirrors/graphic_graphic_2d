@@ -246,6 +246,73 @@ VsyncError VSyncConnectionProxy::SetVSyncRate(int32_t rate)
     return static_cast<VsyncError>(value);
 }
 
+VsyncError VSyncConnectionProxy::GetScreenId(uint64_t& screenId)
+{
+    MessageOption opt;
+    MessageParcel arg;
+    MessageParcel ret;
+
+    if (!arg.WriteInterfaceToken(GetDescriptor())) {
+        VLOGE("Failed to write interface token");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    auto remote = Remote();
+    if (remote == nullptr) {
+        VLOGE("remote is null");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    int res = remote->SendRequest(IVSYNC_CONNECTION_GET_SCREEN_ID, arg, ret, opt);
+    if (res != NO_ERROR) {
+        VLOGE("GetScreenId ipc send fail, error:%{public}d", res);
+        return VSYNC_ERROR_BINDER_ERROR;
+    }
+    int32_t value = static_cast<int32_t>(VSYNC_ERROR_API_FAILED);
+    if (!ret.ReadInt32(value)) {
+        VLOGE("GetScreenId ReadInt32 failed");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    if (static_cast<VsyncError>(value) != VSYNC_ERROR_OK) {
+        return static_cast<VsyncError>(value);
+    }
+    if (!ret.ReadUint64(screenId)) {
+        VLOGE("GetScreenId ReadUint64 failed");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return VSYNC_ERROR_OK;
+}
+
+VsyncError VSyncConnectionProxy::MigrateToScreen(uint64_t targetScreenId)
+{
+    MessageOption opt;
+    MessageParcel arg;
+    MessageParcel ret;
+
+    if (!arg.WriteInterfaceToken(GetDescriptor())) {
+        VLOGE("Failed to write interface token");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    if (!arg.WriteUint64(targetScreenId)) {
+        VLOGE("MigrateToScreen WriteUint64 failed");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    auto remote = Remote();
+    if (remote == nullptr) {
+        VLOGE("remote is null");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    int res = remote->SendRequest(IVSYNC_CONNECTION_MIGRATE_TO_SCREEN, arg, ret, opt);
+    if (res != NO_ERROR) {
+        VLOGE("MigrateToScreen ipc send fail, error:%{public}d", res);
+        return VSYNC_ERROR_BINDER_ERROR;
+    }
+    int32_t value = static_cast<int32_t>(VSYNC_ERROR_API_FAILED);
+    if (!ret.ReadInt32(value)) {
+        VLOGE("MigrateToScreen ReadInt32 failed");
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return static_cast<VsyncError>(value);
+}
+
 VsyncError VSyncConnectionProxy::Destroy()
 {
     MessageOption opt;

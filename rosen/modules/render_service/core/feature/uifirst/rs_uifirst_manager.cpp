@@ -765,7 +765,6 @@ bool RSUifirstManager::CheckVisibleDirtyRegionIsEmpty(const std::shared_ptr<RSSu
 void RSUifirstManager::SyncHDRDisplayParam(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> drawable,
     const GraphicColorGamut& colorGamut)
 {
-#ifdef RS_ENABLE_GPU
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
     if (!surfaceParams) {
         return;
@@ -801,7 +800,6 @@ void RSUifirstManager::SyncHDRDisplayParam(std::shared_ptr<DrawableV2::RSSurface
     RS_LOGD("UIFirstHDR SyncDisplayParam:%{public}d, ratio:%{public}f, screenId: %{public}"
         PRIu64 ", SkipColorSpaceConversion:%{public}d", rsSubThreadCache.GetHDRPresent(),
         surfaceParams->GetBrightnessRatio(), id, rsSubThreadCache.GetSkipColorSpaceConversion());
-#endif
 }
 
 bool RSUifirstManager::SubThreadControlFrameRate(NodeId id,
@@ -1286,7 +1284,11 @@ void RSUifirstManager::RestoreSkipSyncNode()
             processingCardNodeSkipSync_.count(it.first) == 0) {
             toDelete.push_back(it.first);
             RS_OPTIONAL_TRACE_NAME_FMT("RestoreSkipSyncNode %" PRIu64" num:%zu", it.first, it.second.size());
-            for (auto& node : it.second) {
+            for (auto& weakNode : it.second) {
+                auto node = weakNode.lock();
+                if (!node) {
+                    continue;
+                }
                 if (auto surfaceNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node)) {
                     surfaceNode->SetUifirstSkipPartialSync(false);
                 }

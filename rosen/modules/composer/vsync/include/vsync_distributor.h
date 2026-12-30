@@ -26,6 +26,7 @@
 #include <thread>
 #include <condition_variable>
 
+#include "screen_manager/screen_types.h"
 #include "local_socketpair.h"
 #include "vsync_controller.h"
 #include "vsync_connection_stub.h"
@@ -37,7 +38,10 @@ namespace Rosen {
 constexpr uint64_t FAIL_POST_VSYNC_LOG_INTERVAL = 100;
 constexpr int32_t ERRNO_EAGAIN = -1;
 
+struct VSyncConnParam;
+class IVSyncManagerAgent;
 class VSyncDistributor;
+class IDVSync;
 struct ConnectionInfo {
     std::string name_;
     uint64_t failPostVSyncCount_;
@@ -63,6 +67,11 @@ struct BufferInfo {
     bool isUrgent;
 };
 
+enum class ConnectionBindType {
+    FIXED_SCREEN,
+    MAIN_SCREEN
+};
+
 class VSyncConnection : public VSyncConnectionStub {
 public:
     using RequestNativeVSyncCallback = std::function<void()>;
@@ -70,6 +79,7 @@ public:
     VSyncConnection(const sptr<VSyncDistributor>& distributor, std::string name,
                     const sptr<IRemoteObject>& token = nullptr, uint64_t id = 0, uint64_t windowNodeId = 0);
     ~VSyncConnection();
+    void SetConnectionBindType(ConnectionBindType bindType);
 
     virtual VsyncError RequestNextVSync() override;
     virtual VsyncError RequestNextVSync(
@@ -83,6 +93,7 @@ public:
     virtual VsyncError SetUiDvsyncConfig(int32_t bufferCount, bool compositeSceneEnable,
         bool nativeDelayEnable, const std::vector<std::string>& rsDvsyncAnimationList) override;
     virtual VsyncError SetNativeDVSyncSwitch(bool dvsyncSwitch) override;
+    virtual VsyncError GetScreenId(uint64_t& screenId) override;
     bool AddRequestVsyncTimestamp(const int64_t& timestamp);
     bool CheckIsReadyByTime(const int64_t& currentTime);
     bool IsRequestVsyncTimestampEmpty(); // must use it in OnVsyncTrigger
@@ -94,6 +105,10 @@ public:
     }
     void RegisterDeathRecipient();
     void RegisterRequestNativeVSyncCallback(const RequestNativeVSyncCallback &callback);
+    void SetAgent(const sptr<IVSyncManagerAgent>& agent);
+    sptr<VSyncDistributor> GetDistributor() const;
+    void SetDistributor(const sptr<VSyncDistributor>& distributor);
+    virtual VsyncError MigrateToScreen(uint64_t targetScreenId) override;
 
     int32_t rate_; // used for LTPS
     int32_t highPriorityRate_ = -1;
@@ -102,6 +117,7 @@ public:
     bool triggerThisTime_ = false; // used for LTPO
     uint64_t id_ = 0;
     uint64_t windowNodeId_ = 0;
+    ConnectionBindType bindType_ = ConnectionBindType::MAIN_SCREEN;
     uint32_t vsyncPulseFreq_ = 1;
     int64_t referencePulseCount_ = 0;
     uint32_t refreshRate_ = 0;
@@ -123,6 +139,7 @@ private:
     };
     GCNotifyTask gcNotifyTask_ = nullptr;
     sptr<VSyncConnectionDeathRecipient> vsyncConnDeathRecipient_ = nullptr;
+    bool deathRecipientRegistered_ = false;
     sptr<IRemoteObject> token_ = nullptr;
     // Circular reference， need check
     wptr<VSyncDistributor> distributor_;
@@ -137,12 +154,16 @@ private:
     RequestNativeVSyncCallback requestNativeVSyncCallback_ = nullptr;
     bool isRsConn_ = false;
     bool isRequestWithTimestampOnly_ = false; // must use it in OnVsyncTrigger
+    wptr<IVSyncManagerAgent> agent_;
 };
 
 class VSyncDistributor : public RefBase, public VSyncController::Callback {
 public:
 
     VSyncDistributor(sptr<VSyncController> controller, std::string name, DVSyncFeatureParam dvsyncParam = {});
+    // dvsync must be passed a valid instance.
+    VSyncDistributor(sptr<VSyncController> controller, const std::string& name, ScreenId screenId,
+        sptr<IDVSync> dvsync);
     ~VSyncDistributor();
     // nocopyable
     VSyncDistributor(const VSyncDistributor &) = delete;
@@ -163,6 +184,8 @@ public:
     VsyncError SetQosVSyncRateByPidPublic(uint32_t pid, uint32_t rate, bool isSystemAnimateScene);
     VsyncError SetVsyncRateDiscountLTPS(uint32_t pid, const std::string &name, uint32_t rateDiscount);
     sptr<VSyncConnection> GetVSyncConnection(uint64_t id);
+    std::vector<sptr<VSyncConnection>> GetConnectionsByBindType(ConnectionBindType bindType);
+    std::vector<sptr<VSyncConnection>> GetAllConnections();
 
     // used by DVSync
     void SetFrameIsRender(bool isRender);
@@ -191,6 +214,9 @@ public:
     // set thermal frame rate limit, 0 means no limit
     void SetThermalFrameRateLimit(uint32_t frameRate);
 
+    // used by rs fast consume
+    void TriggerRsFastConsumeRequest();
+
     // used by VRate
     std::vector<uint64_t> GetSurfaceNodeLinkerIds(uint64_t windowNodeId);
     std::vector<uint64_t> GetVsyncNameLinkerIds(uint32_t pid, const std::string &name);
@@ -199,7 +225,10 @@ public:
     void SetVSyncTimeUpdated();
     virtual int64_t GetLastUpdateTime();
     virtual void DVSyncUpdate(uint64_t dvsyncTime, uint64_t vsyncTime);
-    void InitDVSync(DVSyncFeatureParam dvsyncParam = {});
+    void InitDVSync();
+    sptr<IDVSync> GetDVSync() const;
+    void DVSyncAddConnection(const sptr<VSyncConnection> &connection);
+    ScreenId GetScreenId() const;
 private:
 
     // check, add more info
@@ -248,6 +277,7 @@ private:
     VSyncEvent event_;
     bool vsyncEnabled_;
     std::string name_;
+    ScreenId screenId_ = INVALID_SCREEN_ID;
     bool vsyncThreadRunning_ = false;
     std::unordered_map<uint64_t, uint32_t> changingConnsRefreshRates_; // std::pair<id, refresh rate>
     VSyncMode vsyncMode_ = VSYNC_MODE_LTPS; // default LTPS
@@ -272,7 +302,6 @@ private:
     void DisableDVSyncController();
     void OnDVSyncEvent(int64_t now, int64_t period,
         uint32_t refreshRate, VSyncMode vsyncMode, uint32_t vsyncMaxRefreshRate);
-    void DVSyncAddConnection(const sptr<VSyncConnection> &connection);
     void DVSyncDisableVSync();
     void RecordEnableVsync();
     void DVSyncRecordVSync(int64_t now, int64_t period, uint32_t refreshRate, bool isDvsyncController);
@@ -285,8 +314,10 @@ private:
     bool VSyncCheckPreexecuteAndUpdateTs(const sptr<VSyncConnection> &connection, int64_t &timestamp,
         int64_t &period, int64_t &vsyncCount);
     bool NeedForceUpdateRate(sptr<VSyncConnection> connection, int32_t &rate);
+    bool CheckThermalLimitAndUpdate(int64_t now, int64_t period);
     sptr<VSyncController> dvsyncController_ = nullptr;
     bool dvsyncControllerEnabled_ = false;
+    sptr<IDVSync> dvsync_;
     std::map<pid_t, std::vector<sptr<VSyncConnection>>> unalliedWindowConnectionsMap_;
     // End of DVSync
     

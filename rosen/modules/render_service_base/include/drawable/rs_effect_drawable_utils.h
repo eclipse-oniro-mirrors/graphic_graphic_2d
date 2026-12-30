@@ -22,6 +22,7 @@
 
 #include "common/rs_common_def.h"
 #include "effect/rs_render_property_tag.h"
+#include "pipeline/rs_paint_filter_canvas.h"
 #include "property/rs_properties_def.h"
 #include "render/rs_filter.h"
 namespace OHOS::Rosen {
@@ -93,7 +94,7 @@ public:
     static bool CheckPointLightValid(const RSProperties& properties);
 private:
     static std::shared_ptr<RSNGRenderShapeBase> CreateDefaultRRectShape(const RRect& sdfRRect, NodeId nodeId);
-    static void ClipVisibleRect(RSPaintFilterCanvas* canvas);
+    inline static void ClipVisibleRect(RSPaintFilterCanvas* canvas);
     static std::shared_ptr<Drawing::ColorFilter> GenerateMaterialColorFilter(float sat, float brt);
     static void ApplySDFShapeToMagnifier(
         const RSProperties& properties, const std::shared_ptr<RSNGRenderFilterBase>& renderFilter, NodeId nodeId);
@@ -101,6 +102,19 @@ private:
         const Vector4f& pixelStretch, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     inline static std::atomic<int> g_blurCnt = 0;
 };
+
+inline void RSEffectDrawableUtils::ClipVisibleRect(RSPaintFilterCanvas* canvas)
+{
+    auto visibleRectF = canvas->GetVisibleRect();
+    visibleRectF.Round();
+    auto visibleIRect = Drawing::RectI(
+        static_cast<int32_t>(visibleRectF.GetLeft()), static_cast<int32_t>(visibleRectF.GetTop()),
+        static_cast<int32_t>(visibleRectF.GetRight()), static_cast<int32_t>(visibleRectF.GetBottom()));
+    auto deviceClipRect = canvas->GetDeviceClipBounds();
+    if (!visibleIRect.IsEmpty() && deviceClipRect.Intersect(visibleIRect)) {
+        canvas->ClipIRect(visibleIRect, Drawing::ClipOp::INTERSECT);
+    }
+}
 } // namespace DrawableV2
 } // namespace OHOS::Rosen
 #endif // RENDER_SERVICE_BASE_DRAWABLE_RS_EFFECT_DRAWABLE_UTILS_H

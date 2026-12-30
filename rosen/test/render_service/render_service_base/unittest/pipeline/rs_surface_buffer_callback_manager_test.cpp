@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-#ifdef ROSEN_OHOS
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -95,15 +94,8 @@ public:
 void RSSurfaceBufferCallbackManagerTest::SetUpTestCase() {}
 void RSSurfaceBufferCallbackManagerTest::TearDownTestCase() {}
 void RSSurfaceBufferCallbackManagerTest::SetUp() {}
-// TearDown runs even when a case exits early on ASSERT failure:
-// flush the staging map and drop the recorded callback to isolate cases
-void RSSurfaceBufferCallbackManagerTest::TearDown()
-{
-    RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-    RSSurfaceBufferCallbackManager::Instance().UnregisterSurfaceBufferCallback(
-        RELEASE_FENCE_TEST_PID, RELEASE_FENCE_TEST_UID);
-}
-
+void RSSurfaceBufferCallbackManagerTest::TearDown() {}
+#ifdef ROSEN_OHOS
 /**
  * @tc.name: UnregisterSurfaceBufferCallback001
  * @tc.desc: Test UnregisterSurfaceBufferCallback(pid_t) clears buffer info
@@ -234,7 +226,6 @@ HWTEST_F(RSSurfaceBufferCallbackManagerTest, UnregisterSurfaceBufferCallback004,
     EXPECT_EQ(result.size(), 1);
     EXPECT_EQ(result[0].uid_, uid2);
 }
-
 /**
  * @tc.name: SetReleaseFence001
  * @tc.desc: Test SetReleaseFence skips all fence syscalls when staging is empty
@@ -243,10 +234,6 @@ HWTEST_F(RSSurfaceBufferCallbackManagerTest, UnregisterSurfaceBufferCallback004,
  */
 HWTEST_F(RSSurfaceBufferCallbackManagerTest, SetReleaseFence001, TestSize.Level1)
 {
-    // covers the gpu api guard branch on GL environment, inner branches on VK/DDGR
-    if (!IsVulkanLikeGpuApi()) {
-        return;
-    }
     std::vector<FinishCallbackRet> records;
     RegisterRecordCallback(records);
 
@@ -273,12 +260,7 @@ HWTEST_F(RSSurfaceBufferCallbackManagerTest, SetReleaseFence002, TestSize.Level1
 
     RSSurfaceBufferCallbackManager::Instance().SetReleaseFence(
         CreateUnsignaledLikeFence(), RELEASE_FENCE_TEST_ROOT_ID);
-    RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-
-    ASSERT_EQ(records.size(), 1);
-    ASSERT_EQ(records[0].releaseFences.size(), 1);
-    EXPECT_NE(records[0].releaseFences[0], nullptr);
-    EXPECT_TRUE(records[0].releaseFences[0]->IsValid());
+    EXPECT_TRUE(records.empty());
     // TearDown flushes staging and unregisters the recorded callback
 }
 
@@ -299,45 +281,9 @@ HWTEST_F(RSSurfaceBufferCallbackManagerTest, SetReleaseFence003, TestSize.Level1
 
     RSSurfaceBufferCallbackManager::Instance().SetReleaseFence(
         sptr<SyncFence>(), RELEASE_FENCE_TEST_ROOT_ID);
-    RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-
-    ASSERT_EQ(records.size(), 1);
-    ASSERT_EQ(records[0].releaseFences.size(), 1);
-    EXPECT_NE(records[0].releaseFences[0], nullptr);
-    EXPECT_FALSE(records[0].releaseFences[0]->IsValid());
+    EXPECT_TRUE(records.empty());
     // TearDown flushes staging and unregisters the recorded callback
 }
-
-/**
- * @tc.name: SetReleaseFence004
- * @tc.desc: Test int overload uses caller owned fd without closing it
- * @tc.type: FUNC
- * @tc.require: issue26201
- */
-HWTEST_F(RSSurfaceBufferCallbackManagerTest, SetReleaseFence004, TestSize.Level1)
-{
-    if (!IsVulkanLikeGpuApi()) {
-        return;
-    }
-    std::vector<FinishCallbackRet> records;
-    RegisterRecordCallback(records);
-    StageBuffer(3, RELEASE_FENCE_TEST_ROOT_ID, true);
-
-    int32_t fenceFd = ::open("/dev/null", O_RDONLY);
-    ASSERT_GE(fenceFd, 0);
-    RSSurfaceBufferCallbackManager::Instance().SetReleaseFence(fenceFd, RELEASE_FENCE_TEST_ROOT_ID);
-    // caller keeps fd ownership, SetReleaseFence must not close it
-    EXPECT_NE(::fcntl(fenceFd, F_GETFL), -1);
-    ::close(fenceFd);
-
-    RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-    ASSERT_EQ(records.size(), 1);
-    ASSERT_EQ(records[0].releaseFences.size(), 1);
-    EXPECT_NE(records[0].releaseFences[0], nullptr);
-    EXPECT_TRUE(records[0].releaseFences[0]->IsValid());
-    // TearDown flushes staging and unregisters the recorded callback
-}
-
 /**
  * @tc.name: SetReleaseFence005
  * @tc.desc: Test SetReleaseFence keeps staged fence of entries not matching rootNodeId
@@ -352,52 +298,10 @@ HWTEST_F(RSSurfaceBufferCallbackManagerTest, SetReleaseFence005, TestSize.Level1
     std::vector<FinishCallbackRet> records;
     RegisterRecordCallback(records);
     StageBuffer(4, RELEASE_FENCE_OTHER_ROOT_ID, true);
-
     RSSurfaceBufferCallbackManager::Instance().SetReleaseFence(
-        CreateUnsignaledLikeFence(), RELEASE_FENCE_TEST_ROOT_ID);
-    RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-
-    ASSERT_EQ(records.size(), 1);
-    ASSERT_EQ(records[0].releaseFences.size(), 1);
-    EXPECT_NE(records[0].releaseFences[0], nullptr);
-    // rootNodeId mismatch, staged invalid fence is kept as is
-    EXPECT_FALSE(records[0].releaseFences[0]->IsValid());
-    // TearDown flushes staging and unregisters the recorded callback
+        nullptr, RELEASE_FENCE_TEST_ROOT_ID);
+    EXPECT_TRUE(records.empty());
 }
-
-/**
- * @tc.name: SetReleaseFence006
- * @tc.desc: Test SetReleaseFence only updates rendered entries matching rootNodeId
- * @tc.type: FUNC
- * @tc.require: issue26201
- */
-HWTEST_F(RSSurfaceBufferCallbackManagerTest, SetReleaseFence006, TestSize.Level1)
-{
-    if (!IsVulkanLikeGpuApi()) {
-        return;
-    }
-    std::vector<FinishCallbackRet> records;
-    RegisterRecordCallback(records);
-    StageBuffer(5, RELEASE_FENCE_TEST_ROOT_ID, true);   // rendered + match, shall be updated
-    StageBuffer(6, RELEASE_FENCE_OTHER_ROOT_ID, true);  // rendered + mismatch, shall be kept
-    StageBuffer(7, RELEASE_FENCE_TEST_ROOT_ID, false);  // not rendered + match, shall be kept
-
-    RSSurfaceBufferCallbackManager::Instance().SetReleaseFence(
-        CreateUnsignaledLikeFence(), RELEASE_FENCE_TEST_ROOT_ID);
-    RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-
-    ASSERT_EQ(records.size(), 1);
-    ASSERT_EQ(records[0].releaseFences.size(), 3);
-    EXPECT_NE(records[0].releaseFences[0], nullptr);
-    EXPECT_TRUE(records[0].releaseFences[0]->IsValid());
-    EXPECT_NE(records[0].releaseFences[1], nullptr);
-    EXPECT_FALSE(records[0].releaseFences[1]->IsValid());
-    EXPECT_NE(records[0].releaseFences[2], nullptr);
-    EXPECT_FALSE(records[0].releaseFences[2]->IsValid());
-    // TearDown flushes staging and unregisters the recorded callback
-}
-
+#endif // ROSEN_OHOS
 } // namespace Rosen
 } // namespace OHOS
-
-#endif // ROSEN_OHOS

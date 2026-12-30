@@ -99,6 +99,7 @@ enum class RSIServiceToRenderConnectionInterfaceCode : CodeUnderlyingType {
     CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER = 0x00F019,
     SEND_TRANSFER = 0x00F100,
     RELEASE_GPU_MEMORY = 0x00F101,
+    GET_RENDER_SERVICE_GL_MEMORY = 0x00F102,
 };
 
 } // namespace Rosen

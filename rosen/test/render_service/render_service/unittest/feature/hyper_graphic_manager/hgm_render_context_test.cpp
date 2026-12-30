@@ -178,7 +178,8 @@ HWTEST_F(HgmRenderContextTest, NotifyRpHgmFrameRateTest, TestSize.Level1)
     hgmRenderContext.rsCurrRange_ = range;
     hgmRenderContext.hgmAbilityEnabled_ = false;
     hgmRenderContext.NotifyRpHgmFrameRate(100, rsContext, vRateMap, true, pipelineParam);
-    EXPECT_EQ(hgmRenderContext.rsCurrRange_, range);
+    FrameRateRange resetedRange = {0, 0, 0};
+    EXPECT_EQ(hgmRenderContext.rsCurrRange_, resetedRange);
 }
 
 /**

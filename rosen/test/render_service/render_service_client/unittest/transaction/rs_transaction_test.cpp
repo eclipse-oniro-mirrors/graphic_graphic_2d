@@ -16,8 +16,8 @@
 
 #include "command/rs_animation_command.h"
 #include "ui/rs_ui_context_manager.h"
+#include "transaction/rs_interfaces.h"
 #include "transaction/rs_transaction.h"
-#include "transaction/rs_transaction_proxy.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -48,21 +48,6 @@ HWTEST_F(RSTransactionTest, FlushImplicitTransaction001, TestSize.Level1)
     // RSRenderThreadClient cannot be created,
     //      which constructor is privated.
     //      Only use its static function.
-    RSTransaction::FlushImplicitTransaction();
-    EXPECT_NE(RSTransaction::FlushImplicitTransaction, nullptr);
-}
-
-/**
- * @tc.name: FlushImplicitTransaction002
- * @tc.desc: test results of FlushImplicitTransaction
- * @tc.type: FUNC
- * @tc.require: issueICGEDM
- */
-HWTEST_F(RSTransactionTest, FlushImplicitTransaction002, TestSize.Level1)
-{
-    std::unique_ptr<RSCommand> command =
-        std::make_unique<RSAnimationCallback>(1, 1, 1, AnimationCallbackEvent::FINISHED);
-    RSTransactionProxy::GetInstance()->AddCommand(command, false, FollowType::FOLLOW_TO_PARENT, 1);
     RSTransaction::FlushImplicitTransaction();
     EXPECT_NE(RSTransaction::FlushImplicitTransaction, nullptr);
 }
@@ -282,6 +267,34 @@ HWTEST_F(RSTransactionTest, RemoveSubSyncTransactionTest002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RemoveSubSyncTransactionTest003
+ * @tc.desc: Verify RemoveSubSyncTransaction returns early when token count is already 0
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSTransactionTest, RemoveSubSyncTransactionTest003, TestSize.Level1)
+{
+    const uint64_t syncId = 123;
+    const uint64_t token = 1;
+    auto rsTransaction = std::make_shared<RSTransaction>();
+
+    rsTransaction->syncId_ = syncId;
+    rsTransaction->subSyncTransactions_.clear();
+    rsTransaction->subSyncTransactions_[token]++;
+    rsTransaction->isNeedCloseSyncTransaction_ = false;
+
+    rsTransaction->RemoveSubSyncTransaction(token, syncId);
+    auto it = rsTransaction->subSyncTransactions_.find(token);
+    ASSERT_NE(it, rsTransaction->subSyncTransactions_.end());
+    EXPECT_EQ(it->second, 0);
+
+    rsTransaction->RemoveSubSyncTransaction(token, syncId);
+    it = rsTransaction->subSyncTransactions_.find(token);
+    ASSERT_NE(it, rsTransaction->subSyncTransactions_.end());
+    EXPECT_EQ(it->second, 0);
+}
+
+/**
  * @tc.name: ProcessAllSyncTransactionTest001
  * @tc.desc:
  * @tc.type:
@@ -301,8 +314,9 @@ HWTEST_F(RSTransactionTest, ProcessAllSyncTransactionTest001, TestSize.Level1)
     rsTransaction->ProcessAllSyncTransaction();
 
     RSUIContextManager::MutableInstance().isMultiInstanceOpen_ = true;
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto newContext = std::make_shared<RSUIContext>(token, connectToRenderRemote);
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    auto newContext = std::make_shared<RSUIContext>(token, connectToRender);
     RSUIContextManager::MutableInstance().rsUIContextMap_[token] = newContext;
     EXPECT_NE(RSUIContextManager::Instance().GetRSUIContext(token), nullptr);
     rsTransaction->ProcessAllSyncTransaction();
@@ -325,10 +339,77 @@ HWTEST_F(RSTransactionTest, ProcessAllSyncTransactionTest002, TestSize.Level1)
     rsTransaction->subSyncTransactions_[token] = 0;
 
     RSUIContextManager::MutableInstance().isMultiInstanceOpen_ = true;
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto newContext = std::make_shared<RSUIContext>(token, connectToRenderRemote);
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    auto newContext = std::make_shared<RSUIContext>(token, connectToRender);
     RSUIContextManager::MutableInstance().rsUIContextMap_[token] = newContext;
     EXPECT_NE(RSUIContextManager::Instance().GetRSUIContext(token), nullptr);
     rsTransaction->ProcessAllSyncTransaction();
+}
+
+/**
+ * @tc.name: UnmarshallingParamReadBoolFailed001
+ * @tc.desc: Verify UnmarshallingParam returns false when ReadBool(isOpenSyncTransaction_) fails
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSTransactionTest, UnmarshallingParamReadBoolFailed001, TestSize.Level1)
+{
+    Parcel parcel;
+    EXPECT_TRUE(parcel.WriteUint64(1));
+    EXPECT_TRUE(parcel.WriteInt32(100));
+    EXPECT_TRUE(parcel.WriteInt32(0));
+
+    auto rsTransaction = std::make_shared<RSTransaction>();
+    EXPECT_FALSE(rsTransaction->UnmarshallingParam(parcel));
+    EXPECT_EQ(RSTransaction::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingParamReadUint64Failed001
+ * @tc.desc: Verify UnmarshallingParam returns false when ReadUint64(syncId_) fails
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSTransactionTest, UnmarshallingParamReadUint64Failed001, TestSize.Level1)
+{
+    Parcel parcel;
+
+    auto rsTransaction = std::make_shared<RSTransaction>();
+    EXPECT_FALSE(rsTransaction->UnmarshallingParam(parcel));
+    EXPECT_EQ(RSTransaction::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingParamReadInt32DurationFailed001
+ * @tc.desc: Verify UnmarshallingParam returns false when ReadInt32(duration_) fails
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSTransactionTest, UnmarshallingParamReadInt32DurationFailed001, TestSize.Level1)
+{
+    Parcel parcel;
+    EXPECT_TRUE(parcel.WriteUint64(1));
+
+    auto rsTransaction = std::make_shared<RSTransaction>();
+    EXPECT_FALSE(rsTransaction->UnmarshallingParam(parcel));
+    EXPECT_EQ(RSTransaction::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingParamReadInt32ParentPidFailed001
+ * @tc.desc: Verify UnmarshallingParam returns false when ReadInt32(parentPid_) fails
+ * @tc.type: FUNC
+ * @tc.require: issueICGEDM
+ */
+HWTEST_F(RSTransactionTest, UnmarshallingParamReadInt32ParentPidFailed001, TestSize.Level1)
+{
+    Parcel parcel;
+    EXPECT_TRUE(parcel.WriteUint64(1));
+    EXPECT_TRUE(parcel.WriteInt32(100));
+
+    auto rsTransaction = std::make_shared<RSTransaction>();
+    EXPECT_FALSE(rsTransaction->UnmarshallingParam(parcel));
+    EXPECT_EQ(RSTransaction::Unmarshalling(parcel), nullptr);
 }
 } // namespace OHOS::Rosen

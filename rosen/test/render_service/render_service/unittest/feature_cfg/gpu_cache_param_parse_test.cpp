@@ -21,6 +21,22 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 
+namespace {
+int32_t ParseGpuCacheSingleParam(GpuCacheParamParse& paramParse, const std::string& name,
+    const std::string& value)
+{
+    FeatureParamMapType paramMapType;
+    xmlNode node = {};
+    xmlNode child = {};
+    child.type = xmlElementType::XML_ELEMENT_NODE;
+    child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
+    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)(name.c_str()));
+    xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
+    node.xmlChildrenNode = &child;
+    return paramParse.ParseFeatureParam(paramMapType, node);
+}
+} // namespace
+
 class GpuCacheParamParseTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -83,6 +99,34 @@ HWTEST_F(GpuCacheParamParseTest, ParseFeatureParamTest, TestSize.Level1)
     node.xmlChildrenNode->next = &nextNode;
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+}
+
+/**
+ * @tc.name: ParseMaxGpuCacheSizeInvalidTest
+ * @tc.desc: Verify MaxGpuCacheSize is updated for in-range numbers and keeps the previous value for
+ *           malformed or out-of-int-range values
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZZ8D
+ */
+HWTEST_F(GpuCacheParamParseTest, ParseMaxGpuCacheSizeInvalidTest, TestSize.Level1)
+{
+    GpuCacheParamParse paramParse;
+    const int originalSize = GpuCacheParam::GetRSGpuCacheSize();
+    GpuCacheParam::SetRSGpuCacheSize(100);
+
+    EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "MaxGpuCacheSize", "200"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 200);
+    EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "MaxGpuCacheSize", "2147483648"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 200);
+
+    EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "MaxGpuCacheSize", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 200);
+
+    EXPECT_EQ(ParseGpuCacheSingleParam(paramParse, "UnknownFeature", "300"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 200);
+
+    GpuCacheParam::SetRSGpuCacheSize(originalSize);
 }
 
 }

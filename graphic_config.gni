@@ -223,7 +223,11 @@ if (graphic_2d_feature_enable_delegate_composite) {
   gpu_defines += [ "RS_ENABLE_DELEGATE_COMPOSITE" ]
 }
 
-if (path_exists("//foundation/graphic/graphic_2d_ext/dvsync/BUILD.gn")) {
+graphic_2d_dvsync_configs = {}
+if (path_exists("//foundation/graphic/graphic_2d_ext/dvsync/build/dvsync_config.gni")) {
+  graphic_2d_dvsync_configs = {
+    import("//foundation/graphic/graphic_2d_ext/dvsync/build/dvsync_config.gni")
+  }
   graphic_2d_feature_enable_dvsync = true
 }
 
@@ -239,6 +243,9 @@ if (path_exists("//foundation/graphic/graphic_2d_ext/ddgr/config.gni")) {
     }
   }
 }
+
+graphic_2d_vendor_trunk_enable =
+    path_exists("//foundation/graphic/graphic_2d_ext")
 
 graphic_2d_delegator_configs = {
 }

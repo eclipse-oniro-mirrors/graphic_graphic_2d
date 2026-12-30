@@ -152,11 +152,29 @@ void RSUniRenderProcessor::PostProcess()
     RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderProcessor::PostProcess layers_:%{public}zu", layers_.size());
 }
 
-static void SetDeviceOfflineOriginalInfo(RSLayerPtr& layer, RSSurfaceRenderParams& params)
+static void SetDeviceOfflineOriginalInfo(
+    RSLayerPtr& layer, RSSurfaceRenderParams& params, const sptr<SurfaceBuffer>& layerBuffer)
 {
+    // Layer is reused across frames, including skipDraw (offline -> skip -> offline), where the
+    // app buffer is unchanged and must not be released. Carry over the previous original buffer as
+    // originalPreBuffer only when it differs from the current app buffer and is still tracked;
+    // when there is no previous original buffer, fall back to the previous online layer buffer.
+    auto preOriginalBuffer = layer->GetHpaeOriginalInfo().originalBuffer;
+    bool releasePreOriginal = preOriginalBuffer != nullptr && preOriginalBuffer != params.GetBuffer() &&
+                              layer->HasBufferOwnerCountById(preOriginalBuffer->GetBufferId());
+    sptr<SurfaceBuffer> originalPreBuffer = nullptr;
+    if (releasePreOriginal) {
+        originalPreBuffer = preOriginalBuffer;
+    } else if (preOriginalBuffer == nullptr) {
+        // First offline frame after online: fall back to the previous online layer buffer.
+        if (layerBuffer != nullptr && layerBuffer != params.GetBuffer() &&
+            layer->HasBufferOwnerCountById(layerBuffer->GetBufferId())) {
+            originalPreBuffer = layerBuffer;
+        }
+    }
     HpaeOriginalInfo hpaeOriginalInfo = {
         params.GetBuffer(),
-        params.GetPreBuffer(),
+        originalPreBuffer,
         params.GetAcquireFence(),
         params.GetLayerInfo().transformType,
         params.GetLayerInfo().srcRect
@@ -404,15 +422,30 @@ RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, spt
     // For non-offline path, only set preBuffer when layerBuffer is valid and its ownerCount was not
     // already released by ReleaseUniOnDrawBuffers; otherwise clear preBuffer to avoid double DecRef.
     if (!offlineResult) {
-        bool ownerCountValid = layerBuffer != buffer && layerBuffer != nullptr &&
-            layer->HasBufferOwnerCountById(layerBuffer->GetBufferId());
-        layer->SetPreBuffer(ownerCountValid ? layerBuffer : nullptr);
+        // After a device offline frame (or skipDraw), layerBuffer is the offline output rather than
+        // the app buffer. Reuse the held original app buffer so offline -> skip -> online releases
+        // the last displayed app buffer once, and only keep it while its owner count is tracked.
+        sptr<SurfaceBuffer> validPreBuffer = nullptr;
+        bool preFrameOffline = layer->GetUseDeviceOffline();
+        if (preFrameOffline) {
+            auto holdOriginalBuffer = layer->GetHpaeOriginalInfo().originalBuffer;
+            if (holdOriginalBuffer != nullptr && holdOriginalBuffer != buffer &&
+                layer->HasBufferOwnerCountById(holdOriginalBuffer->GetBufferId())) {
+                validPreBuffer = holdOriginalBuffer;
+            }
+        } else {
+            validPreBuffer = layerBuffer;
+        }
+        bool ownerCountValid = validPreBuffer != nullptr && validPreBuffer != buffer &&
+                               layer->HasBufferOwnerCountById(validPreBuffer->GetBufferId());
+        layer->SetPreBuffer(ownerCountValid ? validPreBuffer : nullptr);
     }
     layer->SetBuffer(buffer, acquireFence);
     layer->SetSplitLayerTag(params.GetSplitLayerTag());
     if (offlineResult) {
+        // skipDraw returns an empty preBuffer and keeps displaying the previous offline output.
         layer->SetPreBuffer(preBuffer);
-        SetDeviceOfflineOriginalInfo(layer, params);
+        SetDeviceOfflineOriginalInfo(layer, params, layerBuffer);
     }
     params.ClearPreBufferOnly();
     GraphicAlphaType alphaType = GraphicAlphaType::GRAPHIC_ALPHATYPE_PREMUL;
@@ -664,6 +697,19 @@ void RSUniRenderProcessor::ProcessScreenSurfaceForRenderThread(
     RSUniRenderThread::Instance().SetAcquireFence(surfaceHandler->GetAcquireFence());
 }
 
+void RSUniRenderProcessor::ProcessLiveDirectScreen(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable)
+{
+    auto layer = uniComposerAdapter_->CreateLiveDirectLayer(screenDrawable);
+    if (layer == nullptr) {
+        RS_LOGE("RSUniRenderProcessor::ProcessLiveDirectScreen: failed to create live direct layer"
+            " for node(id: %{public}" PRIu64 ")", screenDrawable.GetId());
+        return;
+    }
+    uniLayer_ = layer;
+    layer->SetLayerMaskInfo(LayerMask::LAYER_MASK_NORMAL);
+    layers_.emplace_back(layer);
+}
+
 void RSUniRenderProcessor::ProcessRcdSurface(RSRcdSurfaceRenderNode& node)
 {
     auto layer = uniComposerAdapter_->CreateLayer(node);
@@ -776,13 +822,17 @@ void RSUniRenderProcessor::ConfigureSolidColorLayer(RSLayerPtr& layer, NodeId no
     layer->SetBlendType(GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
     layer->SetLayerSize(boundsDst);
     layer->SetCropRect(boundsSrc);
-    std::vector<GraphicIRect> visibleRegions;
-    visibleRegions.emplace_back(boundsDst);
-    layer->SetVisibleRegions(visibleRegions);
+    layer->SetVisibleRegions({boundsDst});
     layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR);
+    // RSColor channels are signed int16; clamp before narrowing to uint8_t HDI
+    // fields so out-of-range values saturate instead of wrapping around.
+    constexpr int16_t colorChannelMin = 0;
+    constexpr int16_t colorChannelMax = 255;
     GraphicLayerColor layerColor = {
-        static_cast<uint8_t>(solidColor.GetRed()), static_cast<uint8_t>(solidColor.GetGreen()),
-        static_cast<uint8_t>(solidColor.GetBlue()), static_cast<uint8_t>(solidColor.GetAlpha())
+        static_cast<uint8_t>(std::clamp(solidColor.GetRed(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetGreen(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetBlue(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetAlpha(), colorChannelMin, colorChannelMax))
     };
     layer->SetLayerColor(layerColor);
     layer->SetBuffer(nullptr, nullptr);
@@ -825,7 +875,7 @@ void RSUniRenderProcessor::CreateSolidColorLayerDirectForRenderThread(
         return;
     }
     auto& paramsSp = drawable.GetRenderParams();
-    if (paramsSp == nullptr) {
+    if (!paramsSp) {
         RS_LOGE("RSUniRenderProcessor::CreateSolidColorLayerDirectForRenderThread params is nullptr");
         return;
     }

@@ -88,10 +88,6 @@ void HgmRenderContext::NotifyRpHgmFrameRate(uint64_t vsyncId, const std::shared_
     if (bool enable = RSSystemParameters::GetShowRefreshRateEnabled(&changed); changed != 0) {
         RSRealtimeRefreshRateManager::Instance().SetShowRefreshRateEnabled(enable, 1);
     }
-    if (!hgmAbilityEnabled_) {
-        HGM_LOGD("hgm is not enabled");
-        return;
-    }
     HandleAdaptiveVsyncCondition(rsContext);
     auto info = sptr<HgmProcessToServiceInfo>::MakeSptr();
     info->isGameNodeOnTree = isGameNodeOnTree_.load();
@@ -106,6 +102,10 @@ void HgmRenderContext::NotifyRpHgmFrameRate(uint64_t vsyncId, const std::shared_
     hgmRPEnergy_->MoveEnergyCommonDataTo(info->energyCommonData);
     info->vRateMap = vRateMap;
     info->isNeedRefreshVRate = isNeedRefreshVRate;
+    if (!hgmAbilityEnabled_) {
+        HGM_LOGD("hgm is not enabled");
+        return;
+    }
     auto serviceToProcessInfo =
         renderToServiceConnection_->NotifyRpHgmFrameRate(pipelineParam.frameTimestamp, vsyncId, info);
     SetServiceToProcessInfo(serviceToProcessInfo,
