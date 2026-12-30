@@ -822,9 +822,7 @@ void RSUniRenderProcessor::ConfigureSolidColorLayer(RSLayerPtr& layer, NodeId no
     layer->SetBlendType(GraphicBlendType::GRAPHIC_BLEND_SRCOVER);
     layer->SetLayerSize(boundsDst);
     layer->SetCropRect(boundsSrc);
-    std::vector<GraphicIRect> visibleRegions;
-    visibleRegions.emplace_back(boundsDst);
-    layer->SetVisibleRegions(visibleRegions);
+    layer->SetVisibleRegions({boundsDst});
     layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR);
     // RSColor channels are signed int16; clamp before narrowing to uint8_t HDI
     // fields so out-of-range values saturate instead of wrapping around.
@@ -877,7 +875,7 @@ void RSUniRenderProcessor::CreateSolidColorLayerDirectForRenderThread(
         return;
     }
     auto& paramsSp = drawable.GetRenderParams();
-    if (paramsSp == nullptr) {
+    if (!paramsSp) {
         RS_LOGE("RSUniRenderProcessor::CreateSolidColorLayerDirectForRenderThread params is nullptr");
         return;
     }

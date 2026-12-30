@@ -328,7 +328,6 @@ public:
 #ifndef ROSEN_CROSS_PLATFORM
     // Calculate src/dst rects for SolidLayer: src uses bounds size, dst uses absRect (absolute position)
     void CalcSolidLayerRects(GraphicIRect& src, GraphicIRect& dst) const;
-    void UpdateSolidLayerRects(RSLayerInfo& layer, const sptr<SurfaceBuffer>& buffer);
 #endif
 
     void SetForceHardwareAndFixRotation(bool flag);
@@ -2188,6 +2187,9 @@ private:
     void ClearRelatedSourceCache(bool value);
 
     void UpdateDelegateRectToSurfaceParams();
+#ifndef ROSEN_CROSS_PLATFORM
+    void UpdateSolidLayerRects(RSLayerInfo& layer, const sptr<SurfaceBuffer>& buffer);
+#endif
 
     RSSpecialLayerManager specialLayerManager_;
     bool specialLayerChanged_ = false;
