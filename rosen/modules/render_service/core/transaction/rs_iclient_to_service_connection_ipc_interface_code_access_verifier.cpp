@@ -438,6 +438,10 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::GET_REFRESH_INFO_TO_SP");
             break;
         }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_DUAL_SCREEN_STATE): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_DUAL_SCREEN_STATE");
+            break;
+        }
         case static_cast<CodeUnderlyingType>(CodeEnumType::GET_REFRESH_INFO_BY_PID_AND_UNIQUEID): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::GET_REFRESH_INFO_BY_PID_AND_UNIQUEID");
             break;
@@ -660,7 +664,6 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
         case static_cast<CodeUnderlyingType>(CodeEnumType::NEED_REGISTER_TYPEFACE):
         case static_cast<CodeUnderlyingType>(CodeEnumType::REGISTER_SHARED_TYPEFACE):
         case static_cast<CodeUnderlyingType>(CodeEnumType::UNREGISTER_TYPEFACE):
-        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_DUAL_SCREEN_STATE):
         case static_cast<CodeUnderlyingType>(CodeEnumType::GET_TOTAL_APP_MEM_SIZE):
         case static_cast<CodeUnderlyingType>(CodeEnumType::GET_HDR_ON_DURATION):
         case static_cast<CodeUnderlyingType>(CodeEnumType::REFRESH_RATE_UPDATE_CALLBACK):
