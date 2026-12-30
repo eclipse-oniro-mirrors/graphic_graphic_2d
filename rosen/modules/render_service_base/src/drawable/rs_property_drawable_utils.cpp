@@ -17,7 +17,6 @@
 
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
-#include "drawable/rs_effect_drawable_utils.h"
 #include "effect/rs_render_property_tag.h"
 #include "effect/rs_render_shape_base.h"
 #include "ge_render.h"
@@ -455,8 +454,7 @@ void RSPropertyDrawableUtils::DrawColorFilter(
     auto clipBounds = canvas->GetLocalClipBounds();
     Drawing::AutoCanvasRestore acr(*canvas, false);
     Drawing::SaveLayerOps slo(&clipBounds, &brush, Drawing::SaveLayerOps::Flags::INIT_WITH_PREVIOUS);
-    auto* paintFilterCanvas = static_cast<RSPaintFilterCanvas*>(canvas);
-    paintFilterCanvas->SaveLayer(slo);
+    canvas->SaveLayer(slo);
 }
 
 void RSPropertyDrawableUtils::DrawLightUpEffect(Drawing::Canvas* canvas, const float lightUpEffectDegree)

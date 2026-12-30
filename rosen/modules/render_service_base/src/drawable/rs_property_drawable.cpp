@@ -20,7 +20,6 @@
 #include "common/rs_optional_trace.h"
 #include "drawable/rs_property_drawable_utils.h"
 #include "effect/rs_render_shape_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "ge_render.h"
 #include "ge_visual_effect.h"
 #include "ge_visual_effect_container.h"
@@ -30,6 +29,8 @@
 #include "pipeline/rs_surface_render_node.h"
 #include "platform/common/rs_log.h"
 #include "property/rs_properties.h"
+#include "utils/log.h"
+#include "utils/rect.h"
 
 namespace OHOS::Rosen {
 namespace DrawableV2 {

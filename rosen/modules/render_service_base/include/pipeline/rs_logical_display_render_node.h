@@ -12,8 +12,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_LOGICAL_DISPLAY_RENDER_NODE_H
-#define RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_LOGICAL_DISPLAY_RENDER_NODE_H
+
+#ifndef RENDER_SERVICE_CLIENT_CORE_RENDER_RS_LOGICAL_DISPLAY_RENDER_NODE_H
+#define RENDER_SERVICE_CLIENT_CORE_RENDER_RS_LOGICAL_DISPLAY_RENDER_NODE_H
 
 #include <memory>
 
@@ -24,8 +25,7 @@
 #include "params/rs_logical_display_render_params.h"
 #include "pipeline/rs_render_node.h"
 
-namespace OHOS {
-namespace Rosen {
+namespace OHOS::Rosen {
 class RSSurfaceRenderNode;
 class RSB_EXPORT RSLogicalDisplayRenderNode : public RSRenderNode {
 public:
@@ -48,6 +48,9 @@ public:
         return Type;
     }
 
+    // @brief: This function is used to set the ScreenId of the physical screen
+    //         corresponding to the current logical screen.
+    // @param screenId: The screen id of the physical screen.
     void SetScreenId(ScreenId screenId)
     {
         screenId_ = screenId;
@@ -78,7 +81,7 @@ public:
         mirrorSourceRotation_ = mirrorSourceRotation;
     }
 
-    ScreenRotation GetScreenRotation() const
+    ScreenRotation GetScreenRotation()
     {
         return screenRotation_;
     }
@@ -255,12 +258,12 @@ public:
 protected:
     void OnSync() override;
 private:
-    explicit RSLogicalDisplayRenderNode(NodeId id, const RSDisplayNodeConfig& config,
+    explicit RSLogicalDisplayRenderNode(NodeId nodeId, const RSDisplayNodeConfig& config,
         const std::weak_ptr<RSContext>& context = {}, bool isTextureExportNode = false);
     void InitRenderParams() override;
 
     ScreenId screenId_ = INVALID_SCREEN_ID;
-    Rect contentRect_;
+    Rect contentRect_ = {0, 0, 0, 0};
     std::vector<Occlusion::Rect> topSurfaceOpaqueRects_;
 
     // bounds rotation
@@ -314,14 +317,12 @@ private:
     // Use in mirror screen visible rect projection
     std::vector<NodeId> securityVisibleLayerList_;  // surface node id
 
-    // window Container
+    // Window Container
     std::shared_ptr<RSBaseRenderNode> windowContainer_;
 
     static inline RS_HIDDEN ScreenSwitchFinishTask screenSwitchFinishTask_ = nullptr;
 
     friend class DisplayNodeCommandHelper;
 };
-} // namespace Rosen
-} // namespace OHOS
-
-#endif // RENDER_SERVICE_CLIENT_CORE_PIPELINE_RS_LOGICAL_DISPLAY_RENDER_NODE_H
+} // namespace OHOS::Rosen
+#endif // RENDER_SERVICE_CLIENT_CORE_RENDER_RS_LOGICAL_DISPLAY_RENDER_NODE_H

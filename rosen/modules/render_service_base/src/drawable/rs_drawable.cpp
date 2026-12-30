@@ -307,6 +307,7 @@ static void OptimizeBoundsSaveRestore(RSRenderNode& node, RSDrawable::Vec& drawa
 
         assignOrEraseOnAccess(drawableVec, static_cast<int8_t>(RSDrawableSlot::FG_CLIP_TO_BOUNDS),
             RSClipToBoundsDrawable::OnGenerate(node));
+
         return;
     }
     // case 5: ClipToBounds not set and no bounds properties, no need to save/clip/restore.
@@ -365,6 +366,7 @@ constexpr std::array boundsDirtyTypes = {
     RSDrawableSlot::FOREGROUND_FILTER,
     RSDrawableSlot::CLIP_TO_BOUNDS,
     RSDrawableSlot::BACKGROUND_COLOR,
+    RSDrawableSlot::BACKGROUND_NG_SHADER,
     RSDrawableSlot::BACKGROUND_SHADER,
     RSDrawableSlot::BACKGROUND_IMAGE,
     RSDrawableSlot::ENV_FOREGROUND_COLOR_STRATEGY,
@@ -546,7 +548,7 @@ bool RSDrawable::CanFusePixelStretch(const Vec &drawableVec)
 {
     if (!findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)) ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER))) {
-        return false;
+            return false;
     }
 
     auto itStart = static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER) + 1;
@@ -571,6 +573,7 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
 
     auto &filterDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER));
     auto bgFilterDrawable = std::static_pointer_cast<RSBackgroundFilterDrawable>(filterDrawable);
+
     auto &coverageDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     auto coverageFilterDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(coverageDrawable);
 

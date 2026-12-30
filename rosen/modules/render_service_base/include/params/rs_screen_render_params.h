@@ -95,7 +95,7 @@ public:
     {
         return hasChildCrossNode_;
     }
-    
+
     uint32_t GetChildDisplayCount() const
     {
         return childDisplayCount_;
@@ -225,6 +225,7 @@ public:
     {
         hdrBrightnessRatio_ = hdrBrightnessRatio;
     }
+
     float GetHdrBrightnessRatio() const
     {
         return hdrBrightnessRatio_;
@@ -253,8 +254,8 @@ public:
 
     bool GetForceFreeze() const;
     void SetForceFreeze(bool forceFreeze);
-    bool GetHasMirroredScreenChanged() const;
     void SetHasMirroredScreenChanged(bool hasMirroredScreenChanged);
+    bool GetHasMirroredScreenChanged() const;
 
     void SetVirtualSurfaceChanged(bool isChanged) { isVirtualSurfaceChanged_ = isChanged; }
     bool IsVirtualSurfaceChanged() const { return isVirtualSurfaceChanged_; }
@@ -264,6 +265,7 @@ public:
 
     void SetIsEqualVsyncPeriod(bool isEqualVsyncPeriod) { isEqualVsyncPeriod_ = isEqualVsyncPeriod; }
     bool IsEqualVsyncPeriod() const { return isEqualVsyncPeriod_; }
+
     void SetLogicalCameraRotationCorrection(ScreenRotation logicalCorrection);
     ScreenRotation GetLogicalCameraRotationCorrection() const;
     LayerSkipContext& GetLayerSkipContext()
@@ -330,8 +332,8 @@ public:
     }
 
 private:
-
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> logicalDisplayNodeDrawables_;
+
     std::vector<RSBaseRenderNode::SharedPtr> allMainAndLeashSurfaces_;
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> allMainAndLeashSurfaceDrawables_;
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr> protectiveSolidDrawables_;
@@ -392,5 +394,4 @@ private:
     std::shared_ptr<RSVirtualScreenParallelManager> virtualScreenParallelManager_;
 };
 } // namespace OHOS::Rosen
-
 #endif // RENDER_SERVICE_BASE_PARAMS_RS_SCREEN_RENDER_PARAMS_H
