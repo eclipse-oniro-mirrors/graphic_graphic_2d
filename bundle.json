@@ -78,6 +78,11 @@
       ],
       "deps": {
         "components": [
+          "libjpeg-turbo",
+          "harfbuzz",
+          "expat",
+          "spirv-tools",
+          "spirv-headers",
           "window_manager",
           "resource_management",
           "api_metrics",
@@ -410,6 +415,60 @@
                 "image/bitmap.h"
               ],
               "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_graphics/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter:painter",
+            "header": {
+              "header_files": [
+              ],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/paragraph:painter_paragraph",
+            "header": {
+              "header_files": [
+              ],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/paragraph/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/resources:painter_resources",
+            "header": {
+              "header_files": [
+              ],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/resources/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/shaper:painter_shaper",
+            "header": {
+              "header_files": [
+              ],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/shaper/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/svg:painter_svg",
+            "header": {
+              "header_files": [
+              ],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/svg/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/unicode:painter_unicode",
+            "header": {
+              "header_files": [
+              ],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/2d_engine/painter/modules/unicode/include"
             }
           },
           {
