@@ -241,15 +241,16 @@ HWTEST_F(HdiBackendTest, SetPendingMode001, Function | MediumTest | Level3)
 
     OutputPtr output = HdiOutput::CreateHdiOutput(0);
     hdiBackend_->SetPendingMode(output, period, timestamp);
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->period_ = 0;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->phase_ = 0;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->referenceTime_ = 0;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->error_ = 0;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->firstSampleIndex_ = 0;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->numSamples_ = 0;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->modeUpdated_ = false;
-    static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->hardwareVSyncStatus_ = true;
-    auto pendingPeriod = output->sampler_->GetHardwarePeriod();
+    auto sampler = CreateVSyncSampler(output->GetScreenId());
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->period_ = 0;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->phase_ = 0;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->referenceTime_ = 0;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->error_ = 0;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->firstSampleIndex_ = 0;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->numSamples_ = 0;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->modeUpdated_ = false;
+    static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->hardwareVSyncStatus_ = true;
+    auto pendingPeriod = sampler->GetHardwarePeriod();
     EXPECT_EQ(pendingPeriod, period);
 }
 
@@ -267,15 +268,16 @@ HWTEST_F(HdiBackendTest, StartSample001, Function | MediumTest | Level3)
 
     OutputPtr output = HdiOutput::CreateHdiOutput(0);
     hdiBackend_->SetPendingMode(output, 0, 0);
-    output->sampler_->SetHardwareVSyncStatus(false);
-    output->sampler_->SetVsyncSamplerEnabled(true);
+    auto sampler = CreateVSyncSampler(output->GetScreenId());
+    sampler->SetHardwareVSyncStatus(false);
+    sampler->SetVsyncSamplerEnabled(true);
     VSyncSampler::SetScreenVsyncEnabledCallback cb = [](uint64_t screenId, bool enabled) {
         (void)screenId;
         (void)enabled;
     };
-    output->sampler_->RegSetScreenVsyncEnabledCallback(cb);
+    sampler->RegSetScreenVsyncEnabledCallback(cb);
     hdiBackend_->StartSample(output);
-    EXPECT_TRUE(static_cast<impl::VSyncSampler*>(output->sampler_.GetRefPtr())->hardwareVSyncStatus_);
+    EXPECT_TRUE(static_cast<impl::VSyncSampler*>(sampler.GetRefPtr())->hardwareVSyncStatus_);
 }
 
 /**

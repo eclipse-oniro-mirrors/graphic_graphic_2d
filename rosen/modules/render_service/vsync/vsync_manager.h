@@ -26,32 +26,34 @@
 #include "screen_manager/screen_types.h"
 #include "hgm_core.h"
 #include "graphic_feature_param_manager.h"
+#include "ivsync_manager.h"
 
 namespace OHOS {
 namespace Rosen {
-class RSVsyncManager : public RefBase {
+class RSVsyncManager : public IVSyncManager {
 public:
     RSVsyncManager();
     ~RSVsyncManager();
     void SetScreenManager(sptr<RSScreenManager> screenManager);
-    sptr<VSyncDistributor> GetVsyncAppDistributor();
-    sptr<VSyncDistributor> GetVsyncRSDistributor();
-    sptr<VSyncGenerator> GetVsyncGenerator();
-    sptr<VSyncController> GetVsyncRSController();
-    sptr<VSyncController> GetVsyncAppController();
-    sptr<VSyncSampler> GetVsyncSampler();
+    sptr<VSyncDistributor> GetVsyncAppDistributor(ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<VSyncDistributor> GetVsyncRSDistributor(ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<VSyncGenerator> GetVsyncGenerator(ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<VSyncController> GetVsyncRSController(ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<VSyncController> GetVsyncAppController(ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<VSyncSampler> GetVsyncSampler(ScreenId screenId = INVALID_SCREEN_ID);
     ScreenId OnScreenConnected(ScreenId screenId, std::shared_ptr<AppExecFwk::EventHandler> handler);
     void OnScreenDisconnected(ScreenId screenId, std::shared_ptr<AppExecFwk::EventHandler> handler);
-    void OnScreenPropertyChanged(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property,
+    void OnScreenPropertyChanged(ScreenId screenId, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property,
         std::shared_ptr<AppExecFwk::EventHandler> handler, bool isFoldScreen);
     bool init(sptr<RSScreenManager> screenManager, bool isMultiProcessMode = false);
-    VsyncError AddRSVsyncConnection(const sptr<VSyncConnection>& connection);
-    sptr<VSyncConnection> CreateRSVSyncConnection(std::string name, const sptr<IRemoteObject>& token = nullptr);
-    sptr<RSVsyncManagerAgent> GetVsyncManagerAgent();
+    VsyncError AddRSVsyncConnection(const sptr<VSyncConnection>& connection,
+        ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<VSyncConnection> CreateRSVSyncConnection(std::string name, const sptr<IRemoteObject>& token = nullptr,
+        ScreenId screenId = INVALID_SCREEN_ID);
+    sptr<IVSyncManagerAgent> GetVsyncManagerAgent();
 
 private:
     bool VsyncComponentInit(bool isMultiProcessMode = false);
-    DVSyncFeatureParam InitDVSyncParams(bool isMultiProcessMode = false);
     void RegSetScreenVsyncEnabledCallbackForRenderService(ScreenId vsyncEnabledScreenId,
         std::shared_ptr<AppExecFwk::EventHandler> handler);
     uint64_t JudgeVSyncEnabledScreenWhileHotPlug(ScreenId screenId, bool connected);

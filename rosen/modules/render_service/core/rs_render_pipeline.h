@@ -40,7 +40,7 @@
 #include "platform/ohos/transaction/zidl/rs_iclient_to_service_connection.h"
 #include "rs_composer_client_manager.h"
 #include "vsync_receiver.h"
-#include "vsync_manager_agent.h"
+#include "ivsync_manager_agent.h"
 #include "screen_manager/rs_screen_property.h"
 #include "screen_manager/screen_types.h"
 #include "memory/rs_memory_manager.h"
@@ -77,7 +77,7 @@ public:
     static std::shared_ptr<RSRenderPipeline> Create(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
         const std::shared_ptr<VSyncReceiver>& receiver,
         const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-        const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent);
+        const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent);
 
     void PostMainThreadTask(RSTaskMessage::RSTask task);
 
@@ -132,7 +132,7 @@ public:
 private:
     void Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler, const std::shared_ptr<VSyncReceiver>& receiver,
         const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-        const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent);
+        const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent);
     void InitEnvironment();
     void InitUniRenderConfig();
     void InitCCMConfig();
@@ -141,7 +141,7 @@ private:
     void InitMainThread(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
         const std::shared_ptr<VSyncReceiver>& receiver,
         const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-        const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent);
+        const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent);
     void InitUniRenderThread();
     void InitDumper(const std::shared_ptr<AppExecFwk::EventHandler>& handler);
     bool RemoveConnection(pid_t remotePid, const sptr<RSIConnectionToken>& token);

@@ -18,6 +18,7 @@
 #include "graphic_common.h"
 #include "accesstoken_kit.h"
 #include "ipc_skeleton.h"
+#include "screen_manager/screen_types.h"
 #include "vsync_log.h"
 
 namespace OHOS {
@@ -167,6 +168,32 @@ int32_t VSyncConnectionStub::OnRemoteRequest(uint32_t code, MessageParcel &data,
             int32_t ret = SetNativeDVSyncSwitch(dvsyncOn);
             if (!reply.WriteInt32(ret)) {
                 VLOGE("IVSYNC_CONNECTION_SET_NATIVE_DVSYNC_SWITCH Write ret failed");
+                return VSYNC_ERROR_INVALID_ARGUMENTS;
+            }
+            return ret;
+        }
+        case IVSYNC_CONNECTION_GET_SCREEN_ID: {
+            uint64_t screenId = INVALID_SCREEN_ID;
+            int32_t ret = GetScreenId(screenId);
+            if (!reply.WriteInt32(ret)) {
+                VLOGE("IVSYNC_CONNECTION_GET_SCREEN_ID Write ret failed");
+                return VSYNC_ERROR_INVALID_ARGUMENTS;
+            }
+            if (ret == VSYNC_ERROR_OK && !reply.WriteUint64(screenId)) {
+                VLOGE("IVSYNC_CONNECTION_GET_SCREEN_ID Write screenId failed");
+                return VSYNC_ERROR_INVALID_ARGUMENTS;
+            }
+            return ret;
+        }
+        case IVSYNC_CONNECTION_MIGRATE_TO_SCREEN: {
+            uint64_t targetScreenId = INVALID_SCREEN_ID;
+            if (!data.ReadUint64(targetScreenId)) {
+                VLOGE("IVSYNC_CONNECTION_MIGRATE_TO_SCREEN Read targetScreenId failed");
+                return VSYNC_ERROR_INVALID_ARGUMENTS;
+            }
+            int32_t ret = MigrateToScreen(targetScreenId);
+            if (!reply.WriteInt32(ret)) {
+                VLOGE("IVSYNC_CONNECTION_MIGRATE_TO_SCREEN Write ret failed");
                 return VSYNC_ERROR_INVALID_ARGUMENTS;
             }
             return ret;

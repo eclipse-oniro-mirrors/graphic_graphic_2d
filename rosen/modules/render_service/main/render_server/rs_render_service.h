@@ -29,6 +29,7 @@
 #include "rs_render_multi_process_manager.h"
 #include "rs_render_pipeline.h"
 #include "rs_render_single_process_manager.h"
+#include "ivsync_manager_agent.h"
 #include "vsync_manager_agent.h"
 #include "vsync_iconnection_token.h"
 #include "vsync_receiver.h"
@@ -140,10 +141,12 @@ private:
     void SubScribeSystemAbility();
 #endif
 
+    sptr<IVSyncManager> CreateVsyncManager();
+
     std::shared_ptr<AppExecFwk::EventRunner> runner_ = nullptr;
     std::shared_ptr<AppExecFwk::EventHandler> handler_ = nullptr;
     sptr<RSScreenManager> screenManager_ = nullptr;
-    sptr<RSVsyncManager> vsyncManager_ = nullptr;
+    sptr<IVSyncManager> vsyncManager_ = nullptr;
     sptr<RSRenderProcessManager> renderProcessManager_ = nullptr;
     std::shared_ptr<RSRenderComposerManager> rsRenderComposerManager_ = nullptr;
     std::shared_ptr<const RenderModeConfig> renderModeConfig_ { nullptr };

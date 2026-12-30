@@ -1984,6 +1984,12 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
+            uint64_t screenId = INVALID_SCREEN_ID;
+            // Older clients omit the trailing screen ID.
+            if (data.GetReadableBytes() > 0 && !data.ReadUint64(screenId)) {
+                ret = ERR_INVALID_DATA;
+                break;
+            }
             if (remoteObj == nullptr) {
                 ret = ERR_NULL_OBJECT;
                 break;
@@ -1998,7 +2004,7 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 break;
             }
             sptr<IVSyncConnection> conn = nullptr;
-            VSyncConnParam vsyncConnParam = {id, windowNodeID, false};
+            VSyncConnParam vsyncConnParam = {id, windowNodeID, false, screenId};
             CreateVSyncConnection(conn, name, token, vsyncConnParam);
             if (conn == nullptr) {
                 ret = ERR_NULL_OBJECT;

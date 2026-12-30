@@ -124,6 +124,11 @@ public:
         NodeId windowNodeId = 0,
         bool fromXcomponent = false);
 
+    std::shared_ptr<VSyncReceiver> CreateVSyncReceiver(
+        const std::string& name,
+        const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+        const VSyncConnParam& param);
+
     int32_t GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid);
 
 #ifndef ROSEN_CROSS_PLATFORM

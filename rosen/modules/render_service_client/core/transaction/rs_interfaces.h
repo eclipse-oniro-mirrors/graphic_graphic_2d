@@ -24,6 +24,7 @@
 #include <memory>
 #include <mutex>
 
+#include "common/rs_common_def.h"
 #include "common/rs_event_def.h"
 #include "memory/rs_memory_graphic.h"
 #include "screen_manager/rs_surface_region_config.h"
@@ -1075,7 +1076,8 @@ public:
      */
     std::shared_ptr<VSyncReceiver> CreateVSyncReceiver(
         const std::string& name,
-        const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper = nullptr);
+        const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper = nullptr,
+        ScreenId screenId = INVALID_SCREEN_ID);
 
     /**
      * @brief Create a VsyncReceiver instance.
@@ -1092,6 +1094,11 @@ public:
         const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper = nullptr,
         NodeId windowNodeId = 0,
         bool fromXcomponent = false);
+
+    std::shared_ptr<VSyncReceiver> CreateVSyncReceiver(
+        const std::string& name,
+        const std::shared_ptr<OHOS::AppExecFwk::EventHandler>& looper,
+        const VSyncConnParam& param);
 
 #ifndef ROSEN_CROSS_PLATFORM
     /**

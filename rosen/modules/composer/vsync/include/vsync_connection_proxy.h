@@ -39,6 +39,8 @@ public:
     virtual VsyncError SetUiDvsyncConfig(int32_t bufferCount, bool compositeSceneEnable,
         bool nativeDelayEnable, const std::vector<std::string>& rsDvsyncAnimationList) override;
     virtual VsyncError SetNativeDVSyncSwitch(bool dvsyncSwitch) override;
+    virtual VsyncError GetScreenId(uint64_t& screenId) override;
+    virtual VsyncError MigrateToScreen(uint64_t targetScreenId) override;
 
 private:
     static inline BrokerDelegator<VSyncConnectionProxy> delegator_;

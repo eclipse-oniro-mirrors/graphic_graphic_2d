@@ -656,6 +656,27 @@ HWTEST_F(VSyncConnectionTest, SetUiDvsyncSwitch003, Function | MediumTest| Level
 }
 
 /**
+ * Function: MigrateToScreen_BusinessError
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Return a missing agent error in the reply without failing the IPC transaction.
+ */
+HWTEST_F(VSyncConnectionTest, MigrateToScreen_BusinessError, Function | MediumTest | Level3)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    ASSERT_TRUE(data.WriteInterfaceToken(vsyncConnection->metaDescriptor_));
+    ASSERT_TRUE(data.WriteUint64(38));
+    ASSERT_EQ(vsyncConnection->OnRemoteRequest(
+        IVSyncConnection::IVSYNC_CONNECTION_MIGRATE_TO_SCREEN, data, reply, option), NO_ERROR);
+    int32_t result = VSYNC_ERROR_OK;
+    ASSERT_TRUE(reply.ReadInt32(result));
+    EXPECT_EQ(result, VSYNC_ERROR_API_FAILED);
+}
+
+/**
  * Function: SetUiDvsyncSwitchInvalidValue
  * Type: Function
  * Rank: Important(2)
@@ -836,6 +857,192 @@ HWTEST_F(VSyncConnectionTest, SetUiDvsyncSwitchProxyWithDisableReason002, Functi
     auto res = vsyncConnectionProxy->SetUiDvsyncSwitch(dvsyncSwitch, FromWhom::INNER,
         DvsyncDisableReason::UNFOCUS_DISABLE);
     ASSERT_EQ(res, VSYNC_ERROR_OK);
+}
+
+class ConfigurableRemoteObject : public IRemoteObject {
+public:
+    ConfigurableRemoteObject() : IRemoteObject { u"ConfigurableRemoteObject" } {}
+    ~ConfigurableRemoteObject() = default;
+
+    int32_t GetObjectRefCount()
+    {
+        return 0;
+    }
+
+    int SendRequest(uint32_t code, MessageParcel &data, MessageParcel &reply, MessageOption &option)
+    {
+        (void)code;
+        (void)data;
+        (void)option;
+        if (sendResult_ != NO_ERROR) {
+            return sendResult_;
+        }
+        if (writeResultInt32_) {
+            reply.WriteInt32(resultCode_);
+        }
+        if (writeScreenId_) {
+            reply.WriteUint64(screenId_);
+        }
+        return NO_ERROR;
+    }
+
+    bool AddDeathRecipient(const sptr<DeathRecipient> &recipient)
+    {
+        (void)recipient;
+        return true;
+    }
+
+    bool RemoveDeathRecipient(const sptr<DeathRecipient> &recipient)
+    {
+        (void)recipient;
+        return true;
+    }
+
+    int Dump(int fd, const std::vector<std::u16string> &args)
+    {
+        (void)fd;
+        (void)args;
+        return 0;
+    }
+
+    int sendResult_ = NO_ERROR;
+    int32_t resultCode_ = VSYNC_ERROR_OK;
+    uint64_t screenId_ = 0;
+    bool writeResultInt32_ = true;
+    bool writeScreenId_ = true;
+};
+
+HWTEST_F(VSyncConnectionTest, GetScreenIdProxy_Branches, Function | MediumTest| Level3)
+{
+    uint64_t screenId = 0;
+
+    // Null remote.
+    sptr<VSyncConnectionProxy> nullProxy = new VSyncConnectionProxy(nullptr);
+    ASSERT_EQ(nullProxy->GetScreenId(screenId), VSYNC_ERROR_API_FAILED);
+
+    // Send fail.
+    sptr<ConfigurableRemoteObject> sendFail = new ConfigurableRemoteObject();
+    sendFail->sendResult_ = UNKNOWN_ERROR;
+    sptr<VSyncConnectionProxy> sendFailProxy = new VSyncConnectionProxy(sendFail);
+    ASSERT_EQ(sendFailProxy->GetScreenId(screenId), VSYNC_ERROR_BINDER_ERROR);
+
+    // Read result code fail.
+    sptr<ConfigurableRemoteObject> noInt = new ConfigurableRemoteObject();
+    noInt->writeResultInt32_ = false;
+    noInt->writeScreenId_ = false;
+    sptr<VSyncConnectionProxy> noIntProxy = new VSyncConnectionProxy(noInt);
+    ASSERT_EQ(noIntProxy->GetScreenId(screenId), VSYNC_ERROR_API_FAILED);
+
+    // Remote reports error code.
+    sptr<ConfigurableRemoteObject> errCode = new ConfigurableRemoteObject();
+    errCode->resultCode_ = VSYNC_ERROR_API_FAILED;
+    sptr<VSyncConnectionProxy> errCodeProxy = new VSyncConnectionProxy(errCode);
+    ASSERT_EQ(errCodeProxy->GetScreenId(screenId), VSYNC_ERROR_API_FAILED);
+
+    // Read screenId fail.
+    sptr<ConfigurableRemoteObject> noId = new ConfigurableRemoteObject();
+    noId->writeScreenId_ = false;
+    sptr<VSyncConnectionProxy> noIdProxy = new VSyncConnectionProxy(noId);
+    ASSERT_EQ(noIdProxy->GetScreenId(screenId), VSYNC_ERROR_API_FAILED);
+
+    // Success.
+    sptr<ConfigurableRemoteObject> ok = new ConfigurableRemoteObject();
+    ok->resultCode_ = VSYNC_ERROR_OK;
+    ok->screenId_ = 42;
+    sptr<VSyncConnectionProxy> okProxy = new VSyncConnectionProxy(ok);
+    ASSERT_EQ(okProxy->GetScreenId(screenId), VSYNC_ERROR_OK);
+    ASSERT_EQ(screenId, 42u);
+}
+
+HWTEST_F(VSyncConnectionTest, MigrateToScreenProxy_Branches, Function | MediumTest| Level3)
+{
+    // Null remote.
+    sptr<VSyncConnectionProxy> nullProxy = new VSyncConnectionProxy(nullptr);
+    ASSERT_EQ(nullProxy->MigrateToScreen(1), VSYNC_ERROR_API_FAILED);
+
+    // Send fail.
+    sptr<ConfigurableRemoteObject> sendFail = new ConfigurableRemoteObject();
+    sendFail->sendResult_ = UNKNOWN_ERROR;
+    sptr<VSyncConnectionProxy> sendFailProxy = new VSyncConnectionProxy(sendFail);
+    ASSERT_EQ(sendFailProxy->MigrateToScreen(1), VSYNC_ERROR_BINDER_ERROR);
+
+    // Read result code fail.
+    sptr<ConfigurableRemoteObject> noInt = new ConfigurableRemoteObject();
+    noInt->writeResultInt32_ = false;
+    noInt->writeScreenId_ = false;
+    sptr<VSyncConnectionProxy> noIntProxy = new VSyncConnectionProxy(noInt);
+    ASSERT_EQ(noIntProxy->MigrateToScreen(1), VSYNC_ERROR_API_FAILED);
+
+    // Remote reports error code.
+    sptr<ConfigurableRemoteObject> errCode = new ConfigurableRemoteObject();
+    errCode->resultCode_ = VSYNC_ERROR_API_FAILED;
+    sptr<VSyncConnectionProxy> errCodeProxy = new VSyncConnectionProxy(errCode);
+    ASSERT_EQ(errCodeProxy->MigrateToScreen(1), VSYNC_ERROR_API_FAILED);
+
+    // Success.
+    sptr<ConfigurableRemoteObject> ok = new ConfigurableRemoteObject();
+    ok->resultCode_ = VSYNC_ERROR_OK;
+    sptr<VSyncConnectionProxy> okProxy = new VSyncConnectionProxy(ok);
+    ASSERT_EQ(okProxy->MigrateToScreen(1), VSYNC_ERROR_OK);
+}
+
+HWTEST_F(VSyncConnectionTest, RemoteRequestGetScreenId, Function | MediumTest| Level3)
+{
+    // Success path: distributor is alive, ret is OK and screenId is written.
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(vsyncConnection->metaDescriptor_);
+        int32_t result = vsyncConnection->OnRemoteRequest(
+            IVSyncConnection::IVSYNC_CONNECTION_GET_SCREEN_ID, data, reply, option);
+        ASSERT_EQ(result, VSYNC_ERROR_OK);
+        ASSERT_EQ(reply.ReadInt32(), VSYNC_ERROR_OK);
+        uint64_t screenId = 0;
+        ASSERT_TRUE(reply.ReadUint64(screenId));
+    }
+
+    // Failure path: distributor is gone, GetScreenId fails and screenId is not written.
+    sptr<VSyncDistributor> savedDistributor = vsyncConnection->distributor_.promote();
+    vsyncConnection->distributor_ = nullptr;
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(vsyncConnection->metaDescriptor_);
+        int32_t result = vsyncConnection->OnRemoteRequest(
+            IVSyncConnection::IVSYNC_CONNECTION_GET_SCREEN_ID, data, reply, option);
+        ASSERT_EQ(result, VSYNC_ERROR_API_FAILED);
+        ASSERT_EQ(reply.ReadInt32(), VSYNC_ERROR_API_FAILED);
+    }
+    vsyncConnection->distributor_ = savedDistributor;
+}
+
+HWTEST_F(VSyncConnectionTest, RemoteRequestMigrateToScreen, Function | MediumTest| Level3)
+{
+    // Read targetScreenId failure.
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(vsyncConnection->metaDescriptor_);
+        int32_t result = vsyncConnection->OnRemoteRequest(
+            IVSyncConnection::IVSYNC_CONNECTION_MIGRATE_TO_SCREEN, data, reply, option);
+        ASSERT_EQ(result, VSYNC_ERROR_INVALID_ARGUMENTS);
+    }
+
+    // Valid argument but no agent attached, MigrateToScreen fails.
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(vsyncConnection->metaDescriptor_);
+        data.WriteUint64(1);
+        int32_t result = vsyncConnection->OnRemoteRequest(
+            IVSyncConnection::IVSYNC_CONNECTION_MIGRATE_TO_SCREEN, data, reply, option);
+        ASSERT_EQ(result, VSYNC_ERROR_API_FAILED);
+        ASSERT_EQ(reply.ReadInt32(), VSYNC_ERROR_API_FAILED);
+    }
 }
 } // namespace
 } // namespace Rosen
