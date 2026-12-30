@@ -422,6 +422,11 @@ napi_value EffectNapi::CreateHdrBrightnessBlender(napi_env env, napi_callback_in
 
 napi_value EffectNapi::CreateBorderLight(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "EffectNapi CreateBorderLight failed, is not system app");
+        return nullptr;
+    }
     napi_value result = nullptr;
     napi_get_undefined(env, &result);
     napi_status status;
@@ -993,6 +998,11 @@ bool EffectNapi::GetColorGradientArray(napi_env env, napi_value* argValue,
 
 napi_value EffectNapi::CreateColorGradientEffect(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "EffectNapi CreateColorGradientEffect failed, is not system app");
+        return nullptr;
+    }
     napi_value result = nullptr;
     napi_get_undefined(env, &result);
     napi_status status;

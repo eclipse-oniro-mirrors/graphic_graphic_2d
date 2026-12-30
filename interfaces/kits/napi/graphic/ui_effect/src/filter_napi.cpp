@@ -394,6 +394,12 @@ static bool GetBezierControlPoints(napi_env env, napi_value param, std::shared_p
 
 napi_value FilterNapi::SetBezierWarp(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        FILTER_LOG_E("SetBezierWarp failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "FilterNapi SetBezierWarp failed, is not system app");
+        return nullptr;
+    }
     napi_value result = nullptr;
     napi_get_undefined(env, &result);
     napi_status status;
@@ -446,6 +452,12 @@ static bool GetContentLight(napi_env env, napi_value* param, size_t length, std:
 
 napi_value FilterNapi::SetContentLight(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        FILTER_LOG_E("SetContentLight failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "FilterNapi contentLight failed, is not system app");
+        return nullptr;
+    }
     static const size_t maxArgc = NUM_4;
     static const size_t minArgc = NUM_3;
     size_t argCount = maxArgc;
@@ -751,6 +763,12 @@ bool FilterNapi::GetSpecialBoolValue(napi_env env, napi_value argValue, bool def
 
 napi_value FilterNapi::SetWaterRipple(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        FILTER_LOG_E("SetWaterRipple failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "FilterNapi SetWaterRipple failed, is not system app");
+        return nullptr;
+    }
     napi_value result = nullptr;
     napi_get_undefined(env, &result);
     napi_status status;
@@ -799,6 +817,12 @@ napi_value FilterNapi::SetWaterRipple(napi_env env, napi_callback_info info)
 
 napi_value FilterNapi::SetFlyOut(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        FILTER_LOG_E("SetFlyOut failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "FilterNapi SetFlyOut failed, is not system app");
+        return nullptr;
+    }
     napi_value result = nullptr;
     napi_get_undefined(env, &result);
     napi_status status;
@@ -1002,6 +1026,12 @@ napi_value FilterNapi::SetHaloBloom(napi_env env, napi_callback_info info)
 
 napi_value FilterNapi::SetDistort(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        FILTER_LOG_E("SetDistort failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "FilterNapi SetDistort failed, is not system app");
+        return nullptr;
+    }
     const size_t requireArgc = NUM_1;
     size_t realArgc = NUM_1;
     napi_value result = nullptr;
@@ -1222,6 +1252,12 @@ napi_value FilterNapi::SetHDRBrightnessRatio(napi_env env, napi_callback_info in
 
 napi_value FilterNapi::SetMaskTransition(napi_env env, napi_callback_info info)
 {
+    if (!UIEffectNapiUtils::IsSystemApp()) {
+        FILTER_LOG_E("SetMaskTransition failed");
+        napi_throw_error(env, std::to_string(ERR_NOT_SYSTEM_APP).c_str(),
+            "FilterNapi transition failed, is not system app");
+        return nullptr;
+    }
     static const size_t maxArgc = NUM_3;
     static const size_t minArgc = NUM_1;
     size_t realArgc = maxArgc;
