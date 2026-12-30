@@ -97,7 +97,7 @@ constexpr int32_t PERF_LEVEL_3_REQUESTED_CODE = 10015;
 #ifdef USE_VIDEO_PROCESSING_ENGINE
 constexpr float MIN_BRIGHTNESS_RATIO = 0.000001f;
 
-float CalcDisplayNits(float& tmoNits, float brightnessRatio)
+float CalcDisplayNits(float tmoNits, float brightnessRatio)
 {
     static std::atomic_bool invalidBrightnessRatioLogged = false;
     if (!std::isfinite(brightnessRatio) || brightnessRatio < MIN_BRIGHTNESS_RATIO) {
@@ -105,13 +105,6 @@ float CalcDisplayNits(float& tmoNits, float brightnessRatio)
             RS_LOGE("RSUniRenderUtil::CalcDisplayNits invalid brightnessRatio:%{public}f", brightnessRatio);
         }
         brightnessRatio = 1.0f;
-    }
-    static std::atomic_bool invalidTmoNitsLogged = false;
-    if (!std::isfinite(tmoNits) || tmoNits < 0.0f) {
-        if (!invalidTmoNitsLogged.exchange(true)) {
-            RS_LOGW("RSUniRenderUtil::CalcDisplayNits invalid tmoNits:%{public}f", tmoNits);
-        }
-        tmoNits = DEFAULT_SCREEN_LIGHT_NITS;
     }
     float brightnessScale = std::pow(brightnessRatio, GAMMA2_2);
     // brightnessRatio is finite and positive after the check above, so brightnessScale cannot be non-positive.
