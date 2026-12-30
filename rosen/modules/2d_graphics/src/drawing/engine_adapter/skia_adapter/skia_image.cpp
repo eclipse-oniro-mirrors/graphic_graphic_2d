@@ -539,6 +539,11 @@ bool SkiaImage::IsTextureBacked() const
     return (skiaImage_ == nullptr) ? false : skiaImage_->isTextureBacked();
 }
 
+bool SkiaImage::IsRendering() const
+{
+    return false;
+}
+
 bool SkiaImage::ScalePixels(const Bitmap& bitmap, const SamplingOptions& sampling, bool allowCachingHint) const
 {
     const auto& skBitmap = bitmap.GetImpl<SkiaBitmap>()->ExportSkiaBitmap();

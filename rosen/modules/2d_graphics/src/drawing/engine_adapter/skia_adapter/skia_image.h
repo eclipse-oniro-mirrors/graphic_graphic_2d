@@ -97,6 +97,7 @@ public:
     bool ReadPixels(const ImageInfo& dstInfo, void* dstPixels, size_t dstRowBytes,
                     int32_t srcX, int32_t srcY) const override;
     bool IsTextureBacked() const override;
+    bool IsRendering() const override;
 
     bool ScalePixels(const Bitmap& bitmap, const SamplingOptions& sampling,
         bool allowCachingHint = true) const override;

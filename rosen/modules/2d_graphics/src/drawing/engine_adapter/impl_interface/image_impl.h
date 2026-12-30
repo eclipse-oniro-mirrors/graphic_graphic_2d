@@ -89,6 +89,7 @@ public:
     virtual bool ReadPixels(const ImageInfo& dstInfo, void* dstPixels, size_t dstRowBytes,
                             int32_t srcX, int32_t srcY) const = 0;
     virtual bool IsTextureBacked() const = 0;
+    virtual bool IsRendering() const = 0;
     virtual bool ScalePixels(const Bitmap& bitmap, const SamplingOptions& sampling,
         bool allowCachingHint = true) const = 0;
     virtual std::shared_ptr<Data> EncodeToData(EncodedImageFormat encodedImageFormat, int quality) const = 0;
