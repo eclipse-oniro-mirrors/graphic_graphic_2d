@@ -251,7 +251,7 @@ void RSModifier::AttachPropertyInner(RSPropertyType type, const std::shared_ptr<
         node->SetDrawNode();
         node->SetDrawNodeType(DrawNodeType::DrawPropertyType);
     }
-    auto shouldSetOption = node->motionPathOption_ != nullptr && property->IsPathAnimatable();
+    auto shouldSetOption = (node->motionPathOption_ != nullptr && property->IsPathAnimatable());
     if (shouldSetOption) {
         property->SetMotionPathOption(node->motionPathOption_);
     }
@@ -312,7 +312,7 @@ void RSModifier::OnAttach(RSNode& node)
     }
     auto weakPtr = weak_from_this();
     for (auto& [_, property] : properties_) {
-        auto shouldSetOption = node.motionPathOption_ != nullptr && property->IsPathAnimatable();
+        auto shouldSetOption = (node.motionPathOption_ != nullptr && property->IsPathAnimatable());
         if (shouldSetOption) {
             property->SetMotionPathOption(node.motionPathOption_);
         }
