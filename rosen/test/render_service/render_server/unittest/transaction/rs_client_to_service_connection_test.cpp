@@ -103,6 +103,23 @@ void RSClientToServiceConnectionTest::TearDown()
 }
 
 /**
+ * @tc.name: IsVSyncScreenValid_SingleInstance
+ * @tc.desc: Allow the default route but reject an unknown explicit screen in single-instance mode.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, IsVSyncScreenValid_SingleInstance, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+    constexpr ScreenId unknownScreenId = 38;
+    EXPECT_TRUE(g_conn->IsVSyncScreenValid(INVALID_SCREEN_ID));
+    EXPECT_FALSE(g_conn->IsVSyncScreenValid(unknownScreenId));
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
  * @tc.name: SetUifirstScale_NullRenderProcessManagerAgent
  * @tc.desc: Test SetUifirstScale when renderProcessManagerAgent is null
  * @tc.type: FUNC

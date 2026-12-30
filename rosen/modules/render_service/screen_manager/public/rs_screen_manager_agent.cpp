@@ -895,5 +895,33 @@ int32_t RSScreenManagerAgent::RemoveVirtualScreenSurface(ScreenId id, const std:
     }
     return screenManager_->RemoveVirtualScreenSurface(id, surfaces);
 }
+
+int32_t RSScreenManagerAgent::EnterLiveDirectMode(
+    ScreenId screenId, const RSLiveDirectConfig& param, sptr<Surface>& producerSurface)
+{
+    if (!screenManager_) {
+        RS_LOGW("%{public}s screenManager_ is nullptr", __func__);
+        return StatusCode::SCREEN_NOT_FOUND;
+    }
+    return screenManager_->EnterLiveDirectMode(screenId, param, producerSurface);
+}
+
+int32_t RSScreenManagerAgent::ExitLiveDirectMode(ScreenId screenId)
+{
+    if (!screenManager_) {
+        RS_LOGW("%{public}s screenManager_ is nullptr", __func__);
+        return StatusCode::SCREEN_NOT_FOUND;
+    }
+    return screenManager_->ExitLiveDirectMode(screenId);
+}
+
+int32_t RSScreenManagerAgent::SetLiveDirectRotation(ScreenId screenId, ScreenRotation rotation)
+{
+    if (!screenManager_) {
+        RS_LOGW("%{public}s screenManager_ is nullptr", __func__);
+        return StatusCode::SCREEN_NOT_FOUND;
+    }
+    return screenManager_->SetLiveDirectRotation(screenId, rotation);
+}
 } // namespace Rosen
 } // namespace OHOS

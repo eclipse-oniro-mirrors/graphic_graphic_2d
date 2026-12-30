@@ -181,4 +181,64 @@ HWTEST_F(VSyncControllerTest, GetPhaseOffset, Function | MediumTest | Level2)
     // 2700000 = 2.7ms , standard phase offset time
     ASSERT_EQ(offset, 2700000);
 }
+
+/*
+ * Function: SetEnable_NullGenerator
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetEnable returns NULLPTR when generator is null
+ */
+HWTEST_F(VSyncControllerTest, SetEnable_NullGenerator, Function | MediumTest | Level2)
+{
+    auto controller = new VSyncController(nullptr, 0);
+    bool flag = false;
+    ASSERT_EQ(controller->SetEnable(true, flag), VSYNC_ERROR_NULLPTR);
+    delete controller;
 }
+
+/*
+ * Function: SetPhaseOffset_NullGenerator
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetPhaseOffset returns NULLPTR when generator is null
+ */
+HWTEST_F(VSyncControllerTest, SetPhaseOffset_NullGenerator, Function | MediumTest | Level2)
+{
+    auto controller = new VSyncController(nullptr, 0);
+    ASSERT_EQ(controller->SetPhaseOffset(1000), VSYNC_ERROR_NULLPTR);
+    delete controller;
+}
+
+/*
+ * Function: OnVSyncEvent_NullCallback
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnVSyncEvent with no callback does not crash
+ */
+HWTEST_F(VSyncControllerTest, OnVSyncEvent_NullCallback, Function | MediumTest | Level2)
+{
+    auto controller = new VSyncController(vsyncGenerator_, 0);
+    controller->OnVSyncEvent(0, 16666666, 60, VSYNC_MODE_LTPO, 60);
+    ASSERT_EQ(controller->GetPhaseOffset(), 0);
+    delete controller;
+}
+
+/*
+ * Function: OnConnsRefreshRateChanged_NullCallback
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnConnsRefreshRateChanged with no callback does not crash
+ */
+HWTEST_F(VSyncControllerTest, OnConnsRefreshRateChanged_NullCallback, Function | MediumTest | Level2)
+{
+    auto controller = new VSyncController(vsyncGenerator_, 0);
+    std::vector<std::pair<uint64_t, uint32_t>> refreshRates;
+    controller->OnConnsRefreshRateChanged(refreshRates);
+    ASSERT_EQ(controller->GetPhaseOffset(), 0);
+    delete controller;
+}
+} // namespace OHOS::Rosen

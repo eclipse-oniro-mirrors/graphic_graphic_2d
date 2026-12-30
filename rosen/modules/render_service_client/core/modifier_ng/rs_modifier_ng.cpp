@@ -190,7 +190,6 @@ static const std::unordered_map<RSPropertyType, ThresholdType> g_propertyTypeToT
     { RSPropertyType::COLOR_PICKER_INTERVAL, ThresholdType::ZERO },
     { RSPropertyType::COLOR_PICKER_NOTIFY_THRESHOLD, ThresholdType::ZERO },
     { RSPropertyType::COLOR_ADAPTIVE, ThresholdType::ZERO },
-    { RSPropertyType::MARK_REAL_SIZE_DIRTY, ThresholdType::ZERO },
     { RSPropertyType::CHILDREN, ThresholdType::DEFAULT }
 };
 

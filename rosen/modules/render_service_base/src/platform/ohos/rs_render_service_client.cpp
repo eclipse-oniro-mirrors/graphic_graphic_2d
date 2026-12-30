@@ -211,6 +211,26 @@ std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
     return std::make_shared<VSyncReceiver>(conn, token->AsObject(), looper, name);
 }
 
+std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
+    const std::string& name,
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+    const VSyncConnParam& param)
+{
+    ROSEN_LOGD("RSRenderServiceClient::CreateVSyncReceiver with param Start");
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        return nullptr;
+    }
+    sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
+    sptr<IVSyncConnection> conn = nullptr;
+    clientToService->CreateVSyncConnection(conn, name, token, param);
+    if (conn == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::CreateVSyncReceiver with param Failed");
+        return nullptr;
+    }
+    return std::make_shared<VSyncReceiver>(conn, token->AsObject(), looper, name);
+}
+
 sptr<IRemoteObject> RSRenderServiceClient::GetConnectToRenderToken(ScreenId screenId)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
@@ -495,6 +515,37 @@ void RSRenderServiceClient::RemoveVirtualScreen(ScreenId id)
     }
 
     clientToService->RemoveVirtualScreen(id);
+}
+
+int32_t RSRenderServiceClient::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
+        return RENDER_SERVICE_NULL;
+    }
+    return clientToService->EnterLiveDirectMode(id, config, producerSurface);
+}
+
+int32_t RSRenderServiceClient::ExitLiveDirectMode(ScreenId id)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
+        return RENDER_SERVICE_NULL;
+    }
+    return clientToService->ExitLiveDirectMode(id);
+}
+
+int32_t RSRenderServiceClient::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
+        return RENDER_SERVICE_NULL;
+    }
+    return clientToService->SetLiveDirectRotation(id, rotation);
 }
 
 class CustomScreenChangeCallback : public RSScreenChangeCallbackStub

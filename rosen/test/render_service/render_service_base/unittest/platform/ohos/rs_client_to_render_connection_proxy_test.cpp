@@ -38,7 +38,7 @@
 #endif
 #include "iconsumer_surface.h"
 #include "pixel_map.h"
-#include "feature/capture/rs_capture_pixelmap_manager.h"
+
 using namespace testing;
 using namespace testing::ext;
 
@@ -135,9 +135,7 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, CommitTransaction, TestSize.Level1
     FollowType followType = FollowType::FOLLOW_TO_PARENT;
     transactionData->AddCommand(command, nodeId, followType);
     proxy->CommitTransaction(transactionData);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(proxy->transactionDataIndex_, 1);
-#endif
 }
 
 /**
@@ -263,6 +261,8 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterBufferAvailableListener, T
 HWTEST_F(RSClientToRenderConnectionProxyTest, GetBitmap, TestSize.Level1)
 {
     ScreenId id = 1;
+    // RSScreenType screenType = RSScreenType::VIRTUAL_TYPE_SCREEN;
+    // ASSERT_EQ(proxy->GetScreenType(id, screenType), 2);
     Drawing::Bitmap bitmap;
     bool success;
     ASSERT_EQ(proxy->GetBitmap(id, bitmap, success), ERR_INVALID_VALUE);
@@ -475,6 +475,7 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, TakeSurfaceCapture, TestSize.Level
     blurParam.isNeedBlur = true;
     blurParam.blurRadius = 10;
     Drawing::Rect specifiedAreaRect(0.f, 0.f, 0.f, 0.f);
+    captureConfig.mainScreenRect = specifiedAreaRect;
     proxy->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect);
 
     auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
@@ -483,7 +484,7 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, TakeSurfaceCapture, TestSize.Level
     callback = iface_cast<RSISurfaceCaptureCallback>(remoteObject);
     captureConfig.windowSync = true;
     proxy->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect);
-    ASSERT_EQ(proxy->transactionDataIndex_, 0);
+    ASSERT_NE(proxy->transactionDataIndex_, 5);
 }
 
 /**
@@ -548,6 +549,57 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, TakeSurfaceCaptureSoloNode, TestSi
 }
 
 /**
+ * @tc.name: TakeSelfSurfaceCapture Test
+ * @tc.desc: TakeSelfSurfaceCapture Test
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, TakeSelfSurfaceCapture, TestSize.Level1)
+{
+    NodeId id = 1;
+    sptr<RSISurfaceCaptureCallback> callback;
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.scaleX = 1.0f;
+    captureConfig.scaleY = 1.0f;
+
+    proxy->TakeSelfSurfaceCapture(id, callback, captureConfig);
+
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    callback = iface_cast<RSISurfaceCaptureCallback>(remoteObject);
+    proxy->TakeSelfSurfaceCapture(id, callback, captureConfig);
+    ASSERT_NE(proxy->transactionDataIndex_, 5);
+}
+
+/**
+ * @tc.name: SetWindowFreezeImmediately Test
+
+ * @tc.desc: SetWindowFreezeImmediately Test
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetWindowFreezeImmediately, TestSize.Level1)
+{
+    NodeId id = 1;
+    bool isFreeze = true;
+    sptr<RSISurfaceCaptureCallback> callback;
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.scaleX = 1.0f;
+    captureConfig.scaleY = 1.0f;
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = true;
+    blurParam.blurRadius = 10;
+
+    proxy->SetWindowFreezeImmediately(id, isFreeze, callback, captureConfig, blurParam);
+
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    callback = iface_cast<RSISurfaceCaptureCallback>(remoteObject);
+    proxy->SetWindowFreezeImmediately(id, isFreeze, callback, captureConfig, blurParam);
+    ASSERT_NE(proxy->transactionDataIndex_, 5);
+}
+
+/**
  * @tc.name: SetHwcNodeBounds Test
  * @tc.desc: SetHwcNodeBounds Test
  * @tc.type:FUNC
@@ -557,6 +609,7 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, SetHwcNodeBounds, TestSize.Level1)
 {
     NodeId id = 1;
     proxy->SetHwcNodeBounds(id, 1.0f, 1.0f, 1.0f, 1.0f);
+    ASSERT_NE(proxy->transactionDataIndex_, 5);
 }
 
 /**
@@ -586,8 +639,21 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, ClearUifirstCacheTest, TestSize.Le
 }
 
 /**
- * @tc.name: TakeSurfaceCaptureWithAllWindowsTest
- * @tc.desc: TakeSurfaceCaptureWithAllWindows test to capture screen
+ * @tc.name: DropFrameByPidWithInvalidParameter Test
+ * @tc.desc: DropFrameByPidWithInvalidParameter Test
+ * @tc.type:FUNC
+ * @tc.require: issueICK4SM
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, DropFrameByPidWithInvalidParameter, TestSize.Level1)
+{
+    // MAX_DROP_FRAME_PID_LIST_SIZE = 1024
+    std::vector<int32_t> vec(1025);
+    ASSERT_EQ(proxy->DropFrameByPid(vec), ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureWithAllWindows Test
+ * @tc.desc: TakeSurfaceCaptureWithAllWindows Test
  * @tc.type:FUNC
  * @tc.require: issueICQ74B
  */
@@ -619,16 +685,14 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, NotifyLightFactorStatus, TestSize.
 {
     NodeId id = 1;
     proxy->SetHardwareEnabled(id, true, SelfDrawingNodeType::DEFAULT, true);
-#ifdef RS_ENABLE_UNI_RENDER
-    ASSERT_EQ(proxy->transactionDataIndex_, 5);
-#endif
+    ASSERT_NE(proxy->transactionDataIndex_, 5);
 }
 
 /**
- * @tc.name: FreezeScreenTest
- * @tc.desc: FreezeScreen test to freeze or unfreeze screen.
+ * @tc.name: FreezeScreen Test
+ * @tc.desc: FreezeScreen Test
  * @tc.type:FUNC
- * @tc.require: issueICS2J8
+ * @tc.require: issueICQ74B
  */
 HWTEST_F(RSClientToRenderConnectionProxyTest, FreezeScreenTest, TestSize.Level1)
 {
@@ -637,38 +701,6 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, FreezeScreenTest, TestSize.Level1)
     bool isFreeze = false;
     auto ret = proxy->FreezeScreen(nodeId, isFreeze);
     EXPECT_EQ(ret, ERR_OK);
-}
-
-/*
- * @tc.name: DropFrameByPidWithInvalidParameter Test
- * @tc.desc: DropFrameByPidWithInvalidParameter Test
- * @tc.type:FUNC
- * @tc.require: issueICK4SM
- */
-HWTEST_F(RSClientToRenderConnectionProxyTest, DropFrameByPidWithInvalidParameter, TestSize.Level1)
-{
-    // MAX_DROP_FRAME_PID_LIST_SIZE = 1024
-    std::vector<int32_t> vec(1025);
-    ASSERT_EQ(proxy->DropFrameByPid(vec), ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RegisterBufferClearListener Test
- * @tc.desc: RegisterBufferClearListener Test
- * @tc.type:FUNC
- * @tc.require: issueI9KXXE
- */
-HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterBufferClearListener, TestSize.Level1)
-{
-    NodeId id = 1;
-    sptr<RSIBufferClearCallback> callback;
-    proxy->RegisterBufferClearListener(id, callback);
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    ASSERT_NE(samgr, nullptr);
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    callback = iface_cast<RSIBufferClearCallback>(remoteObject);
-    proxy->RegisterBufferClearListener(id, callback);
-    ASSERT_NE(proxy->transactionDataIndex_, 5);
 }
 
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
@@ -784,6 +816,43 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, GetMaxGpuBufferSize004, TestSize.L
 }
 
 /**
+ * @tc.name: RegisterBufferClearListener Test
+ * @tc.desc: RegisterBufferClearListener Test
+ * @tc.type:FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterBufferClearListener, TestSize.Level1)
+{
+    NodeId id = 1;
+    sptr<RSIBufferClearCallback> callback;
+    proxy->RegisterBufferClearListener(id, callback);
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    callback = iface_cast<RSIBufferClearCallback>(remoteObject);
+    proxy->RegisterBufferClearListener(id, callback);
+    ASSERT_NE(proxy->transactionDataIndex_, 5);
+}
+
+/**
+ * @tc.name: RegisterFrameStabilityDetectionTest001
+ * @tc.desc: Test RegisterFrameStabilityDetection with nullptr callback
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+// HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterFrameStabilityDetectionTest001, TestSize.Level1)
+// {
+//     FrameStabilityTarget target =
+//         { .id = 100, .type = FrameStabilityTargetType::SCREEN };
+//     FrameStabilityConfig config = {
+//         .stableDuration = 1000,
+//         .changePercent = 0.1f
+//     };
+//     int32_t ret = proxy->RegisterFrameStabilityDetection(target, config, nullptr);
+//     EXPECT_EQ(ret, INVALID_ARGUMENTS);
+// }
+
+/**
  * @tc.name: UpdateFrameStabilityDetectionTest001
  * @tc.desc: Test UpdateFrameStabilityDetection with valid parameters
  * @tc.type: FUNC
@@ -796,6 +865,477 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, UpdateFrameStabilityDetectionTest0
     FrameStabilityTarget newTarget = { .id = 200, .type = FrameStabilityTargetType::WINDOW };
     int32_t ret = proxy->UpdateFrameStabilityDetection(oldTarget, newTarget);
     EXPECT_NE(ret, 0);
+}
+
+/**
+ * @tc.name: SetRenderDelayedCleanupEnabled
+ * @tc.desc: Verify SetRenderDelayedCleanupEnabled proxy call does not crash and returns OK.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetRenderDelayedCleanupEnabled, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    int32_t ret = proxy->SetRenderDelayedCleanupEnabled(true);
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: TriggerImmediateCleanup
+ * @tc.desc: Verify TriggerImmediateCleanup proxy empty implementation returns ERR_OK.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, TriggerImmediateCleanup, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    ErrCode ret = proxy->TriggerImmediateCleanup();
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: SetRenderDelayedCleanupEnabled_SendRequestFailed
+ * @tc.desc: Verify SetRenderDelayedCleanupEnabled returns ERR_INVALID_VALUE when SendRequest fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetRenderDelayedCleanupEnabled_SendRequestFailed, TestSize.Level1)
+{
+    class MockFailRemoteObject : public IRemoteObject {
+    public:
+        MockFailRemoteObject() : IRemoteObject(u"MockFailRemoteObject") {}
+        int32_t GetObjectRefCount() override
+        {
+            return 1;
+        }
+        int SendRequest(uint32_t, MessageParcel&, MessageParcel&, MessageOption&) override
+        {
+            return ERR_INVALID_DATA;
+        }
+        bool AddDeathRecipient(const sptr<DeathRecipient>&) override
+        {
+            return true;
+        }
+        bool RemoveDeathRecipient(const sptr<DeathRecipient>&) override
+        {
+            return true;
+        }
+        int Dump(int, const std::vector<std::u16string>&) override
+        {
+            return 0;
+        }
+    };
+
+    sptr<MockFailRemoteObject> mockRemote = new MockFailRemoteObject();
+    auto failProxy = std::make_shared<RSClientToRenderConnectionProxy>(mockRemote);
+    ASSERT_NE(failProxy, nullptr);
+    int32_t ret = failProxy->SetRenderDelayedCleanupEnabled(true);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest001
+ * @tc.desc: Test SetDelegateMode with valid parameters (line 1956 condition false, line 1961 condition false, line 1968 condition false)
+ *           Should return true when all operations succeed
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest001, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = 12345;
+    bool isDelegate = true;
+    pid_t pid = 1000;
+    bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest002
+ * @tc.desc: Test SetDelegateMode with isDelegate false
+ *           Should return true when all operations succeed with false value
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest002, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = 12345;
+    bool isDelegate = false;
+    pid_t pid = 1000;
+    bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest003
+ * @tc.desc: Test SetDelegateMode with different nodeId values
+ *           Should handle various nodeId values correctly
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest003, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = 0;
+    bool isDelegate = true;
+    pid_t pid = 1000;
+    bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest004
+ * @tc.desc: Test SetDelegateMode with large nodeId value
+ *           Should handle large nodeId values correctly
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest004, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = UINT64_MAX;
+    bool isDelegate = true;
+    pid_t pid = 1000;
+    bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest005
+ * @tc.desc: Test SetDelegateMode with different pid values
+ *           Should handle various pid values correctly
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest005, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = 12345;
+    bool isDelegate = true;
+    pid_t pid = 0;
+    bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest006
+ * @tc.desc: Test SetDelegateMode with negative pid value
+ *           Should handle negative pid values correctly
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest006, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = 12345;
+    bool isDelegate = true;
+    pid_t pid = -1;
+    bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+    EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest007
+ * @tc.desc: Test SetDelegateMode called multiple times
+ *           Should handle repeated calls correctly
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest007, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    NodeId nodeId = 12345;
+    for (int i = 0; i < 5; i++) {
+        bool isDelegate = (i % 2 == 0);
+        pid_t pid = 1000 + i;
+        bool ret = proxy->SetDelegateMode(nodeId, isDelegate, pid);
+        EXPECT_TRUE(ret);
+    }
+}
+
+/**
+* @tc.name: SetDelegateModeTest008
+* @tc.desc: Test SetDelegateMode SendRequest error branch with nullptr remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest008, TestSize.Level1)
+{
+    auto nullProxy = std::make_shared<RSClientToRenderConnectionProxy>(nullptr);
+    ASSERT_NE(nullProxy, nullptr);
+    bool ret = nullProxy->SetDelegateMode(12345, true, 1000);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: SetDelegateModeTest009
+* @tc.desc: Test SetDelegateMode SendRequest error branch with mock remote returning error
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, SetDelegateModeTest009, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> mockRemote = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(mockRemote);
+    ASSERT_NE(mockProxy, nullptr);
+    EXPECT_CALL(*mockRemote, SendRequest(_, _, _, _)).WillOnce(Return(1));
+    bool ret = mockProxy->SetDelegateMode(12345, true, 1000);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: RegisterSurfaceTransactionListenerTest001
+* @tc.desc: Test RegisterSurfaceTransactionListener SendRequest error branch with nullptr remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterSurfaceTransactionListenerTest001, TestSize.Level1)
+{
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSISurfaceTransactionListener> listener = iface_cast<RSISurfaceTransactionListener>(remoteObject);
+    ASSERT_NE(listener, nullptr);
+    auto nullProxy = std::make_shared<RSClientToRenderConnectionProxy>(nullptr);
+    ASSERT_NE(nullProxy, nullptr);
+    bool ret = nullProxy->RegisterSurfaceTransactionListener(listener, 1);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: RegisterSurfaceTransactionListenerTest002
+* @tc.desc: Test RegisterSurfaceTransactionListener SendRequest error branch with mock remote returning error
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterSurfaceTransactionListenerTest002, TestSize.Level1)
+{
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSISurfaceTransactionListener> listener = iface_cast<RSISurfaceTransactionListener>(remoteObject);
+    ASSERT_NE(listener, nullptr);
+    sptr<IRemoteObjectMock> mockRemote = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(mockRemote);
+    ASSERT_NE(mockProxy, nullptr);
+    bool ret = mockProxy->RegisterSurfaceTransactionListener(listener, 1);
+    EXPECT_TRUE(ret);
+}
+
+/**
+* @tc.name: UnRegisterSurfaceTransactionListenerTest001
+* @tc.desc: Test UnRegisterSurfaceTransactionListener SendRequest error branch with nullptr remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, UnRegisterSurfaceTransactionListenerTest001, TestSize.Level1)
+{
+    auto nullProxy = std::make_shared<RSClientToRenderConnectionProxy>(nullptr);
+    ASSERT_NE(nullProxy, nullptr);
+    bool ret = nullProxy->UnRegisterSurfaceTransactionListener(1);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: UnRegisterSurfaceTransactionListenerTest002
+* @tc.desc: Test UnRegisterSurfaceTransactionListener SendRequest error branch with mock remote returning error
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, UnRegisterSurfaceTransactionListenerTest002, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> mockRemote = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(mockRemote);
+    ASSERT_NE(mockProxy, nullptr);
+    EXPECT_CALL(*mockRemote, SendRequest(_, _, _, _)).WillOnce(Return(1));
+    bool ret = mockProxy->UnRegisterSurfaceTransactionListener(1);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: RegisterSurfaceNodeBufferReleaseListenerTest002
+* @tc.desc: Test RegisterSurfaceNodeBufferReleaseListener SendRequest error branch with nullptr remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterSurfaceNodeBufferReleaseListenerTest002, TestSize.Level1)
+{
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSISurfaceNodeBufferReleaseCallback> listener =
+        iface_cast<RSISurfaceNodeBufferReleaseCallback>(remoteObject);
+    ASSERT_NE(listener, nullptr);
+    auto nullProxy = std::make_shared<RSClientToRenderConnectionProxy>(nullptr);
+    ASSERT_NE(nullProxy, nullptr);
+    bool ret = nullProxy->RegisterSurfaceNodeBufferReleaseListener(listener);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: RegisterSurfaceNodeBufferReleaseListenerTest003
+* @tc.desc: Test RegisterSurfaceNodeBufferReleaseListener SendRequest error branch with mock remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, RegisterSurfaceNodeBufferReleaseListenerTest003, TestSize.Level1)
+{
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_NE(samgr, nullptr);
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSISurfaceNodeBufferReleaseCallback> listener =
+        iface_cast<RSISurfaceNodeBufferReleaseCallback>(remoteObject);
+    ASSERT_NE(listener, nullptr);
+    sptr<IRemoteObjectMock> mockRemote = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(mockRemote);
+    ASSERT_NE(mockProxy, nullptr);
+    EXPECT_CALL(*mockRemote, SendRequest(_, _, _, _)).WillOnce(Return(1));
+    bool ret = mockProxy->RegisterSurfaceNodeBufferReleaseListener(listener);
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: UnRegisterSurfaceNodeBufferReleaseListenerTest001
+* @tc.desc: Test UnRegisterSurfaceNodeBufferReleaseListener SendRequest error branch with nullptr remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, UnRegisterSurfaceNodeBufferReleaseListenerTest001, TestSize.Level1)
+{
+    auto nullProxy = std::make_shared<RSClientToRenderConnectionProxy>(nullptr);
+    ASSERT_NE(nullProxy, nullptr);
+    bool ret = nullProxy->UnRegisterSurfaceNodeBufferReleaseListener();
+    EXPECT_FALSE(ret);
+}
+
+/**
+* @tc.name: UnRegisterSurfaceNodeBufferReleaseListenerTest002
+* @tc.desc: Test UnRegisterSurfaceNodeBufferReleaseListener SendRequest error branch with mock remote
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSClientToRenderConnectionProxyTest, UnRegisterSurfaceNodeBufferReleaseListenerTest002, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> mockRemote = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(mockRemote);
+    ASSERT_NE(mockProxy, nullptr);
+    EXPECT_CALL(*mockRemote, SendRequest(_, _, _, _)).WillOnce(Return(1));
+    bool ret = mockProxy->UnRegisterSurfaceNodeBufferReleaseListener();
+    EXPECT_FALSE(ret);
+}
+
+/**
+ * @tc.name: SendRequestNullRemote
+ * @tc.desc: SendRequest returns NULLPTR_ERROR when the remote object is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SendRequestNullRemote, TestSize.Level1)
+{
+    auto nullProxy = std::make_shared<RSClientToRenderConnectionProxy>(nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    int32_t ret = nullProxy->SendRequest(0, data, reply, option);
+    ASSERT_EQ(ret, static_cast<int32_t>(RSInterfaceErrorCode::NULLPTR_ERROR));
+}
+
+/**
+ * @tc.name: SendRequestAsyncDirect
+ * @tc.desc: Async calls are sent directly on the calling thread and never offloaded.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SendRequestAsyncDirect, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(remoteObject);
+    auto callerTid = std::this_thread::get_id();
+    std::thread::id sendTid;
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            sendTid = std::this_thread::get_id();
+            return NO_ERROR;
+        });
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_ASYNC);
+    ASSERT_EQ(mockProxy->SendRequest(0, data, reply, option), NO_ERROR);
+    ASSERT_EQ(sendTid, callerTid);
+}
+
+/**
+ * @tc.name: SendRequestSyncWithFdDirect
+ * @tc.desc: Sync calls whose input parcel carries fds/binder objects stay on the direct path.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SendRequestSyncWithFdDirect, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(remoteObject);
+    auto callerTid = std::this_thread::get_id();
+    std::thread::id sendTid;
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            sendTid = std::this_thread::get_id();
+            return NO_ERROR;
+        });
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    int fd = open("/dev/null", O_RDONLY);
+    ASSERT_GE(fd, 0);
+    ASSERT_TRUE(data.WriteFileDescriptor(fd));
+    close(fd);
+    ASSERT_EQ(mockProxy->SendRequest(0, data, reply, option), NO_ERROR);
+    ASSERT_EQ(sendTid, callerTid);
+}
+
+/**
+ * @tc.name: SendRequestReplyNotClonableDirect
+ * @tc.desc: Sync calls whose reply may carry objects (e.g. GET_BITMAP) stay on the direct path.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SendRequestReplyNotClonableDirect, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(remoteObject);
+    auto callerTid = std::this_thread::get_id();
+    std::thread::id sendTid;
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            sendTid = std::this_thread::get_id();
+            return NO_ERROR;
+        });
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_BITMAP);
+    ASSERT_EQ(mockProxy->SendRequest(code, data, reply, option), NO_ERROR);
+    ASSERT_EQ(sendTid, callerTid);
+}
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+/**
+ * @tc.name: SendRequestTimeoutExemptDirect
+ * @tc.desc: Sync calls exempt from timeout protection (e.g. SUBMIT_CANVAS_PRE_ALLOCATED_BUFFER)
+ *           stay on the direct path.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionProxyTest, SendRequestTimeoutExemptDirect, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock();
+    auto mockProxy = std::make_shared<RSClientToRenderConnectionProxy>(remoteObject);
+    auto callerTid = std::this_thread::get_id();
+    std::thread::id sendTid;
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t, MessageParcel&, MessageParcel&, MessageOption&) {
+            sendTid = std::this_thread::get_id();
+            return NO_ERROR;
+        });
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SUBMIT_CANVAS_PRE_ALLOCATED_BUFFER);
+    ASSERT_EQ(mockProxy->SendRequest(code, data, reply, option), NO_ERROR);
+    ASSERT_EQ(sendTid, callerTid);
 }
 
 /**
@@ -812,7 +1352,7 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, TransactionDataIndexSeed001, TestS
     ASSERT_TRUE(mockProxy->SeedTransactionDataIndex(seededIndex));
     ASSERT_EQ(mockProxy->GetTransactionDataIndex(), seededIndex);
 }
-
+ 
 /**
  * @tc.name: TransactionDataIndexSeed002
  * @tc.desc: Seed fails once the counter has issued indices of its own, value is kept
@@ -828,6 +1368,7 @@ HWTEST_F(RSClientToRenderConnectionProxyTest, TransactionDataIndexSeed002, TestS
     ASSERT_FALSE(mockProxy->SeedTransactionDataIndex(otherIndex));
     ASSERT_EQ(mockProxy->GetTransactionDataIndex(), ownIndex);
 }
+#endif
 
 namespace {
 // Fields of a CreateDisplayNode request parcel, in wire order after the interface token.

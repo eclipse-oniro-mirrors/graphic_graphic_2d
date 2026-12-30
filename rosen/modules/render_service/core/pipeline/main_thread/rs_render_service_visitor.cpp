@@ -207,7 +207,7 @@ void RSRenderServiceVisitor::PrepareSurfaceRenderNode(RSSurfaceRenderNode& node)
     node.PrepareRenderBeforeChildren(*canvas_);
     PrepareChildren(node);
     node.PrepareRenderAfterChildren(*canvas_);
-    
+
     if (curScreenNode_) {
         StoreSurfaceNodeAttrsToScreenNode(*curScreenNode_, node);
     }
@@ -219,7 +219,7 @@ void RSRenderServiceVisitor::ProcessSurfaceRenderNode(RSSurfaceRenderNode& node)
         RS_LOGE("ProcessSurfaceRenderNode processor is nullptr");
         return;
     }
-   
+
     if (curScreenNode_) {
         RestoreSurfaceNodeAttrsFromScreenNode(*curScreenNode_, node);
         const auto& screenProperty = curScreenNode_->GetScreenProperty();

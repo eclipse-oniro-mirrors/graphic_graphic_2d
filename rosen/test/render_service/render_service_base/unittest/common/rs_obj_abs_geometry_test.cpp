@@ -17,7 +17,6 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "platform/common/rs_system_properties.h"
 #include "utils/matrix.h"
-#include "drawing/engine_adapter/skia_adapter/skia_matrix.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -74,7 +73,8 @@ HWTEST_F(RSObjAbsGeometryTest, UpdateMatrix001, TestSize.Level1)
      * @tc.steps: step1. UpdateMatrix
      */
     auto rsObjAbsGeometry = std::make_shared<RSObjAbsGeometry>();
-    auto parent = nullptr;
+    const auto IdentityMatrix = Drawing::Matrix();
+    const Drawing::Matrix* parent = &IdentityMatrix;
     Quaternion quaternion;
     Drawing::Matrix contextMatrix;
     float x = 0.5f;
@@ -167,8 +167,8 @@ HWTEST_F(RSObjAbsGeometryTest, UpdateMatrix002, TestSize.Level1)
      * @tc.steps: step1. UpdateMatrix
      */
     auto rsObjAbsGeometry = std::make_shared<RSObjAbsGeometry>();
-    Drawing::Matrix matrix;
-    auto parent = &matrix;
+    const auto IdentityMatrix = Drawing::Matrix();
+    const Drawing::Matrix* parent = &IdentityMatrix;
     float offsetX = 0.f;
     float offsetY = 0.f;
     float x = 0.f;
@@ -870,14 +870,14 @@ HWTEST_F(RSObjAbsGeometryTest, UpdateAbsMatrix3DAdvancedTest008, TestSize.Level1
             678.053528f, 536.1180419f, 92.536613f, 2539.4436035f,
             11.823421f, 9.067585f, 1.857958f, 45.481251f,
             2.107348f, 1.666657f, 0.288878f, 7.887500f});
-    } else {
+    }
+    else {
         matrix44.SetMatrix44RowMajor(
             {86.466026f, 69.5442810f, 11.759384f, 313.943756f,
             678.053528f, 536.1179809f, 92.536613f, 2539.4438476f,
             11.823421f, 9.067585f, 1.857958f, 45.481251f,
             2.107348f, 1.666657f, 0.288878f, 7.887500f});
     }
-
     Drawing::Matrix expectedMatrix;
     expectedMatrix.Reset();
     expectedMatrix.PreConcat(matrix44);
@@ -1138,20 +1138,18 @@ HWTEST_F(RSObjAbsGeometryTest, MapRectWithoutRounding004, TestSize.Level1)
 
     RectF srcRect(srcRectLeft, srcRectTop, srcRectRight - srcRectLeft, srcRectBottom - srcRectTop);
     Drawing::Matrix matrix;
-    if (matrix.GetImpl<Drawing::SkiaMatrix>() == nullptr) {
-        matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_X, 1.f);
-        matrix.Set(Drawing::Matrix::SKEW_X, 1.f);
-        matrix.Set(Drawing::Matrix::SKEW_Y, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_Y, 1.f);
-        RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
-        EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
-        EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
-        EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
-        EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
-    }
+    matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_X, 1.f);
+    matrix.Set(Drawing::Matrix::SKEW_X, 1.f);
+    matrix.Set(Drawing::Matrix::SKEW_Y, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_Y, 1.f);
+    RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
+    EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
+    EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
+    EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
+    EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
 }
 
 /**
@@ -1173,20 +1171,18 @@ HWTEST_F(RSObjAbsGeometryTest, MapRectWithoutRounding005, TestSize.Level1)
 
     RectF srcRect(srcRectLeft, srcRectTop, srcRectRight - srcRectLeft, srcRectBottom - srcRectTop);
     Drawing::Matrix matrix;
-    if (matrix.GetImpl<Drawing::SkiaMatrix>() == nullptr) {
-        matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_X, -1.f);
-        matrix.Set(Drawing::Matrix::SKEW_X, 0.f);
-        matrix.Set(Drawing::Matrix::SKEW_Y, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_Y, 1.f);
-        RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
-        EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
-        EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
-        EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
-        EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
-    }
+    matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_X, -1.f);
+    matrix.Set(Drawing::Matrix::SKEW_X, 0.f);
+    matrix.Set(Drawing::Matrix::SKEW_Y, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_Y, 1.f);
+    RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
+    EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
+    EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
+    EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
+    EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
 }
 
 /**
@@ -1208,20 +1204,18 @@ HWTEST_F(RSObjAbsGeometryTest, MapRectWithoutRounding006, TestSize.Level1)
 
     RectF srcRect(srcRectLeft, srcRectTop, srcRectRight - srcRectLeft, srcRectBottom - srcRectTop);
     Drawing::Matrix matrix;
-    if (matrix.GetImpl<Drawing::SkiaMatrix>() == nullptr) {
-        matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_X, 1.f);
-        matrix.Set(Drawing::Matrix::SKEW_X, 0.f);
-        matrix.Set(Drawing::Matrix::SKEW_Y, 1.f);
-        matrix.Set(Drawing::Matrix::SCALE_Y, 1.f);
-        RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
-        EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
-        EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
-        EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
-        EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
-    }
+    matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_X, 1.f);
+    matrix.Set(Drawing::Matrix::SKEW_X, 0.f);
+    matrix.Set(Drawing::Matrix::SKEW_Y, 1.f);
+    matrix.Set(Drawing::Matrix::SCALE_Y, 1.f);
+    RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
+    EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
+    EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
+    EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
+    EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
 }
 
 /**
@@ -1243,20 +1237,18 @@ HWTEST_F(RSObjAbsGeometryTest, MapRectWithoutRounding007, TestSize.Level1)
 
     RectF srcRect(srcRectLeft, srcRectTop, srcRectRight - srcRectLeft, srcRectBottom - srcRectTop);
     Drawing::Matrix matrix;
-    if (matrix.GetImpl<Drawing::SkiaMatrix>() == nullptr) {
-        matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
-        matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_X, 1.f);
-        matrix.Set(Drawing::Matrix::SKEW_X, 0.f);
-        matrix.Set(Drawing::Matrix::SKEW_Y, 0.f);
-        matrix.Set(Drawing::Matrix::SCALE_Y, -1.f);
-        RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
-        EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
-        EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
-        EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
-        EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
-    }
+    matrix.Set(Drawing::Matrix::PERSP_0, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_1, 0.f);
+    matrix.Set(Drawing::Matrix::PERSP_2, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_X, 1.f);
+    matrix.Set(Drawing::Matrix::SKEW_X, 0.f);
+    matrix.Set(Drawing::Matrix::SKEW_Y, 0.f);
+    matrix.Set(Drawing::Matrix::SCALE_Y, -1.f);
+    RectF dstRect = RSObjAbsGeometry::MapRectWithoutRounding(srcRect, matrix);
+    EXPECT_FLOAT_EQ(dstRect.GetLeft(), expectDstRectLeft);
+    EXPECT_FLOAT_EQ(dstRect.GetTop(), expectDstRectTop);
+    EXPECT_FLOAT_EQ(dstRect.GetRight(), expectDstRectRight);
+    EXPECT_FLOAT_EQ(dstRect.GetBottom(), expectDstRectBottom);
 }
 
 /**

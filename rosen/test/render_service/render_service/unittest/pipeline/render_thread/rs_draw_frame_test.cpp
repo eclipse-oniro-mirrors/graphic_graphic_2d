@@ -140,6 +140,33 @@ HWTEST_F(RSDrawFrameTest, SyncTest002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SyncVirtualExpandThreadParamsTest
+ * @tc.desc: test Sync copies stagingRenderThreadParams_ to virtualExpandThreadParams_ when non-null,
+ *           and keeps virtualExpandThreadParams_ null when stagingRenderThreadParams_ is null
+ * @tc.type: FUNC
+ * @tc.require: issue27372
+ */
+HWTEST_F(RSDrawFrameTest, SyncVirtualExpandThreadParamsTest, TestSize.Level1)
+{
+    RSDrawFrame drawFrame_;
+    constexpr int64_t onVsyncStartTime = 12345;
+    constexpr uint64_t vsyncId = 678;
+
+    drawFrame_.Sync();
+    ASSERT_EQ(drawFrame_.virtualExpandThreadParams_, nullptr);
+
+    auto param = std::make_unique<RSRenderThreadParams>();
+    param->SetOnVsyncStartTime(onVsyncStartTime);
+    param->SetVsyncId(vsyncId);
+    drawFrame_.SetRenderThreadParams(param);
+    drawFrame_.Sync();
+
+    ASSERT_NE(drawFrame_.virtualExpandThreadParams_, nullptr);
+    ASSERT_EQ(drawFrame_.virtualExpandThreadParams_->GetOnVsyncStartTime(), onVsyncStartTime);
+    ASSERT_EQ(drawFrame_.virtualExpandThreadParams_->GetVsyncId(), vsyncId);
+}
+
+/**
  * @tc.name: UnlockMainThreadTest
  * @tc.desc: test UnlockMainThread
  * @tc.type: FUNC

@@ -14,6 +14,7 @@
  */
 
 #include "vsync_sampler.h"
+#include "vsync_agent_registry.h"
 #include <cinttypes>
 #include <cmath>
 #include "vsync_generator.h"
@@ -27,6 +28,16 @@
 
 namespace OHOS {
 namespace Rosen {
+
+std::function<void()> VSyncSampler::CreateClearAllSamplesCallback()
+{
+    return [weakSampler = wptr<VSyncSampler>(this)]() {
+        if (auto sampler = weakSampler.promote(); sampler != nullptr) {
+            sampler->ClearAllSamples();
+        }
+    };
+}
+
 namespace impl {
 std::once_flag VSyncSampler::createFlag_;
 sptr<OHOS::Rosen::VSyncSampler> VSyncSampler::instance_ = nullptr;
@@ -54,18 +65,26 @@ static int64_t SystemTime()
 sptr<OHOS::Rosen::VSyncSampler> VSyncSampler::GetInstance() noexcept
 {
     std::call_once(createFlag_, []() {
-        auto vsyncSampler = new VSyncSampler();
-        instance_ = vsyncSampler;
+        instance_ = new VSyncSampler();
     });
 
     return instance_;
 }
 
-VSyncSampler::VSyncSampler()
+VSyncSampler::VSyncSampler() : VSyncSampler(impl::VSyncGenerator::GetInstance())
+{
+}
+
+VSyncSampler::VSyncSampler(const sptr<OHOS::Rosen::VSyncGenerator>& generator)
     : period_(0), phase_(0), referenceTime_(0),
     error_(0), firstSampleIndex_(0), numSamples_(0),
-    modeUpdated_(false)
+    modeUpdated_(false), generator_(generator)
 {
+}
+
+sptr<OHOS::Rosen::VSyncGenerator> VSyncSampler::GetGenerator() const
+{
+    return generator_;
 }
 
 void VSyncSampler::RegSetScreenVsyncEnabledCallbackForRenderService(ScreenId vsyncEnabledScreenId,
@@ -78,9 +97,12 @@ void VSyncSampler::RegSetScreenVsyncEnabledCallbackForRenderService(ScreenId vsy
         return;
     }
     SetVsyncEnabledScreenId(vsyncEnabledScreenId);
-    RegSetScreenVsyncEnabledCallback([this, handler](uint64_t screenId, bool enabled) {
-        auto task = [this, screenId, enabled, handler]() {
-            setScreenVsyncEnableByIdCallback_(INVALID_SCREEN_ID, screenId, enabled);
+    wptr<VSyncSampler> weakSampler(this);
+    RegSetScreenVsyncEnabledCallback([weakSampler, handler](uint64_t screenId, bool enabled) {
+        auto task = [weakSampler, screenId, enabled]() {
+            if (auto sampler = weakSampler.promote(); sampler != nullptr) {
+                sampler->setScreenVsyncEnableByIdCallback_(INVALID_SCREEN_ID, screenId, enabled);
+            }
         };
         if (handler != nullptr) {
             handler->PostTask(task, AppExecFwk::EventQueue::Priority::IMMEDIATE);
@@ -184,7 +206,7 @@ void VSyncSampler::SetAdaptive(bool isAdaptive)
     }
     lastAdaptiveTime_ = 0;
     RS_TRACE_NAME_FMT("VSyncSampler SetAdaptive: %d", isAdaptive);
-    CreateVSyncGenerator()->SetAdaptive(isAdaptive);
+    generator_->SetAdaptive(isAdaptive);
     isAdaptive_ = isAdaptive;
 }
 
@@ -206,6 +228,27 @@ uint64_t VSyncSampler::GetVsyncEnabledScreenId()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return vsyncEnabledScreenId_;
+}
+
+void VSyncSampler::SetCalibrationState(int64_t period, int64_t phase, int64_t referenceTime)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    period_ = period;
+    phase_ = phase;
+    referenceTime_ = referenceTime;
+    RS_TRACE_NAME_FMT("VSyncSampler::SetCalibrationState period:%ld, vsyncEnabledScreenId:%lu",
+        period_, vsyncEnabledScreenId_);
+    if (generator_ != nullptr) {
+        generator_->UpdateMode(period_, phase_, referenceTime_);
+    }
+}
+
+void VSyncSampler::GetCalibrationState(int64_t& period, int64_t& phase, int64_t& referenceTime) const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    period = period_;
+    phase = phase_;
+    referenceTime = referenceTime_;
 }
 
 void VSyncSampler::SetVsyncSamplerEnabled(bool enabled)
@@ -247,7 +290,7 @@ int32_t VSyncSampler::StartSample(bool forceReSample)
     VLOGD("Enable Screen Vsync");
     numSamples_ = 0;
     modeUpdated_ = false;
-    CreateVSyncGenerator()->SetModeUpdate(false);
+    generator_->SetModeUpdate(false);
     SetScreenVsyncEnabledInRSMainThreadLocked(vsyncEnabledScreenId_, true);
     return VSYNC_ERROR_OK;
 }
@@ -361,7 +404,7 @@ void VSyncSampler::UpdateModeForASLocked()
         return;
     }
 
-    if (int64_t pulse = CreateVSyncGenerator()->GetVSyncPulse(); pulse > 0) {
+    if (int64_t pulse = generator_->GetVSyncPulse(); pulse > 0) {
         int64_t prevSample = samples_[(firstSampleIndex_ + numSamples_ - 2) % MAX_SAMPLES];
         int64_t latestSample = samples_[(firstSampleIndex_ + numSamples_ - 1) % MAX_SAMPLES];
         int64_t diff = latestSample - prevSample;
@@ -382,15 +425,15 @@ void VSyncSampler::UpdateModeForASLocked()
             frameCount_ >= CORRECTION_FRAME_COUNT) {
             RS_TRACE_NAME_FMT("AS UpdateNode normal diffSum: %" PRId64 ", period: %" PRId64 ", frameCount: %u",
                 diffSum_, period_, frameCount_);
-            CreateVSyncGenerator()->UpdateMode(0, phase_, latestSample);
+            generator_->UpdateMode(0, phase_, latestSample);
             ResetCountForASLocked();
-        } else if (frameCount_ >= CreateVSyncGenerator()->GetVsyncRefreshRate() * CORRECTION_RATE_COUNT) {
+        } else if (frameCount_ >= generator_->GetVsyncRefreshRate() * CORRECTION_RATE_COUNT) {
             RS_TRACE_NAME_FMT("AS UpdateNode for AS diffSum: %" PRId64 ", period: %" PRId64 ", frameCount: %u",
                 diffSum_, period_, frameCount_);
-            CreateVSyncGenerator()->UpdateMode(0, phase_, latestSample);
+            generator_->UpdateMode(0, phase_, latestSample);
             ResetCountForASLocked();
             auto now = SystemTime();
-            CreateVSyncGenerator()->SetUpdateModeTimeForAS(now);
+            generator_->SetUpdateModeTimeForAS(now);
             RS_TRACE_NAME_FMT("AS UpdateNode updateModeTimeForAS: %" PRId64, now);
         }
     } else {
@@ -406,24 +449,24 @@ void VSyncSampler::ResetCountForASLocked()
 
 void VSyncSampler::UpdateReferenceTimeLocked()
 {
-    bool isFrameRateChanging = CreateVSyncGenerator()->GetFrameRateChaingStatus();
+    bool isFrameRateChanging = generator_->GetFrameRateChaingStatus();
     // update referenceTime at the first sample, unless in adaptive sync mode
     if (!isFrameRateChanging && (numSamples_ == 1) && !isAdaptive_) {
         phase_ = 0;
         referenceTime_ = samples_[firstSampleIndex_];
         CheckIfFirstRefreshAfterIdleLocked();
-        CreateVSyncGenerator()->UpdateMode(0, phase_, referenceTime_);
+        generator_->UpdateMode(0, phase_, referenceTime_);
     } else if (isFrameRateChanging && (numSamples_ >= 2)) { // at least 2 samples
         int64_t prevSample = samples_[(firstSampleIndex_ + numSamples_ - 2) % MAX_SAMPLES]; // at least 2 samples
         int64_t latestSample = samples_[(firstSampleIndex_ + numSamples_ - 1) % MAX_SAMPLES];
         CheckIfFirstRefreshAfterIdleLocked();
-        CreateVSyncGenerator()->CheckAndUpdateReferenceTime(latestSample - prevSample, prevSample);
+        generator_->CheckAndUpdateReferenceTime(latestSample - prevSample, prevSample);
     }
 }
 
 void VSyncSampler::UpdateModeLocked()
 {
-    if (!CreateVSyncGenerator()->GetFrameRateChaingStatus() && (numSamples_ >= MIN_SAMPLES_FOR_UPDATE)) {
+    if (!generator_->GetFrameRateChaingStatus() && (numSamples_ >= MIN_SAMPLES_FOR_UPDATE)) {
         int64_t sum = 0;
         int64_t min = INT64_MAX;
         int64_t max = 0;
@@ -465,10 +508,10 @@ void VSyncSampler::UpdateModeLocked()
         ComputePhaseLocked();
 
         modeUpdated_ = true;
-        CreateVSyncGenerator()->SetModeUpdate(true);
+        generator_->SetModeUpdate(true);
         CheckIfFirstRefreshAfterIdleLocked();
         if (!isAdaptive_) {
-            CreateVSyncGenerator()->UpdateMode(period_, phase_, referenceTime_);
+            generator_->UpdateMode(period_, phase_, referenceTime_);
             ResetCountForASLocked();
         }
         pendingPeriod_ = period_;
@@ -523,7 +566,7 @@ bool VSyncSampler::AddPresentFenceTime(uint32_t screenId, int64_t timestamp)
     if (isAdaptive_) {
         auto prePresentFenceTime = presentFenceTime_[(presentFenceTimeOffset_ + NUM_PRESENT - 1) % NUM_PRESENT];
         auto interval = timestamp - prePresentFenceTime;
-        if (CreateVSyncGenerator()->CheckSampleIsAdaptive(interval)) {
+        if (generator_->CheckSampleIsAdaptive(interval)) {
             RS_TRACE_NAME_FMT("VSyncSampler::AddPresentFenceTime, adaptive sample");
             lastAdaptiveTime_ = SystemTime();
         }
@@ -535,7 +578,7 @@ bool VSyncSampler::AddPresentFenceTime(uint32_t screenId, int64_t timestamp)
 
     UpdateErrorLocked();
     if (error_ > ERROR_THRESHOLD) {
-        RS_TRACE_NAME_FMT("PresentFenceTime error_:%lf", error_);
+        RS_TRACE_NAME_FMT("PresentFenceTime error_:%lf, vsyncEnabledScreenId:%lu", error_, vsyncEnabledScreenId_);
     }
     if (!fastConsumeEnded_) {
         return false;
@@ -552,7 +595,7 @@ void VSyncSampler::CheckIfFirstRefreshAfterIdleLocked()
     int64_t prevFenceTimeStamp = presentFenceTime_[(presentFenceTimeOffset_ + NUM_PRESENT - 1) % NUM_PRESENT];
     if ((curFenceTimeStamp != INVALID_TIMESTAMP) && (prevFenceTimeStamp != INVALID_TIMESTAMP) &&
         (curFenceTimeStamp - prevFenceTimeStamp > MAX_IDLE_TIME_THRESHOLD)) {
-        CreateVSyncGenerator()->StartRefresh();
+        generator_->StartRefresh();
     }
 }
 
@@ -608,7 +651,9 @@ void VSyncSampler::SetPendingPeriod(int64_t period)
     }
     std::lock_guard<std::mutex> lock(mutex_);
     pendingPeriod_ = period;
-    CreateVSyncGenerator()->SetFrameRateChangingStatus(true);
+    RS_TRACE_NAME_FMT("VSyncSampler::SetPendingPeriod period:%ld, vsyncEnabledScreenId:%lu",
+        period, vsyncEnabledScreenId_);
+    generator_->SetFrameRateChangingStatus(true);
 }
 
 void VSyncSampler::Dump(std::string &result)
@@ -640,9 +685,18 @@ VSyncSampler::~VSyncSampler()
 }
 } // namespace impl
 
-sptr<VSyncSampler> CreateVSyncSampler()
+sptr<VSyncSampler> CreateVSyncSampler(uint64_t screenId)
 {
-    return impl::VSyncSampler::GetInstance();
+    auto& registry = VsyncAgentRegistry::GetInstance();
+    if (!registry.IsMultiScreenVsyncEnabled()) {
+        return impl::VSyncSampler::GetInstance();
+    }
+    auto agent = registry.GetAgent();
+    if (agent == nullptr) {
+        VLOGW("%{public}s: multi-screen VSync agent is unavailable, screenId:" VPUBU64, __func__, screenId);
+        return nullptr;
+    }
+    return agent->GetVsyncSampler(screenId);
 }
 }
 }

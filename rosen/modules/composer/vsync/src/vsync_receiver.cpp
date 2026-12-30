@@ -23,7 +23,8 @@
 #include <hitrace_meter.h>
 
 #include "accesstoken_kit.h"
-#include "dvsync_lib_manager.h"
+#include "dvsync_delay.h"
+#include "screen_manager/screen_types.h"
 #include "event_handler.h"
 #include "graphic_common.h"
 #include "ipc_skeleton.h"
@@ -309,7 +310,24 @@ VsyncError VSyncReceiver::SetNativeDVSyncSwitch(bool dvsyncSwitch)
 
 void VSyncReceiver::SetTouchEvent(int32_t touchType)
 {
-    DVSyncLibManager::DvsyncDelayInstance().SetTouchEvent(touchType);
+    DVSyncDelay::Instance().SetTouchEvent(touchType);
+}
+
+VsyncError VSyncReceiver::MigrateToScreen(uint64_t targetScreenId)
+{
+    if (connection_ == nullptr) {
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return connection_->MigrateToScreen(targetScreenId);
+}
+
+VsyncError VSyncReceiver::GetScreenId(uint64_t& screenId)
+{
+    if (connection_ == nullptr) {
+        screenId = INVALID_SCREEN_ID;
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return connection_->GetScreenId(screenId);
 }
 } // namespace Rosen
 } // namespace OHOS

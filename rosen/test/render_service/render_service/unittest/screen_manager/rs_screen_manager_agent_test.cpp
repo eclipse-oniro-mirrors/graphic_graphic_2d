@@ -23,6 +23,7 @@
 #include "rs_screen.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/screen_types.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -2005,5 +2006,99 @@ HWTEST_F(RSScreenManagerAgentTest, CreateVirtualScreen004, TestSize.Level1)
     EXPECT_NE(id, INVALID_SCREEN_ID);
     EXPECT_EQ(errorCode, StatusCode::SUCCESS);
     screenManagerAgent_->RemoveVirtualScreen(id);
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode001
+ * @tc.desc: Test EnterLiveDirectMode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, EnterLiveDirectMode001, TestSize.Level1)
+{
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface;
+    auto screenManager = screenManagerAgent_->screenManager_;
+    screenManagerAgent_->screenManager_ = nullptr;
+    auto ret = screenManagerAgent_->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+    screenManagerAgent_->screenManager_ = screenManager;
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode001
+ * @tc.desc: Test ExitLiveDirectMode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, ExitLiveDirectMode001, TestSize.Level1)
+{
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    auto screenManager = screenManagerAgent_->screenManager_;
+    screenManagerAgent_->screenManager_ = nullptr;
+    auto ret = screenManagerAgent_->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+    screenManagerAgent_->screenManager_ = screenManager;
+}
+
+/*
+ * @tc.name: EnterLiveDirectMode002
+ * @tc.desc: Test EnterLiveDirectMode delegates to screenManager with invalid screen
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, EnterLiveDirectMode002, TestSize.Level1)
+{
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    ASSERT_NE(screenManagerAgent_->screenManager_, nullptr);
+    RSLiveDirectConfig config;
+    sptr<Surface> producerSurface;
+    auto ret = screenManagerAgent_->EnterLiveDirectMode(INVALID_SCREEN_ID, config, producerSurface);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: ExitLiveDirectMode002
+ * @tc.desc: Test ExitLiveDirectMode delegates to screenManager with invalid screen
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, ExitLiveDirectMode002, TestSize.Level1)
+{
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    ASSERT_NE(screenManagerAgent_->screenManager_, nullptr);
+    auto ret = screenManagerAgent_->ExitLiveDirectMode(INVALID_SCREEN_ID);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation001
+ * @tc.desc: Test SetLiveDirectRotation with null screen manager returns SCREEN_NOT_FOUND
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, SetLiveDirectRotation001, TestSize.Level1)
+{
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    auto screenManager = screenManagerAgent_->screenManager_;
+    screenManagerAgent_->screenManager_ = nullptr;
+    auto ret = screenManagerAgent_->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+    screenManagerAgent_->screenManager_ = screenManager;
+}
+
+/*
+ * @tc.name: SetLiveDirectRotation002
+ * @tc.desc: Test SetLiveDirectRotation delegates to screenManager with invalid screen
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, SetLiveDirectRotation002, TestSize.Level1)
+{
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    ASSERT_NE(screenManagerAgent_->screenManager_, nullptr);
+    auto ret = screenManagerAgent_->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
 }
 }

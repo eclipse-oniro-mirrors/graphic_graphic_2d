@@ -131,6 +131,14 @@ std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
     return std::make_shared<VSyncReceiverLinux>();
 }
 
+std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
+    const std::string& name,
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+    const VSyncConnParam& param)
+{
+    return std::make_shared<VSyncReceiverLinux>();
+}
+
 sptr<IRemoteObject> RSRenderServiceClient::GetConnectToRenderToken(ScreenId screenId)
 {
     return nullptr;
@@ -854,6 +862,22 @@ bool RSRenderServiceClient::AvcodecVideoGet(uint64_t uniqueId)
 bool RSRenderServiceClient::AvcodecVideoGetRecent()
 {
     return false;
+}
+
+int32_t RSRenderServiceClient::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
+{
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+}
+
+int32_t RSRenderServiceClient::ExitLiveDirectMode(ScreenId id)
+{
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+}
+
+int32_t RSRenderServiceClient::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
 }
 
 void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)

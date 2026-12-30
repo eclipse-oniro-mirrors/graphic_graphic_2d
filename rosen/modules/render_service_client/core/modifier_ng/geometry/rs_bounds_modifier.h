@@ -22,7 +22,6 @@ namespace OHOS::Rosen::ModifierNG {
 class RSC_EXPORT RSBoundsModifier : public RSModifier {
 public:
     inline static const Vector4f DEFAULT_BOUNDS{0.f};
-    inline static const bool DEFAULT_REAL_DIRTY = true;
 
     RSBoundsModifier()
     {
@@ -53,7 +52,6 @@ public:
     void SetBoundsPosition(Vector2f position);
     void SetBoundsPositionX(float positionX);
     void SetBoundsPositionY(float positionY);
-    void MarkRealSizeDirty(bool realDirty);
 
     Vector4f GetBounds() const;
     Vector2f GetBoundsSize() const;

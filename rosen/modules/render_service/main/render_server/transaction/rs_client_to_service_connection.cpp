@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <charconv>
 #include <map>
 
@@ -84,6 +85,7 @@
 #include "render/rs_typeface_cache.h"
 #include "transaction/rs_unmarshal_thread.h"
 #include "transaction/rs_transaction_data_callback_manager.h"
+#include "vsync_agent_registry.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "display_engine/transaction/zidl/rs_display_engine_control_stub.h"
 
@@ -132,7 +134,7 @@ RSClientToServiceConnection::RSClientToServiceConnection(
     sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent,
     sptr<RSScreenManagerAgent> screenManagerAgent,
     sptr<IRemoteObject> token,
-    sptr<RSVsyncManagerAgent> vsyncManagerAgent,
+    sptr<IVSyncManagerAgent> vsyncManagerAgent,
     bool needRefresh)
     : remotePid_(remotePid),
       renderServiceAgent_(renderServiceAgent),
@@ -382,12 +384,25 @@ void RSClientToServiceConnection::GetSurfaceRootNodeId(NodeId& windowNodeId)
     }
 }
 
+bool RSClientToServiceConnection::IsVSyncScreenValid(ScreenId screenId)
+{
+    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist(screenId)) {
+        return false;
+    }
+    if (screenId == INVALID_SCREEN_ID || VsyncAgentRegistry::GetInstance().IsMultiScreenVsyncEnabled()) {
+        return true;
+    }
+    const auto screenIds = GetAllScreenIds();
+    return std::find(screenIds.begin(), screenIds.end(), screenId) != screenIds.end();
+}
+
 ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection>& vsyncConn,
         const std::string& name,
         const sptr<VSyncIConnectionToken>& token,
         VSyncConnParam vsyncConnParam)
 {
-    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
+    if (!IsVSyncScreenValid(vsyncConnParam.screenId)) {
+        RS_LOGE("CreateVSyncConnection: unavailable screenId %{public}" PRIu64, vsyncConnParam.screenId);
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }
@@ -396,13 +411,21 @@ ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection
     if (vsyncConnParam.fromXcomponent) {
         GetSurfaceRootNodeId(windowNodeId);
     }
-    sptr<VSyncConnection> conn = vsyncManagerAgent_->CreateAppVsyncConnection(name, token, 0, windowNodeId);
+    VSyncConnParam appConnParam = vsyncConnParam;
+    appConnParam.id = 0;
+    appConnParam.windowNodeId = windowNodeId;
+    sptr<VSyncConnection> conn = vsyncManagerAgent_->CreateAppVsyncConnection(name, token, appConnParam);
+    if (conn == nullptr) {
+        vsyncConn = nullptr;
+        return ERR_INVALID_VALUE;
+    }
+    conn->SetAgent(vsyncManagerAgent_);
     bool isLinkerPid = ExtractPid(id) == remotePid_;
     if (isLinkerPid) {
         conn->id_ = id;
         RS_LOGD("%{public}s connect id: %{public}" PRIu64, __func__, id);
     }
-    auto ret = vsyncManagerAgent_->AddAppVsyncConnection(conn, windowNodeId);
+    auto ret = vsyncManagerAgent_->AddAppVsyncConnection(conn, appConnParam);
     if (ret != VSYNC_ERROR_OK) {
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
@@ -738,6 +761,34 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
     screenManagerAgent_->RemoveVirtualScreen(id);
     EventInfo event = { "VOTER_VIRTUALDISPLAY", REMOVE_VOTE };
     NotifyRefreshRateEvent(event);
+}
+
+int32_t RSClientToServiceConnection::EnterLiveDirectMode(ScreenId screenId, const RSLiveDirectConfig& param,
+    sptr<Surface>& producerSurface)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("EnterLiveDirectMode screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->EnterLiveDirectMode(screenId, param, producerSurface);
+}
+
+int32_t RSClientToServiceConnection::ExitLiveDirectMode(ScreenId screenId)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("ExitLiveDirectMode screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->ExitLiveDirectMode(screenId);
+}
+
+int32_t RSClientToServiceConnection::SetLiveDirectRotation(ScreenId screenId, ScreenRotation rotation)
+{
+    if (!screenManagerAgent_) {
+        RS_LOGE("SetLiveDirectRotation screenManagerAgent_ is nullptr");
+        return RENDER_SERVICE_NULL;
+    }
+    return screenManagerAgent_->SetLiveDirectRotation(screenId, rotation);
 }
 
 int32_t RSClientToServiceConnection::SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback)

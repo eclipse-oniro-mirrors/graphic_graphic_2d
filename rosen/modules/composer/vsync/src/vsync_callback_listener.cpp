@@ -21,7 +21,7 @@
 #include <scoped_bytrace.h>
 #include <fcntl.h>
 #include <hitrace_meter.h>
-#include "dvsync_lib_manager.h"
+#include "dvsync_delay.h"
 #include "graphic_common.h"
 #include "rs_frame_report.h"
 #include "vsync_log.h"
@@ -53,18 +53,18 @@ void VSyncCallBackListener::OnReadable(int32_t fileDescriptor)
     if (ReadFdInternal(fileDescriptor, data, dataCount) != VSYNC_ERROR_OK) {
         return;
     }
-    if (DVSyncLibManager::DvsyncDelayInstance().IsInitialized()) {
+    if (DVSyncDelay::Instance().IsDelayLibInitialized()) {
         auto taskFunc = [now = data[0], period = data[1], vsyncId = data[2],
                 dataCount, fileDescriptor, weak = weak_from_this()]() {
             if (auto self = weak.lock()) {
                 int64_t newData[3] = {now, period, vsyncId};
-                DVSyncLibManager::DvsyncDelayInstance().UpdateDelayInfo();
+                DVSyncDelay::Instance().UpdateDelayInfo();
                 self->HandleVsyncCallbacks(newData, dataCount, fileDescriptor);
             } else {
                 VLOGE("VSyncCallBackListener::OnReadable, weak.lock error");
             }
         };
-        DVSyncLibManager::DvsyncDelayInstance().ToDelay(taskFunc, name_, fileDescriptor);
+        DVSyncDelay::Instance().ToDelay(taskFunc, name_, fileDescriptor);
     } else {
         HandleVsyncCallbacks(data, dataCount, fileDescriptor);
     }

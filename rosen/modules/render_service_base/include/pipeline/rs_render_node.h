@@ -290,7 +290,6 @@ public:
     // attention: current all base node's dirty ops causing content dirty
     // if there is any new dirty op, check it
     bool IsContentDirty() const;
-    bool IsContentRealDirty() const;
     void SetContentDirty();
     void ResetIsOnlyBasicGeoTransform()
     {

@@ -35,8 +35,8 @@ class HgmFrameRateManager;
 class RSClientToRenderConnection : public RSClientToRenderConnectionStub {
 public:
     RSClientToRenderConnection(
-    pid_t remotePid,
-    sptr<RSRenderPipelineAgent> renderPipelineAgent, sptr<IRemoteObject> token, bool needRefresh = false);
+        pid_t remotePid, sptr<RSRenderPipelineAgent> renderPipelineAgent, sptr<IRemoteObject> token,
+        bool needRefresh = false);
     ~RSClientToRenderConnection() noexcept;
     RSClientToRenderConnection(const RSClientToRenderConnection&) = delete;
     RSClientToRenderConnection& operator=(const RSClientToRenderConnection&) = delete;
@@ -174,10 +174,10 @@ private:
         const std::shared_ptr<Media::PixelMap> &watermark,
         const std::vector<NodeId> &nodeIdList, SurfaceWatermarkType watermarkType,
         uint32_t rowCount = 0, uint32_t colCount = 0) override;
-        
+
     void ClearSurfaceWatermarkForNodes(pid_t pid, const std::string& name,
         const std::vector<NodeId>& nodeIdList) override;
-        
+
     void ClearSurfaceWatermark(pid_t pid, const std::string &name) override;
 
 
@@ -296,4 +296,4 @@ private:
 } // namespace Rosen
 } // namespace OHOS
 
-#endif // RENDER_SERVICE_PIPELINE_RS_CLIENT_TO_RENDER_CONNECTION_H
+#endif // RENDER_SERVICE_PIPELINE_RS_CLIENT_TO_SERVICE_CONNECTION_H

@@ -863,6 +863,7 @@ struct VSyncConnParam {
     uint64_t id = 0;
     NodeId windowNodeId = 0;
     bool fromXcomponent = false;
+    uint64_t screenId = ~(static_cast<uint64_t>(0));
 };
 
 enum DrawNodeType : uint32_t {
@@ -917,7 +918,6 @@ enum class ApsEventType : uint32_t {
     SWIPER_BOOST_OFF = 3,
     VCLD = 4,
     SELF_DRAWING_LTPO = 5,
-    OPINC_REAL_DIRTY = 6,
 };
 using EnergyCommonDataMap = std::unordered_map<EnergyEvent, std::unordered_map<std::string, std::string>>;
 } // namespace Rosen

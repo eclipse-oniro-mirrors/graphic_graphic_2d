@@ -29,8 +29,12 @@ ohos_source_set("libvsync_manager") {
   defines = []
  
   sources = [
+    "$graphic_2d_root/rosen/modules/render_service/vsync/multi/multi_vsync_manager_agent.cpp",
+    "$graphic_2d_root/rosen/modules/render_service/vsync/multi/multi_vsync_manager.cpp",
+    "$graphic_2d_root/rosen/modules/render_service/vsync/multi/vsync_handle.cpp",
     "$graphic_2d_root/rosen/modules/render_service/vsync/vsync_manager_agent.cpp",
     "$graphic_2d_root/rosen/modules/render_service/vsync/vsync_manager.cpp",
+    "$graphic_2d_root/rosen/modules/render_service/vsync/vsync_utils.cpp",
   ]
  
   include_dirs = [

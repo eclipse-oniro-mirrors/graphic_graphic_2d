@@ -664,11 +664,6 @@ bool RSSystemProperties::GetOptimizeCanvasDrawRegionEnabled()
     return false;
 }
 
-bool RSSystemProperties::GetOpincRealDirtyEnabled()
-{
-    return true;
-}
-
 bool RSSystemProperties::GetLayerPartRenderEnabled()
 {
     return false;
@@ -910,6 +905,11 @@ bool RSSystemProperties::GetRsDelegateCompositeCleanCacheDfxEnable()
 }
 
 bool RSSystemProperties::GetVirtualScreenParallelEnabled()
+{
+    return false;
+}
+
+bool RSSystemProperties::IsMultiScreenVsyncEnabled()
 {
     return false;
 }

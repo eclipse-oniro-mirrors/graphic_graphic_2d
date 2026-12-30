@@ -205,9 +205,12 @@ void RSUniRenderThread::InitGrContext()
 #ifdef RS_ENABLE_VK
     if (Drawing::SystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
         Drawing::SystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
-        uniRenderEngine_->GetSkContext()->RegisterPostFunc([](const std::function<void()>& task) {
-            RSUniRenderThread::Instance().PostImageReleaseTask(task);
-        });
+        auto skContext = uniRenderEngine_->GetSkContext();
+        if (skContext != nullptr) {
+            skContext->RegisterPostFunc([](const std::function<void()>& task) {
+                RSUniRenderThread::Instance().PostImageReleaseTask(task);
+            });
+        }
     }
     if (Drawing::SystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
         Drawing::SystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
@@ -354,7 +357,7 @@ void RSUniRenderThread::PostRTTask(const std::function<void()>& task)
 
 void RSUniRenderThread::PostImageReleaseTask(const std::function<void()>& task)
 {
-    imageReleaseCount_++;
+    imageReleaseCount_.fetch_add(1);
     if (postImageReleaseTaskFlag_) {
         PostRTTask(task);
         return;
@@ -370,8 +373,8 @@ void RSUniRenderThread::PostImageReleaseTask(const std::function<void()>& task)
 void RSUniRenderThread::RunImageReleaseTask()
 {
     if (postImageReleaseTaskFlag_) { // release using post task
-        RS_TRACE_NAME_FMT("RunImageReleaseTask using PostTask: count %d", imageReleaseCount_);
-        imageReleaseCount_ = 0;
+        RS_TRACE_NAME_FMT("RunImageReleaseTask using PostTask: count %d", imageReleaseCount_.load());
+        imageReleaseCount_.store(0);
         return;
     }
     std::vector<Callback> tasks;
@@ -382,8 +385,8 @@ void RSUniRenderThread::RunImageReleaseTask()
     if (tasks.empty()) {
         return;
     }
-    RS_TRACE_NAME_FMT("RunImageReleaseTask: count %d", imageReleaseCount_);
-    imageReleaseCount_ = 0;
+    RS_TRACE_NAME_FMT("RunImageReleaseTask: count %d", imageReleaseCount_.load());
+    imageReleaseCount_.store(0);
     for (auto task : tasks) {
         task();
     }
@@ -1000,7 +1003,7 @@ void RSUniRenderThread::PostClearMemoryTask(ClearMemoryMoment moment, bool deepl
         if (!isDefaultClean) {
             this->clearMemoryFinished_ = true;
         } else {
-            this->isDefaultCleanTaskFinished_ = true;
+            this->isDefaultCleanTaskFinished_.store(true);
             {
                 RS_TRACE_NAME_FMT("Purge unlocked resources when clear memory");
                 grContext->PerformDeferredCleanup(std::chrono::seconds(TIME_OF_PERFORM_DEFERRED_CLEAR_GPU_CACHE));
@@ -1089,7 +1092,7 @@ void RSUniRenderThread::ResetClearMemoryTask(bool isDoDirectComposition)
             ClearMemoryCache(clearMoment_, clearMemDeeply_);
         }
     }
-    if (!isDefaultCleanTaskFinished_) {
+    if (!isDefaultCleanTaskFinished_.load()) {
         RemoveTask(DEFAULT_CLEAR_GPU_CACHE);
         if (!isDoDirectComposition) {
             DefaultClearMemoryCache();
@@ -1125,12 +1128,12 @@ bool RSUniRenderThread::IsTimeToReclaim()
 
 void RSUniRenderThread::SetDefaultClearMemoryFinished(bool isFinished)
 {
-    isDefaultCleanTaskFinished_ = isFinished;
+    isDefaultCleanTaskFinished_.store(isFinished);
 }
 
 bool RSUniRenderThread::IsDefaultClearMemoryFinished()
 {
-    return isDefaultCleanTaskFinished_;
+    return isDefaultCleanTaskFinished_.load();
 }
 
 void RSUniRenderThread::PurgeCacheBetweenFrames()

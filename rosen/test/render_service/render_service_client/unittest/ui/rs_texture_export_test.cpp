@@ -18,6 +18,9 @@
 #include "ui/rs_texture_export.h"
 #include "limit_number.h"
 #include "ui/rs_root_node.h"
+#include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
+#include "transaction/rs_interfaces.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -28,6 +31,13 @@ public:
         0.0f, 485.44f, -34.4f,
         std::numeric_limits<float>::max(), std::numeric_limits<float>::min(),
         };
+    static std::shared_ptr<OHOS::Rosen::RSUIContext> CreateRSUIContext()
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        OHOS::sptr<OHOS::IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        return rsUIContext;
+    }
     static void SetUpTestCase();
     static void TearDownTestCase();
     void SetUp() override;
@@ -39,7 +49,7 @@ void RSTextureExportTest::TearDownTestCase() {}
 void RSTextureExportTest::SetUp() {}
 void RSTextureExportTest::TearDown() {}
 
-#ifdef RS_ENABLE_UNI_RENDER
+
 /**
  * @tc.name: DoTextureExport001
  * @tc.desc:
@@ -47,8 +57,10 @@ void RSTextureExportTest::TearDown() {}
  */
 HWTEST_F(RSTextureExportTest, DoTextureExport001, TestSize.Level1)
 {
+    auto uiContext = CreateRSUIContext();
+    ASSERT_NE(uiContext, nullptr);
     bool isRenderServiceNode = false;
-    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode);
+    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode, false, uiContext);
     rootNode->isTextureExportNode_ = false;
     SurfaceId surfaceId = 0;
     RSTextureExport text(rootNode, surfaceId);
@@ -64,8 +76,10 @@ HWTEST_F(RSTextureExportTest, DoTextureExport001, TestSize.Level1)
  */
 HWTEST_F(RSTextureExportTest, DoTextureExport002, TestSize.Level1)
 {
+    auto uiContext = CreateRSUIContext();
+    ASSERT_NE(uiContext, nullptr);
     bool isRenderServiceNode = false;
-    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode);
+    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode, false, uiContext);
     rootNode->isTextureExportNode_ = true;
     RSUINodeType type = rootNode->GetType();
     type = RSUINodeType::ROOT_NODE;
@@ -82,8 +96,10 @@ HWTEST_F(RSTextureExportTest, DoTextureExport002, TestSize.Level1)
  */
 HWTEST_F(RSTextureExportTest, DoTextureExport003, TestSize.Level1)
 {
+    auto uiContext = CreateRSUIContext();
+    ASSERT_NE(uiContext, nullptr);
     bool isRenderServiceNode = false;
-    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode);
+    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode, false, uiContext);
     rootNode->isTextureExportNode_ = true;
     RSUINodeType type = rootNode->GetType();
     type = RSUINodeType::UNKNOW;
@@ -100,8 +116,10 @@ HWTEST_F(RSTextureExportTest, DoTextureExport003, TestSize.Level1)
  */
 HWTEST_F(RSTextureExportTest, UpdateBufferInfoTest001, TestSize.Level1)
 {
+    auto uiContext = CreateRSUIContext();
+    ASSERT_NE(uiContext, nullptr);
     bool isRenderServiceNode = false;
-    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode);
+    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode, false, uiContext);
     SurfaceId surfaceId = 0;
     RSTextureExport text(rootNode, surfaceId);
     text.virtualRootNode_ = nullptr;
@@ -116,8 +134,10 @@ HWTEST_F(RSTextureExportTest, UpdateBufferInfoTest001, TestSize.Level1)
  */
 HWTEST_F(RSTextureExportTest, UpdateBufferInfoTest002, TestSize.Level1)
 {
+    auto uiContext = CreateRSUIContext();
+    ASSERT_NE(uiContext, nullptr);
     bool isRenderServiceNode = false;
-    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode);
+    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode, false, uiContext);
     SurfaceId surfaceId = 0;
     RSTextureExport text(rootNode, surfaceId);
     text.virtualRootNode_ = RSRootNode::Create(false, true);
@@ -141,12 +161,13 @@ HWTEST_F(RSTextureExportTest, UpdateBufferInfoTest002, TestSize.Level1)
  */
 HWTEST_F(RSTextureExportTest, StopTextureExport, TestSize.Level1)
 {
+    auto uiContext = CreateRSUIContext();
+    ASSERT_NE(uiContext, nullptr);
     bool isRenderServiceNode = false;
-    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode);
+    std::shared_ptr<RSNode> rootNode = std::make_shared<RSNode>(isRenderServiceNode, false, uiContext);
     SurfaceId surfaceId = 0;
     RSTextureExport text(rootNode, surfaceId);
     text.StopTextureExport();
     ASSERT_NE(rootNode, nullptr);
 }
-#endif
 }

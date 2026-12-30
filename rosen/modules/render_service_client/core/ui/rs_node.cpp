@@ -909,7 +909,6 @@ void RSNode::SetBounds(const Vector4f& bounds)
             compositeLayerUtils->UpdateVirtualNodeBounds(bounds);
         }
     }
-    MarkRealSizeDirty(true);
     SetPropertyNG<ModifierNG::RSBoundsModifier, &ModifierNG::RSBoundsModifier::SetBounds>(bounds);
     OnBoundsSizeChanged();
 }
@@ -940,7 +939,6 @@ void RSNode::SetBoundsWidth(float width)
     auto bounds = property->Get();
     bounds.z_ = width;
     property->Set(bounds);
-    MarkRealSizeDirty(true);
     OnBoundsSizeChanged();
 }
 
@@ -965,7 +963,6 @@ void RSNode::SetBoundsHeight(float height)
     auto bounds = property->Get();
     bounds.w_ = height;
     property->Set(bounds);
-    MarkRealSizeDirty(true);
     OnBoundsSizeChanged();
 }
 
@@ -987,7 +984,6 @@ void RSNode::SetFrameInner(const Vector4f& frame)
 
 void RSNode::SetFrame(const Vector4f& bounds)
 {
-    MarkRealSizeDirty(true);
     SetPropertyNG<ModifierNG::RSFrameModifier, &ModifierNG::RSFrameModifier::SetFrame>(bounds);
 }
 

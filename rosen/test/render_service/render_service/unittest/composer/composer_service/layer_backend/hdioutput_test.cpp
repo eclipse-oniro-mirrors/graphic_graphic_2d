@@ -24,6 +24,7 @@
 #include "rs_surface_layer.h"
 #include "rs_render_surface_layer.h"
 #include "rs_surface_solid_filled_color_layer.h"
+#include "vsync_agent_registry.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -657,7 +658,6 @@ HWTEST_F(HdiOutputTest, StartVSyncSampler_VaryingStates, Function | MediumTest |
     EXPECT_EQ(res, GRAPHIC_DISPLAY_FAILURE);
 
     CreateVSyncSampler()->SetVsyncSamplerEnabled(true);
-    hdiOutput->sampler_ = nullptr;
     res = hdiOutput->StartVSyncSampler(false);
     EXPECT_EQ(res, GRAPHIC_DISPLAY_SUCCESS);
 
@@ -1430,11 +1430,19 @@ HWTEST_F(HdiOutputTest, Dump_WithSurface, Function | MediumTest | Level1)
  */
 HWTEST_F(HdiOutputTest, GetVsyncSamplerEnabled_NullSampler, Function | MediumTest | Level1)
 {
-    auto sampler = HdiOutputTest::hdiOutput_->sampler_;
-    HdiOutputTest::hdiOutput_->sampler_ = nullptr;
-    ASSERT_EQ(HdiOutputTest::hdiOutput_->sampler_, nullptr);
-    HdiOutputTest::hdiOutput_->GetVsyncSamplerEnabled();
-    HdiOutputTest::hdiOutput_->sampler_ = sampler;
+    auto& registry = VsyncAgentRegistry::GetInstance();
+    const bool savedEnabled = registry.IsMultiScreenVsyncEnabled();
+    const auto savedAgent = registry.GetAgent();
+    registry.SetMultiScreenVsyncEnabled(true);
+    registry.SetAgent(nullptr);
+
+    auto sampler = CreateVSyncSampler(HdiOutputTest::hdiOutput_->GetScreenId());
+    const bool enabled = HdiOutputTest::hdiOutput_->GetVsyncSamplerEnabled();
+
+    registry.SetAgent(savedAgent);
+    registry.SetMultiScreenVsyncEnabled(savedEnabled);
+    ASSERT_EQ(sampler, nullptr);
+    EXPECT_FALSE(enabled);
 }
 
 /**
@@ -1650,8 +1658,6 @@ HWTEST_F(HdiOutputTest, SetVsyncSamplerEnabled_Default, Function | MediumTest | 
     HdiOutputTest::hdiOutput_->layerIdMap_.clear();
     HdiOutputTest::hdiOutput_->layersTobeRelease_.clear();
 
-    HdiOutputTest::hdiOutput_->sampler_ = CreateVSyncSampler();
-    ASSERT_NE(HdiOutputTest::hdiOutput_->sampler_, nullptr);
     HdiOutputTest::hdiOutput_->SetVsyncSamplerEnabled(false);
 }
 
@@ -1670,8 +1676,6 @@ HWTEST_F(HdiOutputTest, SetPendingMode_Default, Function | MediumTest | Level1)
     HdiOutputTest::hdiOutput_->layerIdMap_.clear();
     HdiOutputTest::hdiOutput_->layersTobeRelease_.clear();
 
-    HdiOutputTest::hdiOutput_->sampler_ = CreateVSyncSampler();
-    ASSERT_NE(HdiOutputTest::hdiOutput_->sampler_, nullptr);
     HdiOutputTest::hdiOutput_->SetPendingMode(0, 0);
 }
 

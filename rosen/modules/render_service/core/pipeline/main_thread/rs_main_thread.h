@@ -28,7 +28,7 @@
 
 #include "refbase.h"
 #include "pipeline/render_thread/rs_draw_frame.h"
-#include "vsync_manager_agent.h"
+#include "ivsync_manager_agent.h"
 #include "vsync_receiver.h"
 
 #include "command/rs_command.h"
@@ -116,7 +116,7 @@ public:
 
     void Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler, const std::shared_ptr<VSyncReceiver>& receiver,
         const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-        const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent,
+        const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent,
         const std::shared_ptr<RSComposerClientManager>& composerClientManager);
     void OnScreenConnected(const sptr<RSScreenProperty>& property);
     void OnScreenDisconnected(ScreenId screenId);
@@ -220,7 +220,7 @@ public:
     const std::unordered_map<NodeId, bool>& GetCacheCmdSkippedNodes() const;
     std::string GetFocusAppBundleName() const;
 
-    sptr<RSVsyncManagerAgent> rsVsyncManagerAgent_ = nullptr;
+    sptr<IVSyncManagerAgent> rsVsyncManagerAgent_ = nullptr;
 
     void ReleaseSurface();
     void AddToReleaseQueue(std::shared_ptr<Drawing::Surface>&& surface);

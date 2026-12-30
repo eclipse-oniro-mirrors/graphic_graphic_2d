@@ -20,7 +20,7 @@
 #include "vsync_iconnection_token.h"
 #include "ffrt_inner.h"
 #include <event_handler.h>
-#include "dvsync_lib_manager.h"
+#include "dvsync.h"
 
 #include <gtest/gtest.h>
 
@@ -110,12 +110,6 @@ int64_t VSyncGeneratorTestCallback::GetPhaseOffset()
 }
 
 namespace {
-// Mock function to simulate DVSyncLibManager::SetCurrentRefreshRate returning non-zero delay time
-int64_t MockSetCurrentRefreshRateReturnDelay(uint32_t currRefreshRate, uint32_t lastRefreshRate)
-{
-    return 1000000; // 1000000ns == 1ms, non-zero delay
-}
-
 std::pair<sptr<impl::VSyncGenerator>, bool> CreateStoppedLtpoGenerator()
 {
     sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
@@ -1370,11 +1364,9 @@ HWTEST_F(VSyncGeneratorTest, SetCurrentRefreshRateTest002, Function | MediumTest
 {
     uint32_t currRefreshRate = 60;
     uint32_t lastRefreshRate = 30;
-    bool init = OHOS::Rosen::DVSyncLibManager::Instance().initialized_;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = false;
+    // No DVSync injected, covers the nullptr guard path.
     int64_t delayTime = VSyncGeneratorTest::vsyncGenerator_->SetCurrentRefreshRate(currRefreshRate, lastRefreshRate);
     ASSERT_EQ(delayTime, 0);
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = init;
 }
 
 /*
@@ -1382,30 +1374,26 @@ HWTEST_F(VSyncGeneratorTest, SetCurrentRefreshRateTest002, Function | MediumTest
 * Type: Function
 * Rank: Important(2)
 * EnvConditions: N/A
-* CaseDescription: Test SetCurrentRefreshRate sets isLtpoNeedChange_ when delayTime is non-zero
+* CaseDescription: Test SetCurrentRefreshRate keeps isLtpoNeedChange_ unset under mock DVSync (delay stays 0)
 */
 HWTEST_F(VSyncGeneratorTest, SetCurrentRefreshRateTest003, Function | MediumTest| Level0)
 {
     auto vsyncGeneratorImpl = static_cast<impl::VSyncGenerator*>(VSyncGeneratorTest::vsyncGenerator_.GetRefPtr());
-    // save original state of DVSyncLibManager and VSyncGenerator
-    bool origInit = OHOS::Rosen::DVSyncLibManager::Instance().initialized_;
-    auto origFunc = OHOS::Rosen::DVSyncLibManager::Instance().setCurrentRefreshRateFunc_;
+    // save original state of VSyncGenerator
     bool origIsLtpoNeedChange = vsyncGeneratorImpl->isLtpoNeedChange_;
 
+    // inject mock DVSync (never initialized), covers the "injected but not initialized" guard path
+    vsyncGeneratorImpl->SetDVSync(sptr<DVSync>::MakeSptr(DVSyncFeatureParam{}));
     vsyncGeneratorImpl->isLtpoNeedChange_ = false;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = true;
-    OHOS::Rosen::DVSyncLibManager::Instance().setCurrentRefreshRateFunc_ = MockSetCurrentRefreshRateReturnDelay;
-
     uint32_t currRefreshRate = 60; // 60hz
     uint32_t lastRefreshRate = 30; // 30hz
+    // Mock DVSync is never initialized, delayTime stays 0 and the flag must not be set
     int64_t delayTime = VSyncGeneratorTest::vsyncGenerator_->SetCurrentRefreshRate(currRefreshRate, lastRefreshRate);
-    // delayTime is non-zero, isLtpoNeedChange_ should be set to true
-    ASSERT_NE(delayTime, 0);
-    ASSERT_EQ(vsyncGeneratorImpl->isLtpoNeedChange_, true);
+    ASSERT_EQ(delayTime, 0);
+    ASSERT_EQ(vsyncGeneratorImpl->isLtpoNeedChange_, false);
 
     // restore original state
-    OHOS::Rosen::DVSyncLibManager::Instance().setCurrentRefreshRateFunc_ = origFunc;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = origInit;
+    vsyncGeneratorImpl->SetDVSync(nullptr);
     vsyncGeneratorImpl->isLtpoNeedChange_ = origIsLtpoNeedChange;
 }
 
@@ -1414,27 +1402,24 @@ HWTEST_F(VSyncGeneratorTest, SetCurrentRefreshRateTest003, Function | MediumTest
 * Type: Function
 * Rank: Important(2)
 * EnvConditions: N/A
-* CaseDescription: Test SetCurrentRefreshRate does not set isLtpoNeedChange_ when currRefreshRate is zero
+* CaseDescription: Test SetCurrentRefreshRate under mock DVSync, isLtpoNeedChange_ unset (zero rate)
 */
 HWTEST_F(VSyncGeneratorTest, SetCurrentRefreshRateTest004, Function | MediumTest| Level0)
 {
     auto vsyncGeneratorImpl = static_cast<impl::VSyncGenerator*>(VSyncGeneratorTest::vsyncGenerator_.GetRefPtr());
-    bool origInit = OHOS::Rosen::DVSyncLibManager::Instance().initialized_;
-    auto origFunc = OHOS::Rosen::DVSyncLibManager::Instance().setCurrentRefreshRateFunc_;
     bool origIsLtpoNeedChange = vsyncGeneratorImpl->isLtpoNeedChange_;
 
+    // inject mock DVSync (never initialized), covers the "injected but not initialized" guard path
+    vsyncGeneratorImpl->SetDVSync(sptr<DVSync>::MakeSptr(DVSyncFeatureParam{}));
     vsyncGeneratorImpl->isLtpoNeedChange_ = false;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = true;
-    OHOS::Rosen::DVSyncLibManager::Instance().setCurrentRefreshRateFunc_ = MockSetCurrentRefreshRateReturnDelay;
-
     uint32_t currRefreshRate = 0; // zero refresh rate, isLtpoNeedChange_ should not be set
     uint32_t lastRefreshRate = 30; // 30hz
+    // Mock DVSync is never initialized, delayTime stays 0 and the flag must not be set
     int64_t delayTime = VSyncGeneratorTest::vsyncGenerator_->SetCurrentRefreshRate(currRefreshRate, lastRefreshRate);
-    ASSERT_NE(delayTime, 0);
+    ASSERT_EQ(delayTime, 0);
     ASSERT_EQ(vsyncGeneratorImpl->isLtpoNeedChange_, false);
 
-    OHOS::Rosen::DVSyncLibManager::Instance().setCurrentRefreshRateFunc_ = origFunc;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = origInit;
+    vsyncGeneratorImpl->SetDVSync(nullptr);
     vsyncGeneratorImpl->isLtpoNeedChange_ = origIsLtpoNeedChange;
 }
 
@@ -1470,13 +1455,13 @@ HWTEST_F(VSyncGeneratorTest, DVSyncRateChangedTest002, Function | MediumTest| Le
     bool frameRateChanged = false;
     bool isNeedDvsyncDelay = false;
     bool needChangeDssRefreshRate = false;
-    bool init = OHOS::Rosen::DVSyncLibManager::Instance().initialized_;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = false;
+    // inject mock DVSync (never initialized), covers the "injected but not initialized" guard path
+    VSyncGeneratorTest::vsyncGenerator_->SetDVSync(sptr<DVSync>::MakeSptr(DVSyncFeatureParam{}));
     isNeedDvsyncDelay = VSyncGeneratorTest::vsyncGenerator_->DVSyncRateChanged(currRefreshRate,
         frameRateChanged, needChangeDssRefreshRate);
     ASSERT_EQ(frameRateChanged, false);
     ASSERT_EQ(isNeedDvsyncDelay, false);
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = init;
+    VSyncGeneratorTest::vsyncGenerator_->SetDVSync(nullptr);
 }
 
 /*
@@ -1492,12 +1477,10 @@ HWTEST_F(VSyncGeneratorTest, ComputeDVSyncListenerTimeStampTest, Function | Medi
     int64_t nextVSyncTime = 0;
     impl::VSyncGenerator::Listener listener;
     sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
-    bool init = OHOS::Rosen::DVSyncLibManager::Instance().initialized_;
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = false;
+    // fresh generator has no DVSync injected, this covers the uninitialized path.
     generatorImpl->ComputeDVSyncListenerTimeStamp(listener, now, nextVSyncTime);
     ASSERT_EQ(now, 0);
     ASSERT_EQ(nextVSyncTime, 0);
-    OHOS::Rosen::DVSyncLibManager::Instance().initialized_ = init;
 }
 
 /*
@@ -2599,6 +2582,446 @@ HWTEST_F(VSyncGeneratorTest, UpdateChangeDataLockedRefreshRatesTest002, Function
     ASSERT_EQ(gen->needChangeRefreshRates_, true); // NOT reset (block not entered)
     ASSERT_EQ(ret, true); // modelChanged still true from expectNextVsyncTime_
     gen = nullptr;
+}
+
+/*
+ * Function: CalculateRefreshRate_Boundaries
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test CalculateRefreshRate at section boundaries and inside ranges
+ */
+HWTEST_F(VSyncGeneratorTest, CalculateRefreshRate_Boundaries, Function | MediumTest | Level0)
+{
+    ASSERT_EQ(impl::CalculateRefreshRate(32500000), 30); // 30Hz range
+    ASSERT_EQ(impl::CalculateRefreshRate(30000000), 0);  // boundary
+    ASSERT_EQ(impl::CalculateRefreshRate(35000000), 0);  // boundary
+    ASSERT_EQ(impl::CalculateRefreshRate(16000000), 60); // 60Hz range
+    ASSERT_EQ(impl::CalculateRefreshRate(8000000), 120); // 120Hz range
+    ASSERT_EQ(impl::CalculateRefreshRate(6500000), 144); // 144Hz range
+}
+
+/*
+ * Function: ChangeListenerOffsetInternal_NotInRecord
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test ChangeListenerOffsetInternal returns false when callback not in listenersRecord_
+ */
+HWTEST_F(VSyncGeneratorTest, ChangeListenerOffsetInternal_NotInRecord, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    sptr<VSyncGenerator::Callback> callback = new VSyncGeneratorTestCallback();
+    gen->changingPhaseOffset_ = { callback, 1 };
+    gen->listenersRecord_.clear();
+    ASSERT_EQ(gen->ChangeListenerOffsetInternal(), false);
+}
+
+/*
+ * Function: ChangeListenerRefreshRatesInternal_CbNull
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test ChangeListenerRefreshRatesInternal skips null callback and clears list
+ */
+HWTEST_F(VSyncGeneratorTest, ChangeListenerRefreshRatesInternal_CbNull, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->changingRefreshRates_.push_back({ nullptr, { { 1, 30 } } });
+    ASSERT_EQ(gen->ChangeListenerRefreshRatesInternal(), true);
+    ASSERT_TRUE(gen->changingRefreshRates_.empty());
+}
+
+/*
+ * Function: ComputeListenerNextVSyncTimeStamp_NowBeforeLastTime
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test ComputeListenerNextVSyncTimeStamp clamps now to lastVsyncTime
+ */
+HWTEST_F(VSyncGeneratorTest, ComputeListenerNextVSyncTimeStamp_NowBeforeLastTime, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->periodRecord_ = 16666666;
+    gen->phaseRecord_ = 0;
+    gen->vsyncMode_ = VSYNC_MODE_LTPS;
+    gen->wakeupDelay_ = 0;
+    gen->frameRateChanging_ = false;
+    gen->refreshRateIsChanged_ = false;
+    impl::VSyncGenerator::Listener listener = { 0, nullptr, 100 };
+    int64_t result = gen->ComputeListenerNextVSyncTimeStamp(listener, 50, 0);
+    ASSERT_GT(result, 0);
+}
+
+/*
+ * Function: SetExpectNextVsyncTime_TooFar
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetExpectNextVsyncTimeInternal returns INVALID_ARGUMENTS for time > 100ms away
+ */
+HWTEST_F(VSyncGeneratorTest, SetExpectNextVsyncTime_TooFar, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->referenceTime_ = 0;
+    gen->pulse_ = 1;
+    int64_t farTime = SystemTime() + 200000000; // 200ms
+    ASSERT_EQ(gen->SetExpectNextVsyncTimeInternal(farTime), VSYNC_ERROR_INVALID_ARGUMENTS);
+}
+
+/*
+ * Function: PeriodCheckLocked_ForceEndFrameRateChanging
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test PeriodCheckLocked ends frameRateChanging after 11 mismatched samples
+ */
+HWTEST_F(VSyncGeneratorTest, PeriodCheckLocked_ForceEndFrameRateChanging, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->period_ = 10000000;
+    gen->lastPeriod_ = 10000000;
+    gen->frameRateChanging_ = true;
+    gen->periodCheckCounter_ = 0;
+    for (int32_t i = 0; i < 11; i++) {
+        gen->PeriodCheckLocked(20000000);
+    }
+    ASSERT_EQ(gen->frameRateChanging_, false);
+}
+
+/*
+ * Function: GetVsyncRefreshRate_Fallback
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncRefreshRate falls back to rounded frequency when period is outside known sections
+ */
+HWTEST_F(VSyncGeneratorTest, GetVsyncRefreshRate_Fallback, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->period_ = 20000000; // 50Hz, not in CalculateRefreshRate sections
+    ASSERT_EQ(gen->GetVsyncRefreshRate(), 50u);
+}
+
+/*
+ * Function: UpdateMode_DvsyncDelay
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test UpdateMode returns API_FAILED when dvsyncPeriodRecord_ is non-zero
+ */
+HWTEST_F(VSyncGeneratorTest, UpdateMode_DvsyncDelay, Function | MediumTest | Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->dvsyncPeriodRecord_ = 1;
+    ASSERT_EQ(gen->UpdateMode(0, 0, 0), VSYNC_ERROR_API_FAILED);
+}
+
+HWTEST_F(VSyncGeneratorTest, CheckTimingCorrect_RSAndNonRSListeners, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    gen->periodRecord_ = 16000000; // 16ms
+
+    impl::VSyncGenerator::Listener nonRs;
+    nonRs.phase_ = 1; // non-zero phase, not RS
+    nonRs.callback_ = new VSyncGeneratorTestCallback();
+    nonRs.lastTime_ = 0;
+    nonRs.isRS_ = false;
+    gen->listeners_ = { nonRs };
+    // Neither isRS_ nor phase_ == 0 satisfies the match condition.
+    ASSERT_FALSE(gen->CheckTimingCorrect(0, 0, gen->periodRecord_));
+
+    impl::VSyncGenerator::Listener rs = nonRs;
+    rs.isRS_ = true;
+    gen->listeners_ = { rs };
+    ASSERT_TRUE(gen->CheckTimingCorrect(0, 0, gen->periodRecord_));
+
+    gen->listeners_.clear();
+}
+
+HWTEST_F(VSyncGeneratorTest, ClearAllSamplesInternal_FlagAndCallback, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    int32_t callbackCount = 0;
+    gen->SetOnClearAllSamples([&callbackCount]() { callbackCount++; });
+    gen->ClearAllSamplesInternal(false);
+    ASSERT_EQ(callbackCount, 0);
+    gen->ClearAllSamplesInternal(true);
+    ASSERT_EQ(callbackCount, 1);
+
+    gen->SetOnClearAllSamples(nullptr);
+    gen->ClearAllSamplesInternal(true);
+    ASSERT_EQ(callbackCount, 1);
+}
+
+HWTEST_F(VSyncGeneratorTest, CollectDVSyncListener_Expired, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    // Stop the vsync thread deterministically before mutating internals.
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->SetDVSync(sptr<DVSync>::MakeSptr(DVSyncFeatureParam{}));
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    gen->dvsyncPeriodRecord_ = 1000;
+    gen->occurDvsyncReferenceTime_ = 0;
+    impl::VSyncGenerator::Listener listener;
+    listener.phase_ = 0;
+    listener.callback_ = new VSyncGeneratorTestCallback();
+    listener.lastTime_ = 0;
+
+    std::vector<impl::VSyncGenerator::Listener> ret;
+    // now == 0 makes the computed next timestamp far in the past relative to the real clock,
+    // so the listener is considered expired and pushed into ret.
+    int64_t t = gen->CollectDVSyncListener(listener, 0, ret);
+    ASSERT_EQ(ret.size(), 1u);
+    ASSERT_NE(t, INT64_MAX);
+}
+
+HWTEST_F(VSyncGeneratorTest, CollectDVSyncListener_NotExpired, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->SetDVSync(nullptr);
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    const int64_t period = 10000000; // 10ms in ns
+    gen->dvsyncPeriodRecord_ = period;
+    gen->occurDvsyncReferenceTime_ = 0;
+    impl::VSyncGenerator::Listener listener;
+    listener.phase_ = 0;
+    listener.callback_ = new VSyncGeneratorTestCallback();
+    // A far-future lastTime_ makes ComputeDVSyncListenerNextVSyncTimeStamp start from lastTime_,
+    // so the computed timestamp stays far beyond the real clock and the listener is not due.
+    listener.lastTime_ = INT64_MAX / 2;
+
+    std::vector<impl::VSyncGenerator::Listener> ret;
+    int64_t t = gen->CollectDVSyncListener(listener, SystemTime(), ret);
+    ASSERT_EQ(ret.size(), 0u);
+    ASSERT_NE(t, INT64_MAX);
+}
+
+HWTEST_F(VSyncGeneratorTest, CollectDVSyncListener_NotExpiredSkipsPush, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->SetDVSync(nullptr);
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    gen->dvsyncPeriodRecord_ = 10000000000; // 10s period
+    // Put the reference time ten seconds ahead so the next vsync stays far from due.
+    gen->occurDvsyncReferenceTime_ = SystemTime() + 10000000000;
+    impl::VSyncGenerator::Listener listener;
+    listener.phase_ = 0;
+    listener.callback_ = new VSyncGeneratorTestCallback();
+    listener.lastTime_ = 0;
+
+    std::vector<impl::VSyncGenerator::Listener> ret;
+    int64_t t = gen->CollectDVSyncListener(listener, 0, ret);
+    ASSERT_EQ(ret.size(), 0u);
+    ASSERT_NE(t, INT64_MAX);
+}
+
+HWTEST_F(VSyncGeneratorTest, CollectDVSyncListener_NullDvsyncSkipsPeriodUpdate, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->SetDVSync(nullptr);
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    gen->dvsyncPeriodRecord_ = 1000;
+    gen->occurDvsyncReferenceTime_ = 0;
+    impl::VSyncGenerator::Listener listener;
+    listener.phase_ = 0;
+    listener.callback_ = new VSyncGeneratorTestCallback();
+    listener.lastTime_ = 0;
+
+    std::vector<impl::VSyncGenerator::Listener> ret;
+    int64_t t = gen->CollectDVSyncListener(listener, 0, ret);
+    ASSERT_EQ(ret.size(), 1u);
+    ASSERT_NE(t, INT64_MAX);
+}
+
+HWTEST_F(VSyncGeneratorTest, GetListenerTimeoutedLTPO_CollectsDueListener, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    gen->periodRecord_ = 16000000; // 16ms
+    gen->dvsyncPeriodRecord_ = 0;
+    gen->dvsyncListener_ = { 0, nullptr, 0 };
+    gen->listeners_.clear();
+    impl::VSyncGenerator::Listener listener;
+    listener.phase_ = 0;
+    listener.callback_ = new VSyncGeneratorTestCallback();
+    listener.lastTime_ = 0;
+    listener.isRS_ = true;
+    gen->listeners_.push_back(listener);
+
+    auto due = gen->GetListenerTimeoutedLTPO(gen->periodRecord_, 0);
+    ASSERT_EQ(due.size(), 1u);
+    ASSERT_EQ(gen->dvsyncListener_.lastTime_, 0);
+
+    gen->listeners_.clear();
+}
+
+HWTEST_F(VSyncGeneratorTest, GetListenerTimeouted_DueAndNotDue, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> gen = new impl::VSyncGenerator(true);
+    {
+        std::unique_lock<std::mutex> locker(gen->mutex_);
+        gen->vsyncThreadRunning_ = false;
+    }
+    if (gen->ffrtThread_ != nullptr && gen->ffrtThread_->joinable()) {
+        gen->con_.notify_all();
+        gen->ffrtThread_->join();
+    }
+
+    gen->wakeupDelay_ = 0;
+    gen->phaseRecord_ = 0;
+    gen->periodRecord_ = 16000000; // 16ms
+    gen->listeners_.clear();
+    impl::VSyncGenerator::Listener listener;
+    listener.phase_ = 0;
+    listener.callback_ = new VSyncGeneratorTestCallback();
+    listener.lastTime_ = 0;
+    listener.isRS_ = true;
+    gen->listeners_.push_back(listener);
+
+    // Just before the next vsync (16ms - 100ns) the listener is due.
+    int64_t now = gen->periodRecord_ - 100;
+    auto due = gen->GetListenerTimeouted(now, now, 0);
+    ASSERT_EQ(due.size(), 1u);
+
+    // One full period earlier the next vsync is still ~16ms away, so it is not due.
+    gen->listeners_[0].lastTime_ = 0;
+    auto notDue = gen->GetListenerTimeouted(0, 0, 0);
+    ASSERT_EQ(notDue.size(), 0u);
+
+    gen->listeners_.clear();
 }
 } // namespace
 } // namespace Rosen

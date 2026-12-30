@@ -13,3 +13,4 @@
  
 persist.graphic.profiler.renderservice.rdo.enable = true
 persist.graphic.profiler.renderservice.rdo.init.successed = true
+persist.sys.graphic.multivsyncinstance.enabled = false

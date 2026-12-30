@@ -729,4 +729,25 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
         RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID);
     ASSERT_EQ(verifier->IsExclusiveVerificationPassed(code), true);
 }
+
+/**
+ * @tc.name: IsInterfaceCodeAccessibleLiveDirectModeTest001
+ * @tc.desc: test ENTER_LIVE_DIRECT_MODE and EXIT_LIVE_DIRECT_MODE are system-calling codes
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
+    IsInterfaceCodeAccessibleLiveDirectModeTest001, testing::ext::TestSize.Level1)
+{
+    auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
+    code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
+    code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
+}
 } // namespace OHOS::Rosen

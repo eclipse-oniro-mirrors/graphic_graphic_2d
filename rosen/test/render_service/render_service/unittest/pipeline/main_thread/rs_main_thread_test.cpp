@@ -25,7 +25,7 @@
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_test_util.h"
 #include "consumer_surface.h"
-#include "dvsync_lib_manager.h"
+#include "vsync_manager_agent.h"
 
 #include "command/rs_base_node_command.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
@@ -245,6 +245,23 @@ public:
     sptr<RSIRenderToServiceConnection> renderToServiceConnection_ = nullptr;
     sptr<RSIConnectToRenderProcess> connectToRenderConnection_ = nullptr;
 };
+
+class RSVsyncManagerAgentMock : public RSVsyncManagerAgent {
+public:
+    explicit RSVsyncManagerAgentMock(sptr<RSVsyncManagerAgent> realAgent)
+        : RSVsyncManagerAgent(realAgent->vsyncGenerator_,
+                              realAgent->rsVsyncDistributor_,
+                              realAgent->appVSyncDistributor_)
+    {
+    }
+
+    bool DvsyncNeedSkipRsCommitDelay(ScreenId screenId = INVALID_SCREEN_ID) const override
+    {
+        (void)screenId;
+        return true;
+    }
+};
+
 class RSMainThreadTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -260,7 +277,7 @@ public:
     static inline sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent_;
     static inline RSRenderService renderService_;
     static inline sptr<RSVsyncManager> vsyncManager_;
-    static inline sptr<RSVsyncManagerAgent> vsyncManagerAgent_;
+    static inline sptr<IVSyncManagerAgent> vsyncManagerAgent_;
 private:
     static inline BufferRequestConfig requestConfig = {
         .width = 0x100,
@@ -11597,9 +11614,10 @@ HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandard
     constexpr uint32_t highRefreshRate = STANDARD_REFRESH_RATE + 30;
     constexpr uint32_t lowRefreshRate = STANDARD_REFRESH_RATE / 2;
     auto savedPendingRate = mainThread->pipelineParam_.pendingScreenRefreshRate;
-    auto& dvsyncLibManager = DVSyncLibManager::Instance();
-    auto savedSkipDelayFunc = dvsyncLibManager.needSkipRsCommitDelayFunc_;
-    dvsyncLibManager.needSkipRsCommitDelayFunc_ = []() { return true; };
+    auto savedAgent = mainThread->rsVsyncManagerAgent_;
+    auto realAgent = static_cast<RSVsyncManagerAgent*>(savedAgent.GetRefPtr());
+    auto mockAgent = sptr<RSVsyncManagerAgentMock>::MakeSptr(realAgent);
+    mainThread->rsVsyncManagerAgent_ = mockAgent;
 
     // The flag is checked per refresh rate band. Above the standard rate the dvsync lib decides whether to skip;
     // at or below it the flag is always false, so 60Hz (the boundary) and 30Hz are both covered.
@@ -11623,13 +11641,12 @@ HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandard
     bool skipDelayLowRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
 
     // 90Hz but the dvsync lib is not loaded: stays false.
-    dvsyncLibManager.needSkipRsCommitDelayFunc_ = nullptr;
+    mainThread->rsVsyncManagerAgent_ = savedAgent;
     mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
     mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
     mainThread->SetFrameInfo(0, false);
     bool skipDelayWithoutLib = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
 
-    dvsyncLibManager.needSkipRsCommitDelayFunc_ = savedSkipDelayFunc;
     mainThread->pipelineParam_.pendingScreenRefreshRate = savedPendingRate;
 
     EXPECT_EQ(skipDelayHighRate, RSSystemProperties::DvsyncSkipRsCommitDelayEnabled());

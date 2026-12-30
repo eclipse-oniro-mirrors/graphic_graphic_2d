@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 
@@ -740,9 +741,12 @@ int32_t RSInterfaces::GetScreenGamutMap(ScreenId id, ScreenGamutMap& mode)
 
 std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     const std::string& name,
-    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper)
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+    ScreenId screenId)
 {
-    return renderServiceClient_->CreateVSyncReceiver(name, looper);
+    VSyncConnParam param;
+    param.screenId = screenId;
+    return renderServiceClient_->CreateVSyncReceiver(name, looper, param);
 }
 
 std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
@@ -753,6 +757,14 @@ std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     bool fromXcomponent)
 {
     return renderServiceClient_->CreateVSyncReceiver(name, looper, id, windowNodeId, fromXcomponent);
+}
+
+std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
+    const std::string& name,
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler>& looper,
+    const VSyncConnParam& param)
+{
+    return renderServiceClient_->CreateVSyncReceiver(name, looper, param);
 }
 
 #ifndef ROSEN_CROSS_PLATFORM
@@ -1172,6 +1184,37 @@ void RSInterfaces::SetCurtainScreenUsingStatus(bool isCurtainScreenOn)
 
 void RSInterfaces::DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel)
 {
+}
+
+int32_t RSInterfaces::EnterLiveDirectMode(ScreenId id, const RSLiveDirectConfig& config,
+    sptr<Surface>& producerSurface)
+{
+    if (renderServiceClient_ == nullptr) {
+        RS_LOGE("RSInterfaces::EnterLiveDirectMode renderServiceClient_ is nullptr");
+        return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+    }
+    RS_TRACE_NAME("EnterLiveDirectMode");
+    return renderServiceClient_->EnterLiveDirectMode(id, config, producerSurface);
+}
+
+int32_t RSInterfaces::ExitLiveDirectMode(ScreenId id)
+{
+    if (renderServiceClient_ == nullptr) {
+        RS_LOGE("RSInterfaces::ExitLiveDirectMode renderServiceClient_ is nullptr");
+        return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+    }
+    RS_TRACE_NAME("ExitLiveDirectMode");
+    return renderServiceClient_->ExitLiveDirectMode(id);
+}
+
+int32_t RSInterfaces::SetLiveDirectRotation(ScreenId id, ScreenRotation rotation)
+{
+    if (renderServiceClient_ == nullptr) {
+        RS_LOGE("RSInterfaces::SetLiveDirectRotation renderServiceClient_ is nullptr");
+        return LIVE_DIRECT_ERR_SERVICE_UNAVAILABLE;
+    }
+    RS_TRACE_NAME("SetLiveDirectRotation");
+    return renderServiceClient_->SetLiveDirectRotation(id, rotation);
 }
 
 int32_t RSInterfaces::RegisterUIExtensionCallback(uint64_t userId, const UIExtensionCallback& callback, bool unobscured)

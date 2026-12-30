@@ -34,6 +34,7 @@
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "platform/common/rs_log.h"
+#include "surface_type.h"
 #include "transaction/rs_ashmem_helper.h"
 #include "transaction/rs_marshalling_helper.h"
 #include "transaction/rs_unmarshal_thread.h"
@@ -81,6 +82,9 @@ static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_SECURITY_MASK),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_MIRROR_SCREEN_VISIBLE_RECT),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REMOVE_VIRTUAL_SCREEN),
+    static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE),
+    static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE),
+    static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_VCP_FEATURE),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_SCREEN_VCP_FEATURE),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_BRIGHTNESS_INFO_CHANGE_CALLBACK),
@@ -832,6 +836,105 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 break;
             }
             RemoveVirtualScreen(id);
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE): {
+            ScreenId id{INVALID_SCREEN_ID};
+            RSLiveDirectConfig config;
+            uint32_t pixelFormat{0};
+            uint32_t colorSpace{0};
+            uint32_t rotation{0};
+            if (!data.ReadUint64(id) || !data.ReadUint32(config.width) ||
+                !data.ReadUint32(config.height) || !data.ReadUint32(pixelFormat) ||
+                !data.ReadUint32(colorSpace) || !data.ReadUint32(rotation) ||
+                !data.ReadUint32(config.queueSize) || !data.ReadUint64(config.usage) ||
+                !data.ReadUint32(config.refreshRate)) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE Read parcel failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            if (config.queueSize == 0 || config.queueSize > SURFACE_MAX_QUEUE_SIZE) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE queueSize is invalid!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            config.pixelFormat = static_cast<int32_t>(pixelFormat);
+            if (config.pixelFormat < 0 || config.pixelFormat >= static_cast<int32_t>(GRAPHIC_PIXEL_FMT_BUTT)) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE pixelFormat is invalid!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            if (rotation >= static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION)) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE rotation is invalid!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            config.rotation = static_cast<int32_t>(rotation);
+            // colorSpace carries a GraphicColorGamut value from the upper layer; validate the enum range directly.
+            auto colorGamut = static_cast<GraphicColorGamut>(colorSpace);
+            if (colorGamut < GRAPHIC_COLOR_GAMUT_NATIVE || colorGamut > GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE colorSpace(colorGamut) is invalid!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            config.colorSpace = static_cast<int32_t>(colorSpace);
+            sptr<Surface> producerSurface;
+            int32_t status = EnterLiveDirectMode(id, config, producerSurface);
+            sptr<IBufferProducer> producer;
+            if (producerSurface != nullptr) {
+                producer = producerSurface->GetProducer();
+            }
+            bool hasProducerSurface = producer != nullptr;
+            if (status == LIVE_DIRECT_ERR_OK && !hasProducerSurface) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE success but "
+                    "producer surface is null!");
+                (void)ExitLiveDirectMode(id);
+                status = LIVE_DIRECT_ERR_PRODUCER_CREATE_FAILED;
+            }
+            bool writeFailed = !reply.WriteInt32(status) ||
+                !reply.WriteBool(hasProducerSurface) ||
+                (hasProducerSurface && !reply.WriteRemoteObject(producer->AsObject()));
+            if (writeFailed) {
+                RS_LOGE("RSClientToServiceConnectionStub::ENTER_LIVE_DIRECT_MODE Write reply failed!");
+                if (status == LIVE_DIRECT_ERR_OK) {
+                    (void)ExitLiveDirectMode(id);
+                }
+                ret = ERR_INVALID_REPLY;
+            }
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE): {
+            ScreenId id{INVALID_SCREEN_ID};
+            if (!data.ReadUint64(id)) {
+                RS_LOGE("RSClientToServiceConnectionStub::EXIT_LIVE_DIRECT_MODE Read id failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            int32_t status = ExitLiveDirectMode(id);
+            if (!reply.WriteInt32(status)) {
+                RS_LOGE("RSClientToServiceConnectionStub::EXIT_LIVE_DIRECT_MODE Write status failed!");
+                ret = ERR_INVALID_REPLY;
+            }
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION): {
+            ScreenId id{INVALID_SCREEN_ID};
+            uint32_t rotation{0};
+            if (!data.ReadUint64(id) || !data.ReadUint32(rotation)) {
+                RS_LOGE("RSClientToServiceConnectionStub::SET_LIVE_DIRECT_ROTATION Read parcel failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            if (rotation >= static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION)) {
+                RS_LOGE("RSClientToServiceConnectionStub::SET_LIVE_DIRECT_ROTATION rotation is invalid!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            int32_t status = SetLiveDirectRotation(id, static_cast<ScreenRotation>(rotation));
+            if (!reply.WriteInt32(status)) {
+                RS_LOGE("RSClientToServiceConnectionStub::SET_LIVE_DIRECT_ROTATION Write status failed!");
+                ret = ERR_INVALID_REPLY;
+            }
             break;
         }
         case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_BRIGHTNESS_INFO_CHANGE_CALLBACK): {
@@ -1881,6 +1984,12 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
+            uint64_t screenId = INVALID_SCREEN_ID;
+            // Older clients omit the trailing screen ID.
+            if (data.GetReadableBytes() > 0 && !data.ReadUint64(screenId)) {
+                ret = ERR_INVALID_DATA;
+                break;
+            }
             if (remoteObj == nullptr) {
                 ret = ERR_NULL_OBJECT;
                 break;
@@ -1895,7 +2004,7 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 break;
             }
             sptr<IVSyncConnection> conn = nullptr;
-            VSyncConnParam vsyncConnParam = {id, windowNodeID, false};
+            VSyncConnParam vsyncConnParam = {id, windowNodeID, false, screenId};
             CreateVSyncConnection(conn, name, token, vsyncConnParam);
             if (conn == nullptr) {
                 ret = ERR_NULL_OBJECT;

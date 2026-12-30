@@ -14,6 +14,7 @@
  */
 
 #include "vsync_distributor.h"
+#include "ivsync_manager_agent.h"
 #include <chrono>
 #include <cinttypes>
 #include <condition_variable>
@@ -38,7 +39,7 @@
 #include "system_ability_definition.h"
 #endif
 
-#include "dvsync_lib_manager.h"
+#include "dvsync.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -54,7 +55,7 @@ constexpr std::string_view URGENT_SELF_DRAWING = "UrgentSelfdrawing";
 constexpr int64_t MAX_SIZE_OF_DIGIT_NUM_FOR_PID = 8;
 constexpr uint32_t MAX_VSYNC_QUEUE_SIZE = 30;
 constexpr int32_t MAX_PID = 65536;
-constexpr int32_t ONE_SECOND = 1000000000;
+constexpr int32_t ONE_SECOND_NS = 1000000000;
 constexpr int64_t JITTER_TOLERANCE_NS = 1000000;
 }
 
@@ -113,10 +114,31 @@ VSyncConnection::VSyncConnection(
     isDead_ = false;
 }
 
+void VSyncConnection::SetConnectionBindType(ConnectionBindType bindType)
+{
+    bindType_ = bindType;
+}
+
+void VSyncConnection::SetAgent(const sptr<IVSyncManagerAgent>& agent)
+{
+    agent_ = agent;
+}
+
+sptr<VSyncDistributor> VSyncConnection::GetDistributor() const
+{
+    return distributor_.promote();
+}
+
+void VSyncConnection::SetDistributor(const sptr<VSyncDistributor>& distributor)
+{
+    distributor_ = distributor;
+}
+
 void VSyncConnection::RegisterDeathRecipient()
 {
-    if (token_ != nullptr) {
+    if (token_ != nullptr && !deathRecipientRegistered_) {
         token_->AddDeathRecipient(vsyncConnDeathRecipient_);
+        deathRecipientRegistered_ = true;
     }
 }
 
@@ -408,6 +430,26 @@ VsyncError VSyncConnection::SetNativeDVSyncSwitch(bool dvsyncSwitch)
     return distributor->SetNativeDVSyncSwitch(dvsyncSwitch, this);
 }
 
+VsyncError VSyncConnection::GetScreenId(uint64_t& screenId)
+{
+    auto distributor = distributor_.promote();
+    if (distributor == nullptr) {
+        screenId = INVALID_SCREEN_ID;
+        return VSYNC_ERROR_API_FAILED;
+    }
+    screenId = distributor->GetScreenId();
+    return VSYNC_ERROR_OK;
+}
+
+VsyncError VSyncConnection::MigrateToScreen(uint64_t targetScreenId)
+{
+    auto agent = agent_.promote();
+    if (agent == nullptr) {
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return agent->MigrateAppVsyncConnection(this, targetScreenId);
+}
+
 VsyncError VSyncConnection::SetUiDvsyncConfig(int32_t bufferCount, bool compositeSceneEnable,
     bool nativeDelayEnable, const std::vector<std::string>& rsDvsyncAnimationList)
 {
@@ -435,15 +477,32 @@ void VSyncConnection::RegisterRequestNativeVSyncCallback(const RequestNativeVSyn
     requestNativeVSyncCallback_ = callback;
 }
 
-VSyncDistributor::VSyncDistributor(sptr<VSyncController> controller, std::string name, DVSyncFeatureParam dvsyncParam)
+VSyncDistributor::VSyncDistributor(sptr<VSyncController> controller, std::string name,
+    DVSyncFeatureParam dvsyncParam)
     : controller_(controller), mutex_(), con_(), connections_(),
-    event_(), vsyncEnabled_(false), name_(name)
+    event_(), vsyncEnabled_(false), name_(name),
+    dvsync_(sptr<DVSync>::MakeSptr(dvsyncParam))
 {
     static const std::string DEFAULT_RS_NAME = "rs";
     if (name == DEFAULT_RS_NAME) {
         isRs_ = true;
     }
-    (void)dvsyncParam;
+}
+
+VSyncDistributor::VSyncDistributor(sptr<VSyncController> controller, const std::string& name,
+    ScreenId screenId,
+    sptr<IDVSync> dvsync)
+    : controller_(controller), mutex_(), con_(), connections_(),
+    event_(), vsyncEnabled_(false), name_(name),
+    screenId_(screenId), dvsync_(std::move(dvsync))
+{
+    static const std::string DEFAULT_RS_NAME = "rs";
+    if (name == DEFAULT_RS_NAME) {
+        isRs_ = true;
+    }
+    if (dvsync_ == nullptr) {
+        VLOGE("%{public}s: dvsync is null, DVSync paths on this distributor will crash", __func__);
+    }
 }
 
 VSyncDistributor::~VSyncDistributor()
@@ -509,6 +568,24 @@ sptr<VSyncConnection> VSyncDistributor::GetVSyncConnection(uint64_t id)
         }
     }
     return nullptr;
+}
+
+std::vector<sptr<VSyncConnection>> VSyncDistributor::GetConnectionsByBindType(ConnectionBindType bindType)
+{
+    std::lock_guard<std::mutex> locker(mutex_);
+    std::vector<sptr<VSyncConnection>> result;
+    for (const auto& conn : connections_) {
+        if (conn != nullptr && conn->bindType_ == bindType) {
+            result.push_back(conn);
+        }
+    }
+    return result;
+}
+
+std::vector<sptr<VSyncConnection>> VSyncDistributor::GetAllConnections()
+{
+    std::lock_guard<std::mutex> locker(mutex_);
+    return connections_;
 }
 
 VsyncError VSyncDistributor::RemoveConnection(const sptr<VSyncConnection>& connection)
@@ -609,18 +686,11 @@ void VSyncDistributor::DisableVSync()
 void VSyncDistributor::OnVSyncTrigger(int64_t now, int64_t period,
     uint32_t refreshRate, VSyncMode vsyncMode, uint32_t vsyncMaxRefreshRate)
 {
-    {
-        std::lock_guard<std::mutex> locker(thermalLimitMtx_);
-        if (thermalRateLimit_ > 0 && period > 0) {
-            uint32_t beats = (static_cast<uint32_t>(ONE_SECOND / period) + thermalRateLimit_ - 1) / thermalRateLimit_;
-            int64_t minInterval = static_cast<int64_t>(beats) * period;
-            if (lastThermalTrigTime_ > 0 && ((now - lastThermalTrigTime_) < (minInterval - JITTER_TOLERANCE_NS))) {
-                VLOGD("Thermal Limit rate %{public}u", thermalRateLimit_);
-                return;
-            }
-            lastThermalTrigTime_ = now;
-        }
+    if (!CheckThermalLimitAndUpdate(now, period)) {
+        return;
     }
+
+    VLOGD("OnVSyncTrigger distributor: %{public}s, screenId: %{public}" PRIu64, name_.c_str(), screenId_);
 
     std::vector<sptr<VSyncConnection>> conns;
     uint32_t generatorRefreshRate;
@@ -650,8 +720,8 @@ void VSyncDistributor::OnVSyncTrigger(int64_t now, int64_t period,
             CollectConnections(waitForVSync, now, conns, event_.vsyncCount);
         }
         bool canDisableVsync = true;
-        if (DVSyncLibManager::Instance().IsInitialized()) {
-            canDisableVsync = isRs_ || !DVSyncLibManager::Instance().IsAppDVSyncOn();
+        if (dvsync_->IsInitialized()) {
+            canDisableVsync = isRs_ || !dvsync_->IsAppDVSyncOn();
         }
         if (!waitForVSync && canDisableVsync) {
             DisableVSync();
@@ -686,10 +756,10 @@ void VSyncDistributor::TriggerNext(sptr<VSyncConnection> con)
 
 void VSyncDistributor::ConnPostEvent(sptr<VSyncConnection> con, int64_t now, int64_t period, int64_t vsyncCount)
 {
-    DVSyncLibManager::Instance().SetAppRequestedStatus(con, false);
+    dvsync_->SetAppRequestedStatus(con, false);
     int32_t ret = con->PostEvent(now, period, vsyncCount);
-    VLOGD("Distributor name: %{public}s, Conn name: %{public}s, ret: %{public}d",
-        name_.c_str(), con->info_.name_.c_str(), ret);
+    VLOGD("Distributor name: %{public}s, screenId: %{public}" PRIu64 ", Conn name: %{public}s, ret: %{public}d",
+        name_.c_str(), screenId_, con->info_.name_.c_str(), ret);
     if (ret == 0 || ret == ERRNO_OTHER) {
         RemoveConnection(con);
     } else if (ret == ERRNO_EAGAIN) {
@@ -871,7 +941,7 @@ void VSyncDistributor::CollectConnectionsLTPO(bool &waitForVSync, int64_t timest
 
 uint64_t VSyncDistributor::CheckVsyncReceivedAndGetRelTs(uint64_t timestamp)
 {
-    return DVSyncLibManager::Instance().CheckVsyncReceivedAndGetRelTs(timestamp);
+    return dvsync_->CheckVsyncReceivedAndGetRelTs(timestamp);
 }
 
 VsyncError VSyncDistributor::RequestNextVSync(const sptr<VSyncConnection> &connection, const std::string &fromWhom,
@@ -883,7 +953,7 @@ VsyncError VSyncDistributor::RequestNextVSync(const sptr<VSyncConnection> &conne
     }
     RS_TRACE_NAME_FMT("%s_RequestNextVSync", connection->info_.name_.c_str());
     bool isDvsyncConn = false;
-    isDvsyncConn = DVSyncLibManager::Instance().SetAppRequestedStatus(connection, true);
+    isDvsyncConn = dvsync_->SetAppRequestedStatus(connection, true);
     bool NeedPreexecute = false;
     bool isUrgent = fromWhom == URGENT_SELF_DRAWING;
     int64_t timestamp = 0;
@@ -1209,11 +1279,11 @@ void VSyncDistributor::DisableDVSyncController()
 void VSyncDistributor::OnDVSyncEvent(int64_t now, int64_t period,
     uint32_t refreshRate, VSyncMode vsyncMode, uint32_t vsyncMaxRefreshRate)
 {
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (!dvsync_->IsInitialized()) {
         return;
     }
-    int64_t dvsyncPeriod = DVSyncLibManager::Instance().GetOccurPeriod();
-    uint32_t dvsyncRefreshRate = DVSyncLibManager::Instance().GetOccurRefreshRate();
+    int64_t dvsyncPeriod = dvsync_->GetOccurPeriod();
+    uint32_t dvsyncRefreshRate = dvsync_->GetOccurRefreshRate();
     if (dvsyncPeriod != 0 && dvsyncRefreshRate != 0) {
         period = dvsyncPeriod;
         refreshRate = dvsyncRefreshRate;
@@ -1224,14 +1294,14 @@ void VSyncDistributor::OnDVSyncEvent(int64_t now, int64_t period,
     {
         bool waitForVsync = false;
         std::lock_guard<std::mutex> locker(mutex_);
-        DVSyncLibManager::Instance().RecordVSync(this, now, period, refreshRate, true);
-        vsyncCount = DVSyncLibManager::Instance().GetVsyncCount(event_.vsyncCount);
+        dvsync_->RecordVSync(this, now, period, refreshRate, true);
+        vsyncCount = dvsync_->GetVsyncCount(event_.vsyncCount);
         vsyncMode_ = vsyncMode;
         ChangeConnsRateLocked(vsyncMaxRefreshRate);
         // must ltpo mode
         for (uint32_t i = 0; i < connections_.size(); i++) {
             sptr<VSyncConnection> connection = nullptr;
-            DVSyncLibManager::Instance().GetConnectionApp(connection);
+            dvsync_->GetConnectionApp(connection);
             if (connections_[i] != connection) {
                 continue;
             }
@@ -1264,27 +1334,27 @@ void VSyncDistributor::OnDVSyncEvent(int64_t now, int64_t period,
 void VSyncDistributor::SetFrameIsRender(bool isRender)
 {
     ScopedBytrace trace("SetFrameIsRender:" + std::to_string(isRender));
-    DVSyncLibManager::Instance().MarkRSRendering(isRender);
+    dvsync_->MarkRSRendering(isRender);
 }
 
 VsyncError VSyncDistributor::SetUiDvsyncSwitch(bool dvsyncSwitch, const sptr<VSyncConnection> &connection,
     FromWhom fromWhom, DvsyncDisableReason disableReason)
 {
-    DVSyncLibManager::Instance().SetAppDVSyncSwitch(connection, dvsyncSwitch, false, fromWhom, disableReason);
+    dvsync_->SetAppDVSyncSwitch(connection, dvsyncSwitch, false, fromWhom, disableReason);
     return VSYNC_ERROR_OK;
 }
 
 VsyncError VSyncDistributor::SetUiDvsyncConfig(int32_t bufferCount, bool compositeSceneEnable,
     bool nativeDelayEnable, const std::vector<std::string>& rsDvsyncAnimationList)
 {
-    DVSyncLibManager::Instance().SetUiDVSyncConfig(bufferCount, compositeSceneEnable, nativeDelayEnable,
+    dvsync_->SetUiDVSyncConfig(bufferCount, compositeSceneEnable, nativeDelayEnable,
         rsDvsyncAnimationList);
     return VSYNC_ERROR_OK;
 }
 
 VsyncError VSyncDistributor::SetNativeDVSyncSwitch(bool dvsyncSwitch, const sptr<VSyncConnection> &connection)
 {
-    DVSyncLibManager::Instance().SetAppDVSyncSwitch(connection, dvsyncSwitch, true, FromWhom::INNER);
+    dvsync_->SetAppDVSyncSwitch(connection, dvsyncSwitch, true, FromWhom::INNER);
     return VSYNC_ERROR_OK;
 }
 
@@ -1296,32 +1366,32 @@ uint32_t VSyncDistributor::GetRefreshRate()
 
 bool  VSyncDistributor::IsUiDvsyncOn()
 {
-    return DVSyncLibManager::Instance().IsAppDVSyncOn();
+    return dvsync_->IsAppDVSyncOn();
 }
 
 int64_t VSyncDistributor::GetUiCommandDelayTime()
 {
-    return DVSyncLibManager::Instance().GetUiCommandDelayTime();
+    return dvsync_->GetUiCommandDelayTime();
 }
 
 void VSyncDistributor::UpdatePendingReferenceTime(int64_t &timeStamp)
 {
-    DVSyncLibManager::Instance().UpdatePendingReferenceTime(timeStamp);
+    dvsync_->UpdatePendingReferenceTime(timeStamp);
 }
 
 uint64_t VSyncDistributor::GetRealTimeOffsetOfDvsync(int64_t time, int64_t& preTime)
 {
-    return DVSyncLibManager::Instance().GetRealTimeOffsetOfDvsync(time, preTime);
+    return dvsync_->GetRealTimeOffsetOfDvsync(time, preTime);
 }
 
 void VSyncDistributor::SetHardwareTaskNum(uint32_t num)
 {
-    DVSyncLibManager::Instance().SetHardwareTaskNum(num);
+    dvsync_->SetHardwareTaskNum(num);
 }
 
 void VSyncDistributor::SetPhysicalScreenNum(uint32_t num)
 {
-    DVSyncLibManager::Instance().SetPhysicalScreenNum(num);
+    dvsync_->SetPhysicalScreenNum(num);
 }
 
 int64_t VSyncDistributor::GetVsyncCount()
@@ -1352,56 +1422,60 @@ void VSyncDistributor::FirstRequestVsync()
 
 void VSyncDistributor::SetTaskEndWithTime(uint64_t time)
 {
-    DVSyncLibManager::Instance().SetTaskEndWithTime(time);
+    dvsync_->SetTaskEndWithTime(time);
 }
 
-void VSyncDistributor::InitDVSync(DVSyncFeatureParam dvsyncParam)
+void VSyncDistributor::InitDVSync()
 {
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (!dvsync_->IsInitialized()) {
         return;
     }
-    DVSyncLibManager::Instance().InitWithParam(dvsyncParam);
-    bool IsEnable = DVSyncLibManager::Instance().SetDistributor(isRs_, this);
+    bool IsEnable = dvsync_->SetDistributor(isRs_, this);
     if (IsEnable && isRs_ == false) {
-        auto generator = CreateVSyncGenerator();
-        DVSyncLibManager::Instance().InitDvsyncController(generator, 0, dvsyncController_);
+        auto generator = controller_->GetGenerator();
+        dvsync_->InitDvsyncController(generator, 0, dvsyncController_);
     }
 }
 
 void VSyncDistributor::DVSyncAddConnection(const sptr<VSyncConnection> &connection)
 {
-    DVSyncLibManager::Instance().SetConnection(isRs_, connection);
+    dvsync_->SetConnection(isRs_, connection);
+}
+
+sptr<IDVSync> VSyncDistributor::GetDVSync() const
+{
+    return dvsync_;
 }
 
 void VSyncDistributor::DVSyncDisableVSync()
 {
-    DVSyncLibManager::Instance().DisableVSync(this);
+    dvsync_->DisableVSync(this);
 }
 
 void VSyncDistributor::DVSyncRecordVSync(int64_t now, int64_t period, uint32_t refreshRate, bool isDvsyncController)
 {
-    DVSyncLibManager::Instance().RecordVSync(this, now, period, refreshRate, false);
+    dvsync_->RecordVSync(this, now, period, refreshRate, false);
 }
 
 bool VSyncDistributor::DVSyncCheckSkipAndUpdateTs(const sptr<VSyncConnection> &connection, int64_t &timeStamp)
 {
-    return DVSyncLibManager::Instance().NeedSkipAndUpdateTs(connection, timeStamp);
+    return dvsync_->NeedSkipAndUpdateTs(connection, timeStamp);
 }
 
 bool VSyncDistributor::DVSyncNeedSkipUi(const sptr<VSyncConnection> &connection)
 {
-    return DVSyncLibManager::Instance().NeedSkipUi(connection);
+    return dvsync_->NeedSkipUi(connection);
 }
 
 void VSyncDistributor::RecordEnableVsync()
 {
-    DVSyncLibManager::Instance().RecordEnableVsync(this);
+    dvsync_->RecordEnableVsync(this);
 }
 
 void VSyncDistributor::DVSyncRecordRNV(const sptr<VSyncConnection> &connection, const std::string &fromWhom,
     int64_t lastVSyncTS, int64_t requestVsyncTime)
 {
-    DVSyncLibManager::Instance().RecordRNV(connection, fromWhom, vsyncMode_, lastVSyncTS, requestVsyncTime);
+    dvsync_->RecordRNV(connection, fromWhom, vsyncMode_, lastVSyncTS, requestVsyncTime);
 }
 
 bool VSyncDistributor::VSyncCheckPreexecuteAndUpdateTs(const sptr<VSyncConnection> &connection, int64_t &timestamp,
@@ -1427,10 +1501,10 @@ bool VSyncDistributor::VSyncCheckPreexecuteAndUpdateTs(const sptr<VSyncConnectio
 bool VSyncDistributor::DVSyncCheckPreexecuteAndUpdateTs(const sptr<VSyncConnection> &connection, int64_t &timestamp,
     int64_t &period, int64_t &vsyncCount)
 {
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (!dvsync_->IsInitialized()) {
         return false;
     }
-    bool NeedPreexecute = DVSyncLibManager::Instance().NeedPreexecuteAndUpdateTs(connection, timestamp, period);
+    bool NeedPreexecute = dvsync_->NeedPreexecuteAndUpdateTs(connection, timestamp, period);
     if (NeedPreexecute) {
         RS_TRACE_NAME_FMT("DVSync::DVSyncCheckPreexecuteAndUpdateTs timestamp:%" PRId64 ", period:%" PRId64,
             timestamp, period);
@@ -1444,27 +1518,42 @@ bool VSyncDistributor::DVSyncCheckPreexecuteAndUpdateTs(const sptr<VSyncConnecti
     return NeedPreexecute;
 }
 
+bool VSyncDistributor::CheckThermalLimitAndUpdate(int64_t now, int64_t period)
+{
+    std::lock_guard<std::mutex> locker(thermalLimitMtx_);
+    if (thermalRateLimit_ > 0 && period > 0) {
+        uint32_t beats = (static_cast<uint32_t>(ONE_SECOND_NS / period) + thermalRateLimit_ - 1) / thermalRateLimit_;
+        int64_t minInterval = static_cast<int64_t>(beats) * period;
+        if (lastThermalTrigTime_ > 0 && ((now - lastThermalTrigTime_) < (minInterval - JITTER_TOLERANCE_NS))) {
+            VLOGD("Thermal Limit rate %{public}u", thermalRateLimit_);
+            return false;
+        }
+        lastThermalTrigTime_ = now;
+    }
+    return true;
+}
+
 void VSyncDistributor::NotifyPackageEvent(const std::vector<std::string>& packageList)
 {
-    DVSyncLibManager::Instance().NotifyPackageEvent(packageList);
+    dvsync_->NotifyPackageEvent(packageList);
 }
 
 void VSyncDistributor::HandleTouchEvent(int32_t touchStatus, int32_t touchCnt)
 {
-    DVSyncLibManager::Instance().HandleTouchEvent(touchStatus, touchCnt);
+    dvsync_->HandleTouchEvent(touchStatus, touchCnt);
 }
 
 void VSyncDistributor::SetBufferInfo(const BufferInfo& bufferInfo)
 {
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (!dvsync_->IsInitialized()) {
         return;
     }
-    bool isNativeDVSyncEnable = DVSyncLibManager::Instance().SetBufferInfo(bufferInfo.id, bufferInfo.name,
+    bool isNativeDVSyncEnable = dvsync_->SetBufferInfo(bufferInfo.id, bufferInfo.name,
         bufferInfo.queueSize, bufferInfo.bufferCount, bufferInfo.lastConsumeTime);
     if (bufferInfo.isUrgent || !isNativeDVSyncEnable) {
         return;
     }
-    bool isAppRequested = DVSyncLibManager::Instance().IsAppRequested();
+    bool isAppRequested = dvsync_->IsAppRequested();
     if (!isAppRequested) {
         RS_TRACE_NAME("SetBufferInfo, app is not requested");
         return;
@@ -1477,7 +1566,7 @@ void VSyncDistributor::SetBufferInfo(const BufferInfo& bufferInfo)
     {
         std::lock_guard<std::mutex> locker(mutex_);
         
-        DVSyncLibManager::Instance().GetVSyncConnectionApp(connection);
+        dvsync_->GetVSyncConnectionApp(connection);
         if (connection == nullptr) {
             RS_TRACE_NAME("SetBufferInfo, connection is nullptr");
             return;
@@ -1492,33 +1581,38 @@ void VSyncDistributor::SetBufferInfo(const BufferInfo& bufferInfo)
 
 bool VSyncDistributor::NeedUpdateVSyncTime(int32_t& pid)
 {
-    return DVSyncLibManager::Instance().NeedUpdateVSyncTime(pid);
+    return dvsync_->NeedUpdateVSyncTime(pid);
 }
 
 void VSyncDistributor::SetVSyncTimeUpdated()
 {
-    DVSyncLibManager::Instance().SetVSyncTimeUpdated();
+    dvsync_->SetVSyncTimeUpdated();
 }
 
 bool VSyncDistributor::DvsyncNeedSkipRsCommitDelay() const
 {
-    return DVSyncLibManager::Instance().NeedSkipRsCommitDelay();
+    return dvsync_->NeedSkipRsCommitDelay();
 }
 
 int64_t VSyncDistributor::GetLastUpdateTime()
 {
-    return DVSyncLibManager::Instance().GetLastUpdateTime();
+    return dvsync_->GetLastUpdateTime();
 }
 
 void VSyncDistributor::DVSyncUpdate(uint64_t dvsyncTime, uint64_t vsyncTime)
 {
-    DVSyncLibManager::Instance().DVSyncUpdate(dvsyncTime, vsyncTime);
+    dvsync_->DVSyncUpdate(dvsyncTime, vsyncTime);
 }
 
 void VSyncDistributor::ForceRsDVsync(const std::string& sceneId)
 {
     RS_TRACE_NAME("VSyncDistributor::ForceRsDVsync");
-    DVSyncLibManager::Instance().ForceRsDVsync(sceneId);
+    dvsync_->ForceRsDVsync(sceneId);
+}
+
+ScreenId VSyncDistributor::GetScreenId() const
+{
+    return screenId_;
 }
 
 void VSyncDistributor::TriggerRsFastConsumeRequest()

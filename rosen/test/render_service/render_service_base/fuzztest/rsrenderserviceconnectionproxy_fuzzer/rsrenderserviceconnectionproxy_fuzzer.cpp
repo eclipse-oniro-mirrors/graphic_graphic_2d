@@ -29,6 +29,7 @@
 #include <unistd.h>
 
 #include "common/rs_event_def.h"
+#include "common/rs_live_direct_def.h"
 #include "command/rs_animation_command.h"
 #include "command/rs_node_showing_command.h"
 #include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
@@ -323,6 +324,20 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     rsFrameRateLinkerExpectedFpsUpdateCallbackProxy.OnFrameRateLinkerExpectedFpsUpdate(pid, XCOMPONENT_ID, expectedFps);
     rsClientToServiceConnectionProxy.GetRefreshInfoByPidAndUniqueId(pid, uniqueId, getRefreshInfoEnable);
     rsClientToServiceConnectionProxy.SetHdrForceHwcEnabled(name, true);
+    RSLiveDirectConfig liveDirectConfig;
+    liveDirectConfig.width = width;
+    liveDirectConfig.height = height;
+    liveDirectConfig.queueSize = GetData<uint32_t>();
+    liveDirectConfig.usage = GetData<uint64_t>();
+    liveDirectConfig.pixelFormat = GetData<int32_t>();
+    liveDirectConfig.colorSpace = GetData<int32_t>();
+    liveDirectConfig.rotation = GetData<int32_t>();
+    liveDirectConfig.refreshRate = GetData<uint32_t>();
+    sptr<Surface> liveDirectProducerSurface;
+    rsClientToServiceConnectionProxy.EnterLiveDirectMode(id1, liveDirectConfig, liveDirectProducerSurface);
+    rsClientToServiceConnectionProxy.ExitLiveDirectMode(id1);
+    rsClientToServiceConnectionProxy.SetLiveDirectRotation(
+        id1, static_cast<ScreenRotation>(GetData<uint32_t>()));
     return true;
 }
 

@@ -286,6 +286,23 @@ public:
      * @return void.
      */
     virtual void SetTouchEvent(int32_t touchType);
+
+    /**
+     * @brief Migrate VSyncReceiver to target screen.
+     *
+     * @param targetScreenId target screen id.
+     * @return Returns an error code.
+     */
+    virtual VsyncError MigrateToScreen(uint64_t targetScreenId);
+
+    /**
+     * @brief Get current bound screen id.
+     *
+     * @param screenId output parameter for current bound screen id.
+     * @return Returns an error code.
+     */
+    virtual VsyncError GetScreenId(uint64_t& screenId);
+
 private:
     void RegisterFileDescriptorListener(bool hasVsyncThread = false, bool needAddFd = true);
     VsyncError DestroyLocked();

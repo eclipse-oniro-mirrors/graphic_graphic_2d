@@ -60,6 +60,11 @@ public:
         isRS_ = isRS;
     }
 
+    sptr<VSyncGenerator> GetGenerator() const
+    {
+        return generator_.promote();
+    }
+
 private:
     friend class DVSyncController;
     void OnVSyncEvent(int64_t now, int64_t period,

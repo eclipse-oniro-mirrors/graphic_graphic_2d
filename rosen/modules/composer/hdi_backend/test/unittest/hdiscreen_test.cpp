@@ -508,6 +508,85 @@ HWTEST_F(HdiScreenTest, SetScreenVCPFeature002, Function | MediumTest | Level3)
     auto ret = hdiScreen_->SetScreenVCPFeature(0x10, currentValue);
     ASSERT_EQ(ret, 0);
 }
+/*
+ * Function: OnVsync_ZeroTimestamp
+ * Type: Function
+ * Rank: Important(3)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnVsync drops callback when timestamp is 0
+ */
+HWTEST_F(HdiScreenTest, OnVsync_ZeroTimestamp, Function | MediumTest | Level3)
+{
+    hdiScreen_->SetHdiDevice(mockDevice_);
+    bool deviceAvailableBefore = hdiScreen_->IsDeviceAvailable();
+    hdiScreen_->OnVsync(0, 0, nullptr);
+    // Zero timestamp is dropped early, so the device binding stays intact.
+    EXPECT_TRUE(deviceAvailableBefore);
+    EXPECT_EQ(hdiScreen_->IsDeviceAvailable(), deviceAvailableBefore);
+}
+
+/*
+ * Function: SetHdiDevice_AlreadySetAndNull
+ * Type: Function
+ * Rank: Important(3)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetHdiDevice returns true when already set and false for null
+ */
+HWTEST_F(HdiScreenTest, SetHdiDevice_AlreadySetAndNull, Function | MediumTest | Level3)
+{
+    hdiScreen_->SetHdiDevice(mockDevice_);
+    ASSERT_EQ(hdiScreen_->SetHdiDevice(mockDevice_), true);
+    ASSERT_EQ(hdiScreen_->SetHdiDevice(nullptr), false);
+}
+
+/*
+ * Function: GetScreenMode_UsesCache
+ * Type: Function
+ * Rank: Important(3)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetScreenMode returns cached modeId
+ */
+HWTEST_F(HdiScreenTest, GetScreenMode_UsesCache, Function | MediumTest | Level3)
+{
+    hdiScreen_->device_ = mockDevice_;
+    hdiScreen_->modeId_ = 42;
+    uint32_t modeId = 0;
+    ASSERT_EQ(hdiScreen_->GetScreenMode(modeId), 0);
+    ASSERT_EQ(modeId, 42);
+}
+
+/*
+ * Function: SetScreenMode_FailureClearsCache
+ * Type: Function
+ * Rank: Important(3)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetScreenMode clears cached modeId on failure
+ */
+HWTEST_F(HdiScreenTest, SetScreenMode_FailureClearsCache, Function | MediumTest | Level3)
+{
+    hdiScreen_->device_ = mockDevice_;
+    hdiScreen_->modeId_ = 42;
+    EXPECT_CALL(*mockDevice_, SetScreenMode(_, _)).WillOnce(testing::Return(-1));
+    ASSERT_NE(hdiScreen_->SetScreenMode(42), 0);
+    ASSERT_EQ(hdiScreen_->modeId_, UINT32_MAX);
+}
+
+/*
+ * Function: GetDisplayPropertyForHardCursor_True
+ * Type: Function
+ * Rank: Important(3)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetDisplayPropertyForHardCursor returns true for non-zero property
+ */
+HWTEST_F(HdiScreenTest, GetDisplayPropertyForHardCursor_True, Function | MediumTest | Level3)
+{
+    hdiScreen_->device_ = mockDevice_;
+    EXPECT_CALL(*mockDevice_, GetDisplayProperty(_, _, _))
+        .WillOnce(testing::DoAll(testing::SetArgReferee<2>(1), testing::Return(0)));
+    uint32_t screenId = 0;
+    ASSERT_TRUE(hdiScreen_->GetDisplayPropertyForHardCursor(screenId));
+}
+
 } // namespace
 } // namespace Rosen
 } // namespace OHOS
