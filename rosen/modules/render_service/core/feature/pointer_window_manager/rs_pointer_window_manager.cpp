@@ -18,10 +18,9 @@
 #include "common/rs_optional_trace.h"
 #include "feature_cfg/graphic_feature_param_manager.h"
 #include "pipeline/main_thread/rs_main_thread.h"
-#ifdef RS_ENABLE_GPU
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "screen_manager/screen_types.h"
-#endif
+
 namespace OHOS {
 namespace Rosen {
 namespace {
@@ -60,7 +59,6 @@ void RSPointerWindowManager::UpdatePointerDirtyToGlobalDirty(std::shared_ptr<RSS
 
 void RSPointerWindowManager::UpdatePointerInfo()
 {
-#ifdef RS_ENABLE_GPU
     NodeId rsNodeId = 0;
     BoundParam boundTemp = {0.0f, 0.0f, 0.0f, 0.0f};
     {
@@ -105,13 +103,11 @@ void RSPointerWindowManager::UpdatePointerInfo()
         auto transform = RSUniHwcComputeUtil::GetLayerTransform(*surfaceNode);
         surfaceNode->UpdateHwcNodeLayerInfo(transform, isPointerEnableHwc_);
     }
-#endif
 }
 
 void RSPointerWindowManager::SetHwcNodeBounds(NodeId rsNodeId, float positionX, float positionY,
     float positionZ, float positionW)
 {
-#ifdef RS_ENABLE_GPU
     // record status here
     {
         std::lock_guard<std::mutex> lock(mtx_);
@@ -119,7 +115,6 @@ void RSPointerWindowManager::SetHwcNodeBounds(NodeId rsNodeId, float positionX, 
         SetRsNodeId(rsNodeId);
     }
     SetBoundHasUpdate(true);
-#endif
 }
 
 void RSPointerWindowManager::SetHardCursorNodeInfo(std::shared_ptr<RSSurfaceRenderNode> hardCursorNode)
@@ -137,7 +132,8 @@ void RSPointerWindowManager::SetHardCursorNodeInfo(std::shared_ptr<RSSurfaceRend
     }
 }
 
-const std::map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>& RSPointerWindowManager::GetHardCursorNode() const
+const std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>& RSPointerWindowManager::GetHardCursorNode()
+    const
 {
     return hardCursorNodeMap_;
 }
@@ -145,7 +141,6 @@ const std::map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>& RSPointerWindowMan
 void RSPointerWindowManager::HardCursorCreateLayerForDirect(std::shared_ptr<RSProcessor> processor,
     NodeId screenNodeId)
 {
-#ifdef RS_ENABLE_GPU
     auto& hardCursorNodeMap = GetHardCursorNode();
     bool hasHardCursorCommit = false;
     for (auto& [_, hardCursorNode] :  hardCursorNodeMap) {
@@ -172,7 +167,6 @@ void RSPointerWindowManager::HardCursorCreateLayerForDirect(std::shared_ptr<RSPr
         }
     }
     hardCursorCommitResultMap_[screenNodeId] = hasHardCursorCommit;
-#endif
 }
 
 void RSPointerWindowManager::HardCursorCreateLayer(std::shared_ptr<RSProcessor> processor, NodeId screenNodeId)
@@ -269,7 +263,7 @@ std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> RSPointerWindowManager:
     if (hardCursorDrawables.empty()) {
         return nullptr;
     }
-    auto iter = std::find_if(hardCursorDrawables.begin(), hardCursorDrawables.end(), [id](const auto& node) {
+    auto iter = std::find_if(hardCursorDrawables.begin(), hardCursorDrawables.end(), [id] (const auto& node) {
         return id == std::get<0>(node);
     });
     if (iter == hardCursorDrawables.end()) {
