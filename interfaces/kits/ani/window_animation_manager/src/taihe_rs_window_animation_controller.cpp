@@ -108,7 +108,10 @@ void TaiheRSWindowAnimationController::OnAppBackTransition(const sptr<RSWindowAn
             TWA_LOGE("Controller is null!");
             return;
         }
-
+        if (!TaiheWindowAnimationUtils::IsSystemApp()) {
+            TWA_LOGE("OnAppBackTransition is not system app, not call js function.");
+            return;
+        }
         controllerSptr->HandleOnAppBackTransition(fromWindowTarget, toWindowTarget, finishedCallback);
     };
 
@@ -254,7 +257,10 @@ void TaiheRSWindowAnimationController::OnWallpaperUpdate(const sptr<RSWindowAnim
             TWA_LOGE("Controller is null!");
             return;
         }
-
+        if (!TaiheWindowAnimationUtils::IsSystemApp()) {
+            TWA_LOGE("OnWallpaperUpdate is not system app, not call js function.");
+            return;
+        }
         controllerSptr->HandleOnWallpaperUpdate(wallpaperTarget);
     };
 
