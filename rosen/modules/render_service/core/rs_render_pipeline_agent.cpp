@@ -40,7 +40,6 @@
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/hwc_event/rs_uni_hwc_event_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
-#include "feature/opinc/rs_opinc_manager.h"
 #include "feature/pointer_window_manager/rs_pointer_window_manager.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
@@ -2314,10 +2313,6 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
             RSEffectUtils::UpdateSurfaceFilterRate(appName, rate, mainThread->GetContext().GetNodeMap());
         };
         pipeline->PostMainThreadTask(updateSurfaceFilterRateTask);
-    }
-    if (event == ApsEventType::OPINC_REAL_DIRTY) {
-        RSOpincManager::Instance().SetRealDirtyEnable(params);
-        return ERR_OK;
     }
     return ERR_OK;
 }
