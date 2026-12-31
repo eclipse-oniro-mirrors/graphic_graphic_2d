@@ -3212,6 +3212,13 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
         AddDisableReason("uifirst needNextDrawForSkippedNode");
     }
 
+    // keep gpu rendering while any opinc node still has merge frames
+    bool needForceGpuRender = RSOpincManager::Instance().NeedForceGpuRender();
+    doDirectComposition_ &= !needForceGpuRender;
+    if (needForceGpuRender) {
+        AddDisableReason("opinc merge frames need force gpu render");
+    }
+
     // if screen is power-off, DirectComposition should be disabled.
     if (GetContext().GetPowerOffRenderController().GetAllScreenRenderSkipped()) {
         doDirectComposition_ = false;

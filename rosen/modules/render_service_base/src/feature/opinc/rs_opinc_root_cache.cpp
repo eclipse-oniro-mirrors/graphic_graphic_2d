@@ -14,6 +14,7 @@
  */
 
 #include "feature/opinc/rs_opinc_root_cache.h"
+#include "feature/opinc/rs_opinc_manager.h"
 #ifdef DDGR_ENABLE_FEATURE_OPINC_DFX
 #include "string_utils.h"
 #endif
@@ -28,6 +29,12 @@ constexpr int32_t MAX_TRY_TIMES = 3;
 constexpr int32_t MIN_UNCHANGE_COUNT = 3;
 constexpr int32_t MAX_UNCHANGE_COUNT = 100;
 constexpr int32_t INIT_WAIT_COUNT = 60;
+// Frames after an enable flip(false->true), covering the render thread switch progress
+// (the first 3 frames render no cached image) to repair all rotated buffers.
+constexpr int32_t OPINC_ENABLE_MERGE_FRAMES = 8;
+// Frames after a disable flip(true->false), aligned with the render screen buffer queue size
+// (RSScreenRenderNodeDrawable::BUFFER_SIZE) so every rotated buffer is redrawn once.
+constexpr int32_t OPINC_DISABLE_MERGE_FRAMES = 4;
 
 void RSOpincRootCache::OpincQuickMarkStableNode(bool& unchangeMarkInApp, bool& unchangeMarkEnable,
     bool isSelfDirty)
@@ -59,6 +66,9 @@ void RSOpincRootCache::OpincUpdateRootFlag(bool& unchangeMarkEnable, bool isOpin
 {
     if (unchangeMarkEnable) {
         if (IsOpincUnchangeState() && isOpincNodeSupportFlag) {
+            if (!isOpincRootFlag_) {
+                SetMergeFrames(OPINC_ENABLE_MERGE_FRAMES);
+            }
             isOpincRootFlag_ = true;
         }
     }
@@ -154,9 +164,16 @@ void RSOpincRootCache::NodeCacheStateReset(NodeCacheState nodeCacheState)
     isUnchangeMarkEnable_ = false;
     if (OpincGetRootFlag()) {
         SetCacheStateByRetrytime();
+        SetMergeFrames(OPINC_DISABLE_MERGE_FRAMES);
     }
     cacheChangeFlag_ = true;
     isOpincRootFlag_ = false;
+}
+
+void RSOpincRootCache::SetMergeFrames(int32_t mergeFrames)
+{
+    mergeFrames_ = mergeFrames;
+    RSOpincManager::Instance().UpdateForceGpuFrames(mergeFrames);
 }
 
 } // namespace Rosen

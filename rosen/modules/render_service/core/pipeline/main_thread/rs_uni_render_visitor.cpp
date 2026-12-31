@@ -1634,7 +1634,7 @@ void RSUniRenderVisitor::QuickPrepareUnionRenderNode(RSUnionRenderNode& node, bo
     curCornerRadius_ = curCornerRadius;
     curCornerRect_ = curCornerRect;
     PopRenderGroupCacheRoot(node);
-    RSOpincManager::Instance().UpdateRootFlag(node, unchangeMarkEnable_);
+    RSOpincManager::Instance().UpdateRootFlag(node, unchangeMarkEnable_, *dirtyManager);
     offscreenCanvasNodeId_ = preOffscreenCanvasNodeId;
 #ifdef SUBTREE_PARALLEL_ENABLE
     // used in subtree, add node into parallel list
@@ -2297,7 +2297,7 @@ void RSUniRenderVisitor::QuickPrepareCanvasRenderNode(RSCanvasRenderNode& node, 
     curCornerRadius_ = curCornerRadius;
     curCornerRect_ = curCornerRect;
     PopRenderGroupCacheRoot(node);
-    RSOpincManager::Instance().UpdateRootFlag(node, unchangeMarkEnable_);
+    RSOpincManager::Instance().UpdateRootFlag(node, unchangeMarkEnable_, *dirtyManager);
     offscreenCanvasNodeId_ = preOffscreenCanvasNodeId;
 #ifdef SUBTREE_PARALLEL_ENABLE
     // used in subtree, add node into parallel list
@@ -4092,7 +4092,8 @@ CM_INLINE void RSUniRenderVisitor::PostPrepare(RSRenderNode& node, bool isParent
         }
         bool hasUnstableOpincNode = false;
         RSOpincManager::Instance().QuickCheckOpincStable(
-            node, unchangeMarkInApp_, unchangeMarkEnable_, hasUnstableOpincNode, HasAncestorRenderGroup(node.GetId()));
+            node, unchangeMarkInApp_, unchangeMarkEnable_, hasUnstableOpincNode, *curDirtyManager,
+            HasAncestorRenderGroup(node.GetId()));
     }
     if (node.NeedUpdateDrawableBehindWindow()) {
         node.GetMutableRenderProperties().SetNeedDrawBehindWindow(node.NeedDrawBehindWindow());

@@ -36,6 +36,7 @@
 #include "feature/protective_solid/rs_protective_solid_render_node.h"
 #include "params/rs_render_params.h"
 #include "feature/image_detail_enhancer/rs_image_detail_enhancer_thread.h"
+#include "feature/opinc/rs_opinc_manager.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
 #include "feature_cfg/graphic_feature_param_manager.h"
@@ -2909,6 +2910,55 @@ HWTEST_F(RSMainThreadTest, UniRender006, TestSize.Level2)
     EXPECT_TRUE(mainThread->needDrawFrame_);
     EXPECT_FALSE(mainThread->isColorPickerDirty_);
     mainThread->isColorPickerDirty_ = savedColorPickerDirty;
+}
+
+/**
+ * @tc.name: UniRender007
+ * @tc.desc: UniRender disables direct composition and records the reason while opinc merge frames pend
+ * @tc.type: FUNC
+ * @tc.require: issue27374
+ */
+HWTEST_F(RSMainThreadTest, UniRender007, TestSize.Level2)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+    mainThread->renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    const std::shared_ptr<RSBaseRenderNode> rootNode = context->GetGlobalRootRenderNode();
+    auto rsContext = std::make_shared<RSContext>();
+    auto childDisplayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    rootNode->AddChild(childDisplayNode, 0);
+    rootNode->InitRenderParams();
+    childDisplayNode->InitRenderParams();
+
+    bool doDirectComposition = mainThread->doDirectComposition_;
+    bool isDirty = mainThread->isDirty_;
+    bool isAccessibilityConfigChanged = mainThread->isAccessibilityConfigChanged_;
+    bool isCachedSurfaceUpdated = mainThread->isCachedSurfaceUpdated_;
+    auto hardwareBufferUpdatedScreens = mainThread->hardwareBufferUpdatedScreens_;
+    mainThread->doDirectComposition_ = true;
+    mainThread->isDirty_ = false;
+    mainThread->isAccessibilityConfigChanged_ = false;
+    mainThread->isCachedSurfaceUpdated_ = false;
+    mainThread->hardwareBufferUpdatedScreens_.insert(0);
+    mainThread->ResetDisableReasons();
+
+    auto& opincManager = RSOpincManager::Instance();
+    opincManager.UpdateForceGpuFrames(1);
+    ASSERT_TRUE(opincManager.HasPendingMergeFrames());
+    mainThread->UniRender(rootNode);
+    // the pending merge frame disables direct composition and is consumed by this frame
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+    EXPECT_NE(mainThread->GetDisableReasons().find("opinc merge frames need force gpu render"), std::string::npos);
+    EXPECT_FALSE(opincManager.HasPendingMergeFrames());
+
+    mainThread->ResetDisableReasons();
+    mainThread->doDirectComposition_ = doDirectComposition;
+    mainThread->isDirty_ = isDirty;
+    mainThread->isAccessibilityConfigChanged_ = isAccessibilityConfigChanged;
+    mainThread->isCachedSurfaceUpdated_ = isCachedSurfaceUpdated;
+    mainThread->hardwareBufferUpdatedScreens_ = hardwareBufferUpdatedScreens;
 }
 
 /**
