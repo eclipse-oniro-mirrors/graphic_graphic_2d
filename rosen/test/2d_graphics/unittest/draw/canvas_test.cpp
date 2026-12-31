@@ -1207,7 +1207,7 @@ HWTEST_F(CanvasTest, RecordStateTest, TestSize.Level1)
     ASSERT_TRUE(canvas != nullptr);
     canvas->RecordState(canvas.get());
 }
- 
+
 /**
  * @tc.name: SetParallelRenderTest
  * @tc.desc: Test Set Parallel.
