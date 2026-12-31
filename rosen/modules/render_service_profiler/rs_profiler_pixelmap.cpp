@@ -846,7 +846,7 @@ bool RSProfiler::MarshalPixelMap(Parcel& parcel, const std::shared_ptr<Media::Pi
     }
 
     if (!profilerEnabled) {
-        return map->Marshalling(parcel);
+        return map->MarshallingWithIsDisplay(parcel, true);
     }
 
     uint64_t id;
@@ -869,7 +869,7 @@ bool RSProfiler::MarshalPixelMap(Parcel& parcel, const std::shared_ptr<Media::Pi
             HRPE("MarshalPixelMap: Unable to marshal pixelmap for pixel check mode");
             return false;
         }
-    } else if (!map->Marshalling(parcel)) {
+    } else if (!map->MarshallingWithIsDisplay(parcel, true)) {
         HRPE("MarshalPixelMap: Unable to marshal pixelmap");
         return false;
     }

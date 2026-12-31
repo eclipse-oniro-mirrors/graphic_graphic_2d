@@ -153,7 +153,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_PUSH_OFFSET(commandOffsets, offset)
 #define RS_PROFILER_PUSH_OFFSETS(parcel, parcelNumber, commandOffsets)
 #define RS_PROFILER_EXECUTE_COMMAND(command)
-#define RS_PROFILER_MARSHAL_PIXELMAP(parcel, map) (map)->Marshalling(parcel)
+#define RS_PROFILER_MARSHAL_PIXELMAP(parcel, map) (map)->MarshallingWithIsDisplay(parcel, true)
 #define RS_PROFILER_UNMARSHAL_PIXELMAP(parcel, readSafeFdFunc) \
     Media::PixelMap::UnmarshallingWithIsDisplay(parcel, readSafeFdFunc, true)
 #define RS_PROFILER_SKIP_PIXELMAP(parcel) false
