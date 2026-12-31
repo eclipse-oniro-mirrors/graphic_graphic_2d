@@ -19,8 +19,9 @@
 #include <cstring>
 #include <new>
 
-#include "filter/filter.h"
 #include "common/rs_common_def.h"
+#include "effect_utils.h"
+#include "filter/filter.h"
 #include "ge_linear_gradient_shader_mask.h"
 #include "ge_radial_gradient_shader_mask.h"
 #include "securec.h"
@@ -56,9 +57,10 @@ EffectErrorCode OH_Filter_CreateEffect(OH_PixelmapNative* pixelmap, OH_Filter** 
         return EFFECT_BAD_PARAMETER;
     }
     auto innerPixelmap = pixelmap->GetInnerPixelmap();
-    // A Filter created with a null inner PixelMap only fails at render time, so reject it here.
-    if (!innerPixelmap) {
-        return EFFECT_BAD_PARAMETER;
+    // Legacy lenient contract: a null inner PixelMap still creates the Filter and only fails at render
+    // time; rejecting at the entry broke third-party apps that do not check the error code.
+    if (innerPixelmap == nullptr) {
+        EFFECT_LOG_D("OH_Filter_CreateEffect inner pixelmap is null, render will fail.");
     }
     *filter = CastToOH_Filter(new (std::nothrow) Filter(innerPixelmap));
     if (*filter == nullptr) {
@@ -364,10 +366,11 @@ EffectErrorCode OH_Filter_GetEffectPixelMap(OH_Filter* filter, OH_PixelmapNative
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    // GetPixelMap returns null on Render failure; reject before wrapping it in a successful handle.
     auto renderResult = CastToFilter(filter)->GetPixelMap();
+    // GetPixelMap returns null on Render failure; keep the legacy contract of wrapping it in a
+    // successful handle, rejecting here broke third-party apps.
     if (renderResult == nullptr) {
-        return EFFECT_BAD_PARAMETER;
+        EFFECT_LOG_D("OH_Filter_GetEffectPixelMap render result is null.");
     }
     *pixelmap = new (std::nothrow) OH_PixelmapNative(renderResult);
     if (*pixelmap == nullptr) {
