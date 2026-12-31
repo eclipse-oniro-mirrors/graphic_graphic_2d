@@ -672,6 +672,7 @@ HWTEST_F(NativeDrawingCanvasTest, NativeDrawingCanvasTest_DrawPixelMapMesh005, T
     OH_PixelmapNative_Release(pixelMap);
     OH_PixelmapInitializationOptions_Release(options);
 }
+
 class DPMM2 {
     public:
         static const uint32_t MESH_WIDTH = 2;
@@ -3332,6 +3333,28 @@ HWTEST_F(NativeDrawingCanvasTest, NativeDrawingCanvasTest_DrawGlyphs001, TestSiz
     OH_Drawing_FontDestroy(font);
 }
 
+#ifdef ENABLE_HM_SYSTEM_TEST
+/*
+ * @tc.name: NativeDrawingCanvasTest_DrawGlyphs002
+ * @tc.desc: test for draw glyphs
+ * @tc.type: FUNC
+ * @tc.require: ICG6L3
+ */
+HWTEST_F(NativeDrawingCanvasTest, NativeDrawingCanvasTest_DrawGlyphs002, TestSize.Level1)
+{
+    OH_Drawing_Font *font = OH_Drawing_FontCreate();
+    EXPECT_NE(font, nullptr);
+    int glyphIds[] = {71, 72, 73};
+    OH_Drawing_Point2D positions[] = {{0, 20}, {0, 40}, {0, 60}};
+    OH_Drawing_FontSetThemeFontFollowed(font, true);
+    EXPECT_EQ(OH_Drawing_CanvasDrawGlyphs(canvas_, glyphIds, 3, 0, positions, 3, 0, 3, font), OH_DRAWING_SUCCESS);
+    OH_Drawing_CanvasDrawGlyphs(canvas_, glyphIds, 3, 0x7FFFFFFF, positions, 3, 0x7FFFFFFF, 0x7FFFFFFF, font);
+    OH_Drawing_CanvasDrawGlyphs(canvas_, glyphIds, 3, -0x7FFFFFFF, positions, 3, -0x7FFFFFFF, -0x7FFFFFFF, font);
+ 
+    OH_Drawing_FontDestroy(font);
+}
+
+#endif
 /*
  * @tc.name: NativeDrawingCanvasTest_ResetClip001
  * @tc.desc: test for ResetClip
