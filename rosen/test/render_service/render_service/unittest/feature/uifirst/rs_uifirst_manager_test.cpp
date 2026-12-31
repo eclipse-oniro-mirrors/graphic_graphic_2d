@@ -360,6 +360,23 @@ HWTEST_F(RSUifirstManagerTest, ProcessDoneNode, TestSize.Level1)
     uifirstManager_.subthreadProcessDoneNode_.push_back(INVALID_NODEID);
     uifirstManager_.ProcessDoneNode();
     ASSERT_TRUE(uifirstManager_.subthreadProcessDoneNode_.empty());
+
+    // pendingResetWindowCachedNodes_ keeps ids: the window cache of the drawable found by id is cleared
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    auto adapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_NE(adapter, nullptr);
+    // the id must resolve to a drawable, otherwise ResetWindowCache would only exercise the skip path
+    auto surfaceDrawable = uifirstManager_.GetSurfaceDrawableByID(surfaceNode->GetId());
+    ASSERT_NE(surfaceDrawable, nullptr);
+    auto& drawWindowCache = surfaceDrawable->GetRsSubThreadCache().GetRSDrawWindowCache();
+    drawWindowCache.image_ = std::make_shared<Drawing::Image>();
+    ASSERT_TRUE(drawWindowCache.HasCache());
+
+    // an id without drawable only exercises the skip path
+    uifirstManager_.pendingResetWindowCachedNodes_.push_back(INVALID_NODEID);
+    uifirstManager_.pendingResetWindowCachedNodes_.push_back(surfaceNode->GetId());
+    uifirstManager_.ProcessDoneNode();
+    EXPECT_FALSE(drawWindowCache.HasCache());
 }
 
 /**
@@ -392,10 +409,13 @@ HWTEST_F(RSUifirstManagerTest, ProcessDoneNode001, TestSize.Level1)
 
     auto drawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(adapter);
     drawable->subThreadCache_.uiFirstParams.cacheProcessStatus_ = CacheProcessStatus::SKIPPED;
+    // the id must not resolve to any drawable, so that the entry is kept by the null-drawable branch
     std::shared_ptr<RSRenderNodeDrawable> renderNodeDrawable = nullptr;
-    uifirstManager_.subthreadProcessingNode_.insert(std::make_pair(++id, renderNodeDrawable));
+    uifirstManager_.subthreadProcessingNode_.insert(std::make_pair(INVALID_NODEID, renderNodeDrawable));
     uifirstManager_.ProcessDoneNode();
-    EXPECT_FALSE(uifirstManager_.subthreadProcessingNode_.empty());
+    // skipped drawable is erased, entry without drawable is kept
+    EXPECT_EQ(uifirstManager_.subthreadProcessingNode_.count(surfaceRenderNode->GetId()), 0);
+    EXPECT_EQ(uifirstManager_.subthreadProcessingNode_.count(INVALID_NODEID), 1);
     mainThread_->context_->nodeMap.UnregisterRenderNode(surfaceRenderNode->GetId());
 }
 
