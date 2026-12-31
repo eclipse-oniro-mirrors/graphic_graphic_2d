@@ -62,7 +62,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline001, TestSize.Level1)
     bool ltpoEnabled = false;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 }
@@ -81,7 +81,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline002, TestSize.Level1)
     bool ltpoEnabled = false;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     // FIXED_EXTRA_DRAWING_TIME = 3000000 (3ms)
     EXPECT_EQ(instance.preExtraReserve_, 3000000);
@@ -101,11 +101,11 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline003, TestSize.Level1)
     bool ltpoEnabled = false;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
 
     // Second call with same period should return early (preIdealPeriod_ unchanged)
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
 }
 
@@ -121,10 +121,10 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline004, TestSize.Level1)
     int64_t period1 = 18888888;
     int64_t period2 = 17777777;
 
-    instance.ReportRsFrameDeadline(60, period1, false, false);
+    instance.ReportRsFrameDeadline(60, period1, false, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period1);
 
-    instance.ReportRsFrameDeadline(60, period2, false, false);
+    instance.ReportRsFrameDeadline(60, period2, false, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period2);
 }
 
@@ -142,10 +142,10 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline005, TestSize.Level1)
     bool ltpoEnabled = true;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
-    // When ltpoEnabled=true, extraReserve depends on vsyncOffset from CreateVSyncGenerator
-    // vsyncOffset <= SINGLE_SHIFT (2700000) means extraReserve = 0
+    // When ltpoEnabled=true, extraReserve depends on the vsyncOffset parameter
+    // vsyncOffset is 0 (<= SINGLE_SHIFT) so extraReserve = 0
 }
 
 /**
@@ -162,7 +162,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline006, TestSize.Level1)
     bool ltpoEnabled = true;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 }
@@ -181,7 +181,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline007, TestSize.Level1)
     bool ltpoEnabled = false;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 }
@@ -200,7 +200,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline008, TestSize.Level1)
     bool ltpoEnabled = true;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 }
@@ -216,17 +216,17 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline009, TestSize.Level1)
     auto& instance = RsFrameDeadlinePredict::GetInstance();
 
     // Start with 60Hz
-    instance.ReportRsFrameDeadline(60, 16666660, false, false);
+    instance.ReportRsFrameDeadline(60, 16666660, false, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, 16666660);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 
     // Switch to 120Hz with ltpoEnabled=false
-    instance.ReportRsFrameDeadline(120, 8333330, false, false);
+    instance.ReportRsFrameDeadline(120, 8333330, false, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, 8333330);
     EXPECT_EQ(instance.preExtraReserve_, 3000000);
 
     // Switch back to 60Hz
-    instance.ReportRsFrameDeadline(60, 16666661, false, false);
+    instance.ReportRsFrameDeadline(60, 16666661, false, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, 16666661);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 }
@@ -245,7 +245,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline010, TestSize.Level1)
     bool ltpoEnabled = false;
     bool forceRefreshFlag = false;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, 0);
     EXPECT_EQ(instance.preExtraReserve_, 0);
 }
@@ -262,12 +262,12 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline011, TestSize.Level1)
     int64_t period = 8555555;
 
     // First call with ltpoEnabled=false, extraReserve=FIXED_EXTRA_DRAWING_TIME
-    instance.ReportRsFrameDeadline(120, period, false, false);
+    instance.ReportRsFrameDeadline(120, period, false, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     EXPECT_EQ(instance.preExtraReserve_, 3000000);
 
     // Same period with ltpoEnabled=true (extraReserve depends on vsyncOffset)
-    instance.ReportRsFrameDeadline(120, period, true, false);
+    instance.ReportRsFrameDeadline(120, period, true, false, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
 }
 
@@ -283,11 +283,11 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline012, TestSize.Level1)
     int64_t period = 12222222;
 
     // First call sets preIdealPeriod_
-    instance.ReportRsFrameDeadline(60, period, false, false);
+    instance.ReportRsFrameDeadline(60, period, false, false, 0);
     int64_t savedPeriod = instance.preIdealPeriod_;
 
     // Second call with same period for non-120Hz should return early
-    instance.ReportRsFrameDeadline(90, period, true, false);
+    instance.ReportRsFrameDeadline(90, period, true, false, 0);
     // For non-120Hz, if period same and rate != 120, should return early
     EXPECT_EQ(instance.preIdealPeriod_, savedPeriod);
 }
@@ -304,7 +304,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline013, TestSize.Level1)
     int64_t period = 8666666;
 
     // forceRefreshFlag affects drawingTime calculation but not state storage
-    instance.ReportRsFrameDeadline(120, period, false, true);
+    instance.ReportRsFrameDeadline(120, period, false, true, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
     EXPECT_EQ(instance.preExtraReserve_, 3000000);
 }
@@ -323,7 +323,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline014, TestSize.Level1)
     bool ltpoEnabled = true;
     bool forceRefreshFlag = true;
 
-    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag);
+    instance.ReportRsFrameDeadline(rate, period, ltpoEnabled, forceRefreshFlag, 0);
     EXPECT_EQ(instance.preIdealPeriod_, period);
 }
 
@@ -339,7 +339,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline015, TestSize.Level1)
 
     for (int i = 0; i < 5; i++) {
         int64_t period = 8000000 + i * 100000;
-        instance.ReportRsFrameDeadline(120, period, false, false);
+        instance.ReportRsFrameDeadline(120, period, false, false, 0);
         EXPECT_EQ(instance.preIdealPeriod_, period);
         EXPECT_EQ(instance.preExtraReserve_, 3000000);
     }
@@ -360,7 +360,7 @@ HWTEST_F(RsFrameDeadlinePredictTest, ReportRsFrameDeadline016, TestSize.Level1)
     );
     EXPECT_TRUE(instance != nullptr);
 
-    instance->ReportRsFrameDeadline(60, 13333333, false, false);
+    instance->ReportRsFrameDeadline(60, 13333333, false, false, 0);
     EXPECT_EQ(instance->preIdealPeriod_, 13333333);
 }
 } // namespace OHOS::Rosen

@@ -6270,7 +6270,8 @@ void RSMainThread::SetFrameInfo(uint64_t frameCount, bool forceRefreshFlag)
         rsVsyncManagerAgent_->DvsyncNeedSkipRsCommitDelay() && RSSystemProperties::DvsyncSkipRsCommitDelayEnabled();
     int64_t idealPeriod = IDEAL_PERIOD.count(currentRate) ? IDEAL_PERIOD[currentRate] : 0;
     bool ltpoEnabled = hgmRenderContext_->GetLtpoEnabled();
-    frameDeadline.ReportRsFrameDeadline(currentRate, idealPeriod, ltpoEnabled, forceRefreshFlag);
+    int64_t vsyncOffset = rsVsyncManagerAgent_ ? rsVsyncManagerAgent_->GetVSyncOffset(screenNodeScreenId_) : 0;
+    frameDeadline.ReportRsFrameDeadline(currentRate, idealPeriod, ltpoEnabled, forceRefreshFlag, vsyncOffset);
 }
 
 void RSMainThread::MultiDisplayChange(bool isMultiDisplay)

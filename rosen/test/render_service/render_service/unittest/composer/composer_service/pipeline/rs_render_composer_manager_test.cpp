@@ -995,10 +995,12 @@ HWTEST_F(RsRenderComposerManagerTest, RegisterVsyncManagerCallbacks_ScreenIdNotF
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
  
     // Call RegisterVsyncManagerCallbacks with non-existent screenId
     // Line 313 branch: iter == rsRenderComposerAgentMap_.end() -> true
-    mgr->RegisterVsyncManagerCallbacks(9999, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    mgr->RegisterVsyncManagerCallbacks(9999, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
  
     // Verify no composer was added
     EXPECT_EQ(mgr->rsRenderComposerAgentMap_.size(), 0u);
@@ -1026,11 +1028,13 @@ HWTEST_F(RsRenderComposerManagerTest, RegisterVsyncManagerCallbacks_NullAgentInM
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
  
     // Call RegisterVsyncManagerCallbacks with screenId that has nullptr agent
     // Line 313 branch: iter == rsRenderComposerAgentMap_.end() -> false
     // Line 319 branch: renderComposerAgent == nullptr -> true
-    mgr->RegisterVsyncManagerCallbacks(222u, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    mgr->RegisterVsyncManagerCallbacks(222u, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
  
     // Verify map still contains the nullptr entry (no removal occurred)
     EXPECT_EQ(mgr->rsRenderComposerAgentMap_.size(), 1u);
@@ -1060,12 +1064,14 @@ HWTEST_F(RsRenderComposerManagerTest, RegisterVsyncManagerCallbacks_ValidAgent_S
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
  
     // Call RegisterVsyncManagerCallbacks with existing screenId
     // Line 313 branch: iter == rsRenderComposerAgentMap_.end() -> false
     // Line 319 branch: renderComposerAgent == nullptr -> false (agent is valid)
     // Note: Since uniRender is enabled, the agent map may be empty, but the function should not crash
-    mgr->RegisterVsyncManagerCallbacks(333u, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    mgr->RegisterVsyncManagerCallbacks(333u, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
  
     // Verify composer still exists in map
@@ -1099,11 +1105,15 @@ HWTEST_F(RsRenderComposerManagerTest, RegisterVsyncManagerCallbacks_MultipleScre
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
  
     // Register callbacks for each screen
-    mgr->RegisterVsyncManagerCallbacks(130u, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
-    mgr->RegisterVsyncManagerCallbacks(131u, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
-    mgr->RegisterVsyncManagerCallbacks(132u, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    mgr->RegisterVsyncManagerCallbacks(130u, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
+    mgr->RegisterVsyncManagerCallbacks(131u, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
+    mgr->RegisterVsyncManagerCallbacks(132u, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
  
     // Verify all composers still exist
@@ -1141,9 +1151,11 @@ HWTEST_F(RsRenderComposerManagerTest, RegisterVsyncManagerCallbacks_CallbacksExe
         realTimeOffsetCalled.store(true);
         return 0;
     };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
  
     // Register callbacks
-    mgr->RegisterVsyncManagerCallbacks(140u, setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    mgr->RegisterVsyncManagerCallbacks(140u, setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
  
     // Verify function completed without crash

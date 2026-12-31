@@ -39,6 +39,7 @@ using ComposerFallbackCallback = std::function<void(const sptr<Surface>& surface
 using SetHardwareTaskNumCallback = std::function<void(uint32_t num)>;
 using SetTaskEndWithTimeCallback = std::function<void(int64_t time)>;
 using GetRealTimeOffsetOfDvsyncCallback = std::function<uint64_t(uint64_t timestamp, int64_t& preTime)>;
+using GetVSyncOffsetCallback = std::function<int64_t()>;
 
 namespace Composer {
 template<typename Task>
@@ -66,7 +67,8 @@ public:
     ~RSRenderComposer();
     void SetVsyncManagerCallbacks(const SetHardwareTaskNumCallback& setHardwareTaskNumCb,
         const SetTaskEndWithTimeCallback& setTaskEndWithTimeCb,
-        const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb);
+        const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb,
+        const GetVSyncOffsetCallback& getVSyncOffsetCb);
 
 protected:
     void ComposerPrepare(uint32_t& currentRate, int64_t& delayTime, const PipelineParam& pipelineParam);
@@ -204,6 +206,7 @@ private:
     SetHardwareTaskNumCallback setHardwareTaskNumCb_;
     SetTaskEndWithTimeCallback setTaskEndWithTimeCb_;
     GetRealTimeOffsetOfDvsyncCallback getRealTimeOffsetOfDvsyncCb_;
+    GetVSyncOffsetCallback getVSyncOffsetCb_;
     bool isDisconnected_ = false;
     bool isHwcDead_ = false;
     bool enableAFBC_ = true;

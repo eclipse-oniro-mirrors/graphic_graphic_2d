@@ -956,10 +956,12 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_NullComposer_EarlyR
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
 
     // Call SetVsyncManagerCallbacks with null composer
     // Line 379 branch: rsRenderComposer_ == nullptr -> true
-    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
 
     // Verify no crash and composer is still null
     EXPECT_EQ(agent->rsRenderComposer_, nullptr);
@@ -983,10 +985,12 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_ValidComposer_Succe
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
 
     // Call SetVsyncManagerCallbacks with valid composer
     // Line 379 branch: rsRenderComposer_ == nullptr -> false
-    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
     // Verify no crash and composer is still valid
@@ -1013,9 +1017,11 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_AgentNotNull_Compos
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
 
     // Call SetVsyncManagerCallbacks
-    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
 
     // Set rsRenderComposer_ to nullptr after task is posted but before it executes
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1055,9 +1061,11 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_CallbacksExecute, T
         realTimeOffsetCalled.store(true);
         return 0;
     };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
 
     // Register callbacks
-    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
     // Verify function completed without crash
@@ -1083,10 +1091,12 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_MultipleCalls, Test
     auto setHardwareTaskNumCb = [](uint32_t) {};
     auto setTaskEndWithTimeCb = [](uint64_t) {};
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
+    auto getVSyncOffsetCb = []() -> int64_t { return 0; };
 
     // Call SetVsyncManagerCallbacks multiple times
     for (int i = 0; i < 5; i++) {
-        agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb, getRealTimeOffsetOfDvsyncCb);
+        agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, setTaskEndWithTimeCb,
+        getRealTimeOffsetOfDvsyncCb, getVSyncOffsetCb);
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
 
@@ -1112,11 +1122,12 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_NullCallbacks, Test
     SetHardwareTaskNumCallback nullSetHardwareTaskNumCb = nullptr;
     SetTaskEndWithTimeCallback nullSetTaskEndWithTimeCb = nullptr;
     GetRealTimeOffsetOfDvsyncCallback nullGetRealTimeOffsetOfDvsyncCb = nullptr;
+    GetVSyncOffsetCallback nullGetVSyncOffsetCb = nullptr;
 
     // Call SetVsyncManagerCallbacks with null callbacks
     // This should not crash as callbacks are optional
     agent->SetVsyncManagerCallbacks(
-        nullSetHardwareTaskNumCb, nullSetTaskEndWithTimeCb, nullGetRealTimeOffsetOfDvsyncCb);
+        nullSetHardwareTaskNumCb, nullSetTaskEndWithTimeCb, nullGetRealTimeOffsetOfDvsyncCb, nullGetVSyncOffsetCb);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
     // Verify no crash and composer is still valid
@@ -1141,17 +1152,17 @@ HWTEST_F(RsRenderComposerAgentTest, SetVsyncManagerCallbacks_MixedNullCallbacks,
     auto setHardwareTaskNumCb = [](uint32_t) {};
 
     // Call SetVsyncManagerCallbacks with first callback valid, others null
-    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, nullptr, nullptr);
+    agent->SetVsyncManagerCallbacks(setHardwareTaskNumCb, nullptr, nullptr, nullptr);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     // Call with second callback valid, others null
     auto setTaskEndWithTimeCb = [](uint64_t) {};
-    agent->SetVsyncManagerCallbacks(nullptr, setTaskEndWithTimeCb, nullptr);
+    agent->SetVsyncManagerCallbacks(nullptr, setTaskEndWithTimeCb, nullptr, nullptr);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     // Call with third callback valid, others null
     auto getRealTimeOffsetOfDvsyncCb = [](uint64_t, int64_t&) -> uint64_t { return 0; };
-    agent->SetVsyncManagerCallbacks(nullptr, nullptr, getRealTimeOffsetOfDvsyncCb);
+    agent->SetVsyncManagerCallbacks(nullptr, nullptr, getRealTimeOffsetOfDvsyncCb, nullptr);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     // Verify no crash and composer is still valid

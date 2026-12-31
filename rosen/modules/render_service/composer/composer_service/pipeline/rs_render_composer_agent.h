@@ -54,7 +54,8 @@ public:
     void SetSkipDelay(bool skipDelay);
     void SetVsyncManagerCallbacks(const SetHardwareTaskNumCallback& setHardwareTaskNumCb,
         const SetTaskEndWithTimeCallback& setTaskEndWithTimeCb,
-        const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb);
+        const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb,
+        const GetVSyncOffsetCallback& getVSyncOffsetCb);
     void DumpVKImageInfo(std::string& dumpString);
     void SetActiveRectSwitchStatus(bool flag, const RectI& activeRect);
     void PostTask(const std::function<void()>& task);
