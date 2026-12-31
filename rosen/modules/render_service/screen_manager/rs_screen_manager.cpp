@@ -505,8 +505,12 @@ ScreenId RSScreenManager::CreateAndRegisterVirtualScreen(VirtualScreenConfigs& c
     {
         std::lock_guard<std::mutex> lock(screenMapMutex_);
         screens_[newId] = screen;
+        if (!configs.surfaceConfigs.empty()) {
+            votingVirtualScreenIds_.insert(newId);
+            ++votingVirtualScreenNum_;
+        }
+        ++currentVirtualScreenNum_;
     }
-    ++currentVirtualScreenNum_;
     preprocessor_->NotifyVirtualScreenConnected(newId, associatedScreenId, screen->GetProperty());
     return newId;
 }
@@ -954,6 +958,9 @@ void RSScreenManager::RemoveVirtualScreen(ScreenId id)
         }
         screens_.erase(iter);
         --currentVirtualScreenNum_;
+        if (votingVirtualScreenIds_.erase(id) > 0) {
+            --votingVirtualScreenNum_;
+        }
         RS_LOGI("%{public}s: remove virtual screen(id %{public}" PRIu64 ").", __func__, id);
     }
     {
@@ -974,6 +981,12 @@ uint32_t RSScreenManager::GetCurrentVirtualScreenNum()
     return currentVirtualScreenNum_;
 }
 // LCOV_EXCL_STOP
+
+bool RSScreenManager::IsMultiVirtualDisplayLockNeeded() const
+{
+    std::lock_guard<std::mutex> lock(screenMapMutex_);
+    return currentVirtualScreenNum_ > 1 && votingVirtualScreenNum_ > 0;
+}
 
 uint32_t RSScreenManager::SetScreenActiveMode(ScreenId id, uint32_t modeId)
 {

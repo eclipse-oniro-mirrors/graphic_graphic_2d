@@ -231,5 +231,53 @@ HWTEST_F(HgmXmlParserTest, IsNumber, Function | SmallTest | Level0)
         EXPECT_EQ(XMLParser::IsNumber(str), res);
     }
 }
+
+/**
+ * @tc.name: MultiVirtualDisplayLock_001
+ * @tc.desc: Verify the multiVirtualDisplayLock attribute on refreshRate_virtual_display_config
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HgmXmlParserTest, MultiVirtualDisplayLock_001, TestSize.Level0)
+{
+    struct MultiVirtualDisplayLockCase {
+        std::string xml;
+        bool multiVirtualDisplayLockEnabled;
+    };
+    auto makeXml = [](const std::string& displayParams, bool hasRecordMapping, bool hasRecordStrategy) {
+        std::string xml = R"(<?xml version="1.0"?><HgmConfig>)";
+        if (hasRecordStrategy) {
+            xml += R"(<Params name="refreshRate_strategy_config">)"
+                R"(<Strategy name="record" min="60" max="120" dynamicMode="1"/></Params>)";
+        }
+        if (!displayParams.empty()) {
+            xml += R"(<Params name="refreshRate_virtual_display_config" )" + displayParams + R"(>)";
+            if (hasRecordMapping) {
+                xml += R"(<Strategy name="SCENE_RECORD" strategy="record"/>)";
+            }
+            xml += R"(</Params>)";
+        }
+        xml += R"(<Param name="ability_enable" value="1"/></HgmConfig>)";
+        return xml;
+    };
+    const std::vector<MultiVirtualDisplayLockCase> cases = {
+        { makeXml(R"(switch="1")", true, true), true },
+        { makeXml(R"(switch="1" multiVirtualDisplayLock="0")", true, true), false },
+        { makeXml(R"(switch="1")", true, false), false },
+        { makeXml(R"(switch="1")", false, true), false },
+        { makeXml(R"(switch="0")", true, true), false },
+        { makeXml("", false, false), false },
+    };
+    for (const auto& testCase : cases) {
+        std::unique_ptr<XMLParser> parser = std::make_unique<XMLParser>();
+        parser->mParsedData_ = std::make_unique<PolicyConfigData>();
+        ASSERT_NE(parser->mParsedData_, nullptr);
+        parser->xmlDocument_ = StringToXmlDoc(testCase.xml);
+        ASSERT_NE(parser->xmlDocument_, nullptr);
+        parser->Parse();
+        EXPECT_EQ(parser->mParsedData_->multiVirtualDisplayLockEnabled_,
+            testCase.multiVirtualDisplayLockEnabled);
+    }
+}
 } // namespace Rosen
 } // namespace OHOS

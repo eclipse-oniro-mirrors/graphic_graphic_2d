@@ -24,6 +24,7 @@
 #include "screen_manager/rs_screen_manager.h"
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
+#include "variable_frame_rate/rs_variable_frame_rate.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -64,7 +65,12 @@ public:
     void MarkPowerOffNeedProcessOneFrame();
 
     ScreenId CreateVirtualScreen(const RSVirtualScreenOption& vsOption, int32_t& errorCode);
+    std::vector<EventInfo> HandleVirtualScreenCreated(ScreenId screenId, const RSVirtualScreenOption& vsOption);
     void RemoveVirtualScreen(ScreenId id);
+    std::vector<EventInfo> HandleVirtualScreenRemoved(ScreenId id);
+    EventInfo HandleVirtualScreenCountChanged();
+    void CleanVotedVirtualScreens();
+    bool IsMultiVirtualDisplayLockNeeded();
     void CleanVirtualScreens();
     int32_t SetVirtualScreenSurface(ScreenId id, sptr<Surface> surface);
     bool SetVirtualScreenStatus(ScreenId id, VirtualScreenStatus screenStatus);
@@ -168,6 +174,7 @@ private:
     sptr<RSScreenManagerAgentListener> agentListener_;
     std::unordered_set<ScreenId> virtualScreenIds_;
     std::mutex mutex_;
+    std::unordered_map<ScreenId, std::string> votedVirtualScreens_;
 
     friend class RSScreenManagerAgentListener;
 };

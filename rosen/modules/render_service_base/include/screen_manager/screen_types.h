@@ -17,6 +17,7 @@
 #define RS_BASE_SCREEN_TYPES
 
 #include <cstdint>
+#include <string>
 #include <type_traits>
 
 namespace OHOS {
@@ -263,6 +264,28 @@ enum class HDRMode : uint32_t {
     HDR_STATIC,
     HDR_MODE_BUTT,  /**< Boundary value for valid enums, new entries MUST be added above this line */
 };
+
+enum class VirtualScreenVoteMode : uint8_t {
+    VOTE_ENABLED = 0,
+    VOTE_DISABLED = 1,
+    VOTE_MODE_MAX,
+};
+
+enum class VirtualScreenScene : uint8_t {
+    DEFAULT = 0,
+    SCREEN_RECORD = 1,
+    SCENE_MAX,
+};
+
+inline std::string GetVirtualScreenSceneName(VirtualScreenScene scene)
+{
+    switch (scene) {
+        case VirtualScreenScene::SCREEN_RECORD:
+            return "SCENE_RECORD";
+        default:
+            return "";
+    }
+}
 
 enum class DualScreenStatus : uint64_t {
     DUAL_SCREEN_EXIT = 0,

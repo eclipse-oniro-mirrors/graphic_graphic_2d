@@ -21,6 +21,12 @@
 
 namespace OHOS {
 namespace Rosen {
+namespace {
+constexpr bool VOTE_ADD = true;
+constexpr bool VOTE_REMOVE = false;
+constexpr uint32_t VIRTUAL_DISPLAY_VOTE_RATE = 60;
+} // namespace
+
 void RSScreenManagerAgentListener::OnScreenConnected(ScreenId id,
     ScreenChangeReason reason, sptr<IRemoteObject> remoteConn)
 {
@@ -216,6 +222,26 @@ ScreenId RSScreenManagerAgent::CreateVirtualScreen(const RSVirtualScreenOption& 
     return screenId;
 }
 
+std::vector<EventInfo> RSScreenManagerAgent::HandleVirtualScreenCreated(ScreenId screenId,
+    const RSVirtualScreenOption& vsOption)
+{
+    std::vector<EventInfo> events;
+    events.push_back(HandleVirtualScreenCountChanged());
+    if (vsOption.surface == nullptr || vsOption.voteMode == VirtualScreenVoteMode::VOTE_DISABLED) {
+        return events;
+    }
+    std::string description = GetVirtualScreenSceneName(vsOption.scene);
+    if (description.empty()) {
+        description = vsOption.name;
+    }
+    votedVirtualScreens_[screenId] = description;
+    events.push_back({ "VOTER_VIRTUALDISPLAY", VOTE_ADD, VIRTUAL_DISPLAY_VOTE_RATE,
+        VIRTUAL_DISPLAY_VOTE_RATE, description });
+    RS_LOGI("%{public}s vote virtual display, name[%{public}s], scene[%{public}u]", __func__,
+        description.c_str(), static_cast<uint32_t>(vsOption.scene));
+    return events;
+}
+
 void RSScreenManagerAgent::RemoveVirtualScreen(ScreenId id)
 {
     if (!screenManager_) {
@@ -225,6 +251,50 @@ void RSScreenManagerAgent::RemoveVirtualScreen(ScreenId id)
     std::lock_guard<std::mutex> lock(mutex_);
     screenManager_->RemoveVirtualScreen(id);
     virtualScreenIds_.erase(id);
+}
+
+bool RSScreenManagerAgent::IsMultiVirtualDisplayLockNeeded()
+{
+    if (!screenManager_) {
+        RS_LOGW("RSScreenManagerAgent::IsMultiVirtualDisplayLockNeeded screenManager_ is nullptr");
+        return false;
+    }
+    return screenManager_->IsMultiVirtualDisplayLockNeeded();
+}
+
+std::vector<EventInfo> RSScreenManagerAgent::HandleVirtualScreenRemoved(ScreenId id)
+{
+    std::vector<EventInfo> events;
+    events.push_back(HandleVirtualScreenCountChanged());
+    std::string remainingVoteDescription;
+    auto iter = votedVirtualScreens_.find(id);
+    if (iter == votedVirtualScreens_.end()) {
+        RS_LOGD("%{public}s skip remove vote for screen %{public}" PRIu64, __func__, id);
+        return events;
+    }
+    votedVirtualScreens_.erase(iter);
+    if (!votedVirtualScreens_.empty()) {
+        remainingVoteDescription = votedVirtualScreens_.begin()->second;
+    }
+    if (remainingVoteDescription.empty()) {
+        events.push_back({ "VOTER_VIRTUALDISPLAY", VOTE_REMOVE });
+        return events;
+    }
+    events.push_back({ "VOTER_VIRTUALDISPLAY", VOTE_ADD, VIRTUAL_DISPLAY_VOTE_RATE,
+        VIRTUAL_DISPLAY_VOTE_RATE, remainingVoteDescription });
+    RS_LOGI("%{public}s re-vote remaining virtual display, name[%{public}s]", __func__,
+        remainingVoteDescription.c_str());
+    return events;
+}
+
+EventInfo RSScreenManagerAgent::HandleVirtualScreenCountChanged()
+{
+    return { "VIRTUAL_DISPLAY_COUNT_CHANGED", IsMultiVirtualDisplayLockNeeded(), 0, 0, "" };
+}
+
+void RSScreenManagerAgent::CleanVotedVirtualScreens()
+{
+    votedVirtualScreens_.clear();
 }
 
 int32_t RSScreenManagerAgent::SetVirtualScreenSurface(ScreenId id, sptr<Surface> surface)

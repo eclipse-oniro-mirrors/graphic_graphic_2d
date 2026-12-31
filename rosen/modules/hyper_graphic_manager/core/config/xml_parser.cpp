@@ -55,6 +55,12 @@ int32_t XMLParser::Parse()
     if (!ParseInternal(*root)) {
         return XML_PARSE_INTERNAL_FAIL;
     }
+    if (mParsedData_->multiVirtualDisplayLockEnabled_) {
+        auto configIt = mParsedData_->virtualDisplayConfigs_.find("SCENE_RECORD");
+        mParsedData_->multiVirtualDisplayLockEnabled_ =
+            configIt != mParsedData_->virtualDisplayConfigs_.end() &&
+            mParsedData_->strategyConfigs_.find(configIt->second) != mParsedData_->strategyConfigs_.end();
+    }
     int32_t upTimeoutMs = UP_TIMEOUT_MS;
     auto& timeoutStrategyConfig = mParsedData_->timeoutStrategyConfig_;
     if (timeoutStrategyConfig.find(S_UP_TIMEOUT_MS) != timeoutStrategyConfig.end() &&
@@ -153,9 +159,12 @@ int32_t XMLParser::ParseSubSequentParams(xmlNode& node, std::string& paraName)
         if (ExtractPropertyValue("switch", node) == "1") {
             setResult = ParseSimplex(node, mParsedData_->virtualDisplayConfigs_, "strategy");
             mParsedData_->virtualDisplaySwitch_ = true;
+            mParsedData_->multiVirtualDisplayLockEnabled_ =
+                ExtractPropertyValue("multiVirtualDisplayLock", node) != "0";
         } else {
             mParsedData_->virtualDisplayConfigs_.clear();
             mParsedData_->virtualDisplaySwitch_ = false;
+            mParsedData_->multiVirtualDisplayLockEnabled_ = false;
         }
     } else if (paraName == "safe_vote") {
         // "1": enable

@@ -393,6 +393,12 @@ private:
     void WriteAppInfo(MessageParcel& data, MessageParcel& reply, MessageOption& option, AppInfo info);
 
     void ReportGameStateDataRs(MessageParcel& data, MessageParcel& reply, MessageOption& option, GameStateData info);
+
+    bool WriteVirtualScreenSurface(MessageParcel& data, const sptr<Surface>& surface);
+
+    bool WriteVirtualScreenCore(MessageParcel& data, const RSVirtualScreenOption& option);
+
+    bool WriteVirtualScreenExtra(MessageParcel& data, const RSVirtualScreenOption& option);
 #endif
     int32_t SendRequest(uint32_t code, MessageParcel &data, MessageParcel &reply, MessageOption &option);
 #ifndef ENABLE_RS_PROXY

@@ -152,6 +152,7 @@ public:
     ScreenId CreateVirtualScreen(const RSVirtualScreenOption& vsOption, int32_t& errorCode);
     void RemoveVirtualScreen(ScreenId id);
     uint32_t GetCurrentVirtualScreenNum();
+    bool IsMultiVirtualDisplayLockNeeded() const;
 
     // Multi-surface virtual screen methods
     int32_t AddVirtualScreenSurface(ScreenId id, const std::vector<SurfaceRegionConfig>& surfaceConfigs);
@@ -257,6 +258,8 @@ private:
     std::queue<ScreenId> freeVirtualScreenIds_;
     std::atomic<uint32_t> virtualScreenCount_ = 0;
     std::atomic<uint32_t> currentVirtualScreenNum_ = 0;
+    std::unordered_set<ScreenId> votingVirtualScreenIds_;
+    std::atomic<uint32_t> votingVirtualScreenNum_ = 0;
 
     std::atomic<bool> mipiCheckInFirstHotPlugEvent_ = false;
 

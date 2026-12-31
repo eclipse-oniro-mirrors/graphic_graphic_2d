@@ -3055,5 +3055,80 @@ HWTEST_F(HgmFrameRateMgrTest, ProcessLtpoVote_ValidAndDragScene, Function | Smal
 
     HgmEnergyConsumptionPolicy::Instance().disableSwiperTouchHigh_ = savedDisableSwiperTouchHigh;
 }
+
+/**
+ * @tc.name: VirtualDisplayMultiLock_001
+ * @tc.desc: Verify count changed event applies and clears the virtual display limit
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HgmFrameRateMgrTest, VirtualDisplayMultiLock_001, TestSize.Level0)
+{
+    auto& hgmCore = HgmCore::Instance();
+    auto cachedPolicyConfigData = std::move(hgmCore.mPolicyConfigData_);
+    hgmCore.mPolicyConfigData_ = std::make_shared<PolicyConfigData>();
+    auto config = hgmCore.GetPolicyConfigData();
+    config->virtualDisplaySwitch_ = true;
+    config->multiVirtualDisplayLockEnabled_ = true;
+    config->virtualDisplayConfigs_ = { { "SCENE_RECORD", "record" } };
+    config->strategyConfigs_["record"].min = static_cast<int32_t>(OLED_30_HZ);
+    config->strategyConfigs_["record"].max = static_cast<int32_t>(OLED_120_HZ);
+
+    HgmFrameRateManager mgr;
+    mgr.HandleRefreshRateEvent(pid, { .eventName = "VOTER_VIRTUALDISPLAY", .eventStatus = true,
+        .description = "SCENE_RECORD" });
+    EXPECT_EQ(mgr.ProcessRefreshRateVote().max, static_cast<uint32_t>(OLED_120_HZ));
+
+    mgr.HandleRefreshRateEvent(pid, { .eventName = "VIRTUAL_DISPLAY_COUNT_CHANGED",
+        .eventStatus = true });
+    auto voteInfo = mgr.ProcessRefreshRateVote();
+    EXPECT_EQ(voteInfo.min, static_cast<uint32_t>(OLED_30_HZ));
+    EXPECT_EQ(voteInfo.max, static_cast<uint32_t>(OLED_60_HZ));
+
+    mgr.HandleRefreshRateEvent(pid, { .eventName = "VIRTUAL_DISPLAY_COUNT_CHANGED",
+        .eventStatus = false });
+    EXPECT_EQ(mgr.ProcessRefreshRateVote().max, static_cast<uint32_t>(OLED_120_HZ));
+    hgmCore.mPolicyConfigData_ = cachedPolicyConfigData;
+}
+
+/**
+ * @tc.name: VirtualDisplayMultiLock_002
+ * @tc.desc: Verify lock handling returns early when policy config is invalid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HgmFrameRateMgrTest, VirtualDisplayMultiLock_002, TestSize.Level0)
+{
+    auto& hgmCore = HgmCore::Instance();
+    auto cachedPolicyConfigData = std::move(hgmCore.mPolicyConfigData_);
+    hgmCore.mPolicyConfigData_ = std::make_shared<PolicyConfigData>();
+    auto config = hgmCore.GetPolicyConfigData();
+    config->virtualDisplaySwitch_ = true;
+    config->multiVirtualDisplayLockEnabled_ = true;
+    config->virtualDisplayConfigs_ = { { "SCENE_RECORD", "record" } };
+    config->strategyConfigs_["record"].min = static_cast<int32_t>(OLED_60_HZ);
+    config->strategyConfigs_["record"].max = static_cast<int32_t>(OLED_120_HZ);
+
+    HgmFrameRateManager mgr;
+    mgr.HandleRefreshRateEvent(pid, { .eventName = "VOTER_VIRTUALDISPLAY", .eventStatus = true,
+        .description = "SCENE_RECORD" });
+    mgr.HandleMultiVirtualDisplayLock(true);
+    EXPECT_EQ(mgr.ProcessRefreshRateVote().max, static_cast<uint32_t>(OLED_60_HZ));
+
+    config->virtualDisplaySwitch_ = false;
+    mgr.HandleMultiVirtualDisplayLock(true);
+    EXPECT_EQ(mgr.ProcessRefreshRateVote().max, static_cast<uint32_t>(OLED_60_HZ));
+
+    config->virtualDisplaySwitch_ = true;
+    config->multiVirtualDisplayLockEnabled_ = false;
+    mgr.HandleMultiVirtualDisplayLock(true);
+    EXPECT_EQ(mgr.ProcessRefreshRateVote().max, static_cast<uint32_t>(OLED_60_HZ));
+
+    hgmCore.mPolicyConfigData_ = nullptr;
+    mgr.HandleMultiVirtualDisplayLock(true);
+    EXPECT_EQ(mgr.ProcessRefreshRateVote().max, static_cast<uint32_t>(OLED_60_HZ));
+    hgmCore.mPolicyConfigData_ = cachedPolicyConfigData;
+}
+
 } // namespace Rosen
 } // namespace OHOS

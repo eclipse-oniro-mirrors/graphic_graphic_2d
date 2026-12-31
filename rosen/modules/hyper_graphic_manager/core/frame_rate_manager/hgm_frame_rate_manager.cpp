@@ -832,6 +832,9 @@ void HgmFrameRateManager::HandleRefreshRateEvent(pid_t pid, const EventInfo& eve
     } else if (eventName == "RS_FRAME_RATE_CONTROL_ENABLE") {
         HgmEnergyConsumptionPolicy::Instance().SetRsFrameRateControlEnabled(eventInfo.eventStatus);
         return;
+    } else if (eventName == "VIRTUAL_DISPLAY_COUNT_CHANGED") {
+        HandleMultiVirtualDisplayLock(eventInfo.eventStatus);
+        return;
     }
     const auto& voters = frameVoter_.GetVoters();
     if (auto event = std::find(voters.begin(), voters.end(), eventName); event == voters.end()) {
@@ -857,6 +860,19 @@ void HgmFrameRateManager::HandleRefreshRateEvent(pid_t pid, const EventInfo& eve
         DeliverRefreshRateVote({eventName, eventInfo.minRefreshRate, eventInfo.maxRefreshRate, pid},
             eventInfo.eventStatus);
     }
+}
+
+void HgmFrameRateManager::HandleMultiVirtualDisplayLock(bool needLock)
+{
+    auto configData = HgmCore::Instance().GetPolicyConfigData();
+    if (configData == nullptr || !configData->virtualDisplaySwitch_ ||
+        !configData->multiVirtualDisplayLockEnabled_) {
+        return;
+    }
+    VoterVirtualLimitType limitType =
+        needLock ? VoterVirtualLimitType::LOCK_60 : VoterVirtualLimitType::NONE;
+    frameVoter_.SetVoterVirtualLimitType(limitType);
+    MarkVoteChange("VOTER_VIRTUALDISPLAY");
 }
 
 bool HgmFrameRateManager::HandleSetHgmExclusiveScreen(pid_t pid, ScreenId screenId)

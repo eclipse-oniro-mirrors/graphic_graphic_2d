@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <charconv>
 #include <map>
+#include <mutex>
 
 #include <ipc_skeleton.h>
 #include "rs_profiler.h"
@@ -116,6 +117,7 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
+std::mutex g_virtualDisplayCountEventMutex;
 constexpr int SLEEP_TIME_US = 1000;
 const std::string REGISTER_NODE = "RegisterNode";
 const std::string APS_SET_VSYNC = "APS_SET_VSYNC";
@@ -222,6 +224,12 @@ void RSClientToServiceConnection::CleanForRefresh() noexcept
     RS_LOGD("CleanForRefresh() start.");
     RS_TRACE_NAME_FMT("RSClientToServiceConnection CleanForRefresh begin, remotePid: %d", remotePid_);
     CleanVirtualScreens();
+    if (screenManagerAgent_ != nullptr) {
+        std::lock_guard<std::mutex> lock(g_virtualDisplayCountEventMutex);
+        screenManagerAgent_->CleanVotedVirtualScreens();
+        auto event = screenManagerAgent_->HandleVirtualScreenCountChanged();
+        NotifyRefreshRateEvent(event);
+    }
 
     if (hgmContext_ != nullptr) {
         hgmContext_->CleanAllWhenServiceConnectionDie(remotePid_);
@@ -612,10 +620,15 @@ ScreenId RSClientToServiceConnection::CreateVirtualScreen(const RSVirtualScreenO
         return INVALID_SCREEN_ID;
     }
     auto screenId = screenManagerAgent_->CreateVirtualScreen(vsOption, errorCode);
-    if (screenId != INVALID_SCREEN_ID && vsOption.surface != nullptr) {
-            EventInfo event = { "VOTER_VIRTUALDISPLAY", ADD_VOTE, OLED_60_HZ, OLED_60_HZ, vsOption.name };
+    if (screenId == INVALID_SCREEN_ID) {
+        return screenId;
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_virtualDisplayCountEventMutex);
+        auto events = screenManagerAgent_->HandleVirtualScreenCreated(screenId, vsOption);
+        for (const auto& event : events) {
             NotifyRefreshRateEvent(event);
-            ROSEN_LOGI("%{public}s vote 60hz", __func__);
+        }
     }
     return screenId;
 }
@@ -759,8 +772,13 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
         return;
     }
     screenManagerAgent_->RemoveVirtualScreen(id);
-    EventInfo event = { "VOTER_VIRTUALDISPLAY", REMOVE_VOTE };
-    NotifyRefreshRateEvent(event);
+    {
+        std::lock_guard<std::mutex> lock(g_virtualDisplayCountEventMutex);
+        auto events = screenManagerAgent_->HandleVirtualScreenRemoved(id);
+        for (const auto& event : events) {
+            NotifyRefreshRateEvent(event);
+        }
+    }
 }
 
 int32_t RSClientToServiceConnection::EnterLiveDirectMode(ScreenId screenId, const RSLiveDirectConfig& param,

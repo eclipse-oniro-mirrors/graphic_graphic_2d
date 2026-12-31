@@ -17,6 +17,7 @@
 #include <chrono>
 #include <fcntl.h>
 #include <future>
+#include <iconsumer_surface.h>
 #include <iremote_stub.h>
 #include <message_option.h>
 #include <message_parcel.h>
@@ -96,6 +97,34 @@ public:
 
     void OnBrightnessInfoChange(ScreenId screenId, const BrightnessInfo& brightnessInfo) override {}
 };
+
+class VirtualScreenCaptureConnection : public RSClientToServiceConnection {
+public:
+    using RSClientToServiceConnection::RSClientToServiceConnection;
+
+    ScreenId CreateVirtualScreen(const RSVirtualScreenOption& option, int32_t& errorCode) override
+    {
+        capturedOption = option;
+        errorCode = StatusCode::SUCCESS;
+        return CAPTURE_SCREEN_ID;
+    }
+
+    static constexpr ScreenId CAPTURE_SCREEN_ID = 0x5A5A;
+    RSVirtualScreenOption capturedOption;
+};
+
+sptr<Surface> CreateStubTestSurface()
+{
+    auto consumer = IConsumerSurface::Create();
+    if (consumer == nullptr) {
+        return nullptr;
+    }
+    auto producer = consumer->GetProducer();
+    if (producer == nullptr) {
+        return nullptr;
+    }
+    return Surface::CreateSurfaceAsProducer(producer);
+}
 
 class RSSingleRenderProcessManagerMock : public RSRenderProcessManager {
 public:
@@ -296,6 +325,7 @@ void RSClientToServiceConnectionStubTest::SetUpTestCase()
     EXPECT_CALL(*hdiDeviceMock_, RegRefreshCallback(_, _)).WillRepeatedly(testing::Return(0));
     auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
     renderService_.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
+    EXPECT_TRUE(screenManager_->Init(renderService_.handler_));
     if (auto mgr = HgmCore::Instance().GetFrameRateMgr()) {
         auto func = [](bool forceUpdate, ScreenId activeScreenId) {};
         auto rsDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "rs");
@@ -738,6 +768,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, VirtualScreenHDRModeNullAgentTest0
     ASSERT_EQ(connection->SetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
     ASSERT_EQ(connection->GetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
 }
+
 /**
  * @tc.name: SetPostProcessingShader_001
  * @tc.desc: Test SET_POST_PROCESSING_SHADER interface code with valid parcel
@@ -2159,7 +2190,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScree
     data.WriteUint32(32);
     data.WriteUInt64Vector({64});
     data.WriteUint32(static_cast<uint32_t>(HDRMode::NONE));
-    ASSERT_EQ(ERR_NONE, connectionStub_->OnRemoteRequest(code, data, reply, option));
+    ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
 }
 
 /**
@@ -4249,6 +4280,8 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScree
     data.WriteUint32(32);
     data.WriteUInt64Vector({64});
     data.WriteUint32(static_cast<uint32_t>(HDRMode::HDR_STATIC));
+    data.WriteUint8(static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_ENABLED));
+    data.WriteUint8(static_cast<uint8_t>(VirtualScreenScene::DEFAULT));
     ASSERT_EQ(ERR_NONE, connectionStub_->OnRemoteRequest(code, data, reply, option));
     // The stub must write back the virtual screen id and the errorCode from the delegate.
     ScreenId id = INVALID_SCREEN_ID;
@@ -4306,6 +4339,165 @@ HWTEST_F(RSClientToServiceConnectionStubTest, OnRemoteRequest_CreateVirtualScree
     data.WriteUInt64Vector({64});
     // hdrMode is intentionally omitted; ReadUint32 fails so the stub returns ERR_INVALID_DATA.
     ASSERT_EQ(ERR_INVALID_DATA, connectionStub_->OnRemoteRequest(code, data, reply, option));
+}
+
+/**
+ * @tc.name: CreateVirtualScreenVoteFields_001
+ * @tc.desc: Verify invalid and valid voteMode/scene fields in CREATE_VIRTUAL_SCREEN
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreenVoteFields_001, TestSize.Level1)
+{
+    MockNativeToken mockToken("foundation");
+    constexpr uint32_t screenWidth = 100;
+    constexpr uint32_t screenHeight = 100;
+    constexpr uint64_t screenId = 100;
+    const uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_VIRTUAL_SCREEN);
+    auto connection = sptr<VirtualScreenCaptureConnection>::MakeSptr(0, nullptr, nullptr, nullptr,
+        token_->AsObject(), renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+
+    struct VoteFieldsCase {
+        bool hasVoteMode;
+        uint8_t voteMode;
+        bool hasScene;
+        uint8_t scene;
+        ErrCode expectedRet;
+    };
+    const std::vector<VoteFieldsCase> cases = {
+        { true, static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_MODE_MAX), true,
+            static_cast<uint8_t>(VirtualScreenScene::DEFAULT), ERR_INVALID_DATA },
+        { true, static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_ENABLED), false, 0, ERR_INVALID_DATA },
+        { true, static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_ENABLED), true,
+            static_cast<uint8_t>(VirtualScreenScene::SCENE_MAX), ERR_INVALID_DATA },
+        { true, static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_DISABLED), true,
+            static_cast<uint8_t>(VirtualScreenScene::SCREEN_RECORD), ERR_NONE },
+    };
+    for (const auto& testCase : cases) {
+        MessageParcel data, reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSClientToServiceConnection::GetDescriptor());
+        data.WriteString("voteFieldsScreen");
+        data.WriteUint32(screenWidth);
+        data.WriteUint32(screenHeight);
+        data.WriteBool(false);
+        data.WriteUint64(screenId);
+        data.WriteInt32(0);
+        data.WriteUInt64Vector({screenId});
+        data.WriteUint32(static_cast<uint32_t>(HDRMode::NONE));
+        if (testCase.hasVoteMode) {
+            data.WriteUint8(testCase.voteMode);
+        }
+        if (testCase.hasScene) {
+            data.WriteUint8(testCase.scene);
+        }
+        ASSERT_EQ(connection->OnRemoteRequest(code, data, reply, option), testCase.expectedRet);
+        if (testCase.expectedRet != ERR_NONE) {
+            continue;
+        }
+        ScreenId id = INVALID_SCREEN_ID;
+        int32_t errorCode = StatusCode::SUCCESS;
+        ASSERT_TRUE(reply.ReadUint64(id));
+        ASSERT_TRUE(reply.ReadInt32(errorCode));
+        EXPECT_EQ(id, VirtualScreenCaptureConnection::CAPTURE_SCREEN_ID);
+        EXPECT_EQ(errorCode, StatusCode::SUCCESS);
+        EXPECT_EQ(connection->capturedOption.voteMode, static_cast<VirtualScreenVoteMode>(testCase.voteMode));
+        EXPECT_EQ(connection->capturedOption.scene, static_cast<VirtualScreenScene>(testCase.scene));
+    }
+}
+
+/**
+ * @tc.name: CreateVirtualScreenVote_001
+ * @tc.desc: Verify vote disabled skips voting and record scene votes with mapped description
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreenVote_001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    constexpr uint32_t screenWidth = 100;
+    constexpr uint32_t screenHeight = 100;
+    int32_t errorCode = StatusCode::SUCCESS;
+    RSVirtualScreenOption disabledOption;
+    disabledOption.name = "voteDisabled";
+    disabledOption.width = screenWidth;
+    disabledOption.height = screenHeight;
+    disabledOption.surface = CreateStubTestSurface();
+    ASSERT_NE(disabledOption.surface, nullptr);
+    disabledOption.associatedScreenId = INVALID_SCREEN_ID;
+    disabledOption.voteMode = VirtualScreenVoteMode::VOTE_DISABLED;
+    ASSERT_NE(connectionStub_->screenManagerAgent_, nullptr);
+    auto& votedVirtualScreens = connectionStub_->screenManagerAgent_->votedVirtualScreens_;
+    ScreenId screenId = connectionStub_->CreateVirtualScreen(disabledOption, errorCode);
+    ASSERT_NE(screenId, INVALID_SCREEN_ID);
+    EXPECT_EQ(votedVirtualScreens.find(screenId), votedVirtualScreens.end());
+    connectionStub_->RemoveVirtualScreen(screenId);
+
+    RSVirtualScreenOption recordOption;
+    recordOption.name = "voteRecordScene";
+    recordOption.width = screenWidth;
+    recordOption.height = screenHeight;
+    recordOption.surface = CreateStubTestSurface();
+    ASSERT_NE(recordOption.surface, nullptr);
+    recordOption.associatedScreenId = INVALID_SCREEN_ID;
+    recordOption.scene = VirtualScreenScene::SCREEN_RECORD;
+    screenId = connectionStub_->CreateVirtualScreen(recordOption, errorCode);
+    ASSERT_NE(screenId, INVALID_SCREEN_ID);
+    auto iter = votedVirtualScreens.find(screenId);
+    ASSERT_NE(iter, votedVirtualScreens.end());
+    EXPECT_EQ(iter->second, "SCENE_RECORD");
+    connectionStub_->RemoveVirtualScreen(screenId);
+}
+
+/**
+ * @tc.name: RemoveVirtualScreen_Branch_001
+ * @tc.desc: Verify remove vote branches for missing, remaining and last voted screens
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RemoveVirtualScreen_Branch_001, TestSize.Level1)
+{
+    constexpr ScreenId screenIdA = 100;
+    constexpr ScreenId screenIdB = 101;
+    constexpr ScreenId screenIdMissing = 102;
+    auto screenManagerAgent = sptr<RSScreenManagerAgent>::MakeSptr(nullptr);
+    ASSERT_NE(screenManagerAgent, nullptr);
+    auto connection = sptr<RSClientToServiceConnection>::MakeSptr(0, nullptr, nullptr,
+        screenManagerAgent, token_->AsObject(), renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(connection, nullptr);
+    auto& votedVirtualScreens = screenManagerAgent->votedVirtualScreens_;
+    votedVirtualScreens[screenIdA] = "voteA";
+    connection->RemoveVirtualScreen(screenIdMissing);
+    EXPECT_NE(votedVirtualScreens.find(screenIdA), votedVirtualScreens.end());
+
+    votedVirtualScreens[screenIdB] = "voteB";
+    connection->RemoveVirtualScreen(screenIdA);
+    auto iter = votedVirtualScreens.find(screenIdB);
+    ASSERT_NE(iter, votedVirtualScreens.end());
+    EXPECT_EQ(iter->second, "voteB");
+
+    connection->RemoveVirtualScreen(screenIdB);
+    EXPECT_TRUE(votedVirtualScreens.empty());
+}
+
+/**
+ * @tc.name: CleanForRefresh_Branch_001
+ * @tc.desc: Verify CleanForRefresh handles a null screenManagerAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefresh_Branch_001, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> testConnection = sptr<RSClientToServiceConnection>::MakeSptr(
+        0, renderServiceAgent_, nullptr, nullptr, testToken->AsObject(),
+        renderService_.vsyncManager_->GetVsyncManagerAgent());
+    ASSERT_NE(testConnection, nullptr);
+    testConnection->hgmContext_ = nullptr;
+    testConnection->pidToBundleName_[0] = "test.bundle";
+    EXPECT_NO_FATAL_FAILURE(testConnection->CleanForRefresh());
+    EXPECT_TRUE(testConnection->pidToBundleName_.empty());
 }
 
 /**
