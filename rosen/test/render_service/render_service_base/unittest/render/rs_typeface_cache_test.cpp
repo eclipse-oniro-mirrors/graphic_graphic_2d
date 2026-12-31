@@ -774,7 +774,7 @@ HWTEST_F(RSTypefaceCacheTest, RemoveHashQueueTest, TestSize.Level1) {
 HWTEST_F(RSTypefaceCacheTest, InsertVariationTypeface001, TestSize.Level1)
 {
     std::vector<char> content;
-    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content);
     std::shared_ptr<Drawing::Typeface> baseTypeface =
         Drawing::Typeface::MakeFromAshmem(reinterpret_cast<const uint8_t*>(content.data()), content.size(), 0, "test");
     ASSERT_NE(baseTypeface, nullptr);
@@ -876,7 +876,7 @@ HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRefTest003, TestSize.Level1) 
 HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRefTest004, TestSize.Level1)
 {
     std::vector<char> content;
-    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content);
     std::shared_ptr<Drawing::Typeface> typeface =
         Drawing::Typeface::MakeFromAshmem(reinterpret_cast<const uint8_t*>(content.data()), content.size(), 0, "test");
     ASSERT_NE(typeface, nullptr);
@@ -903,7 +903,7 @@ HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRefTest004, TestSize.Level1)
 HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRefTest005, TestSize.Level1)
 {
     std::vector<char> content;
-    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content);
     std::shared_ptr<Drawing::Typeface> typeface =
         Drawing::Typeface::MakeFromAshmem(reinterpret_cast<const uint8_t*>(content.data()), content.size(), 0, "test");
     ASSERT_NE(typeface, nullptr);
@@ -936,7 +936,7 @@ HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRefTest005, TestSize.Level1)
 HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRefTest006, TestSize.Level1)
 {
     std::vector<char> content;
-    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content);
     std::shared_ptr<Drawing::Typeface> typeface =
         Drawing::Typeface::MakeFromAshmem(reinterpret_cast<const uint8_t*>(content.data()), content.size(), 0, "test");
     ASSERT_NE(typeface, nullptr);
@@ -1058,7 +1058,7 @@ HWTEST_F(RSTypefaceCacheTest, SharedTypefaceToStringTest002, TestSize.Level1)
 HWTEST_F(RSTypefaceCacheTest, SharedTypefaceToStringTest003, TestSize.Level1)
 {
     std::vector<char> content;
-    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content);
     std::shared_ptr<Drawing::Typeface> typeface =
         Drawing::Typeface::MakeFromAshmem(reinterpret_cast<const uint8_t*>(content.data()), content.size(), 0, "test");
     ASSERT_NE(typeface, nullptr);
@@ -1166,7 +1166,7 @@ HWTEST_F(RSTypefaceCacheTest, RemoveHashMap_FdTypefaceNoMemoryDecrement001, Test
     RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_ = 0;
 
     std::vector<char> content;
-    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content);
     std::shared_ptr<Drawing::Typeface> typeface =
         Drawing::Typeface::MakeFromAshmem(reinterpret_cast<const uint8_t*>(content.data()), content.size(), 0, "test");
     ASSERT_NE(typeface, nullptr);
@@ -1222,13 +1222,13 @@ HWTEST_F(RSTypefaceCacheTest, RemoveHashMap_UnderflowGuard001, TestSize.Level1)
     EXPECT_EQ(RSTypefaceCache::Instance().GetDrawingTypefaceCache(uniqueId), nullptr);
 }
 
-// Builds a real typeface from the system Roboto font, so cap tests exercise the genuine ashmem
+// Builds a real typeface from a system font file, so cap tests exercise the genuine ashmem
 // registration path (real fd/size/data) instead of a synthetic default font. Returns nullptr if
 // the font file is absent in the test environment.
-static std::shared_ptr<Drawing::Typeface> MakeRobotoTypeface()
+static std::shared_ptr<Drawing::Typeface> MakeSystemFontTypeface()
 {
     std::vector<char> content;
-    if (!LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content) || content.empty()) {
+    if (!LoadBufferFromFile("/system/fonts/HMSymbolVF.ttf", content) || content.empty()) {
         return nullptr;
     }
     auto tf = Drawing::Typeface::MakeFromAshmem(
@@ -1247,7 +1247,7 @@ static std::shared_ptr<Drawing::Typeface> MakeRobotoTypeface()
  */
 HWTEST_F(RSTypefaceCacheTest, CacheCapTest001, TestSize.Level2)
 {
-    auto base = MakeRobotoTypeface();
+    auto base = MakeSystemFontTypeface();
     ASSERT_NE(base, nullptr);
     constexpr pid_t pid = 777777; // dedicated pid so prior tests cannot affect the count
     RSTypefaceCache::Instance().RemoveDrawingTypefacesByPid(pid); // ensure clean slate
@@ -1282,13 +1282,13 @@ HWTEST_F(RSTypefaceCacheTest, CacheCapTest001, TestSize.Level2)
 /**
  * @tc.name: CacheCapTest002
  * @tc.desc: Verify with a REAL font that a base and its variation share one base slot: registering
- *           Roboto plus a MakeClone variation, and re-registering the same base, leaves the pid at
+ *           the system font plus a MakeClone variation, and re-registering the same base, leaves the pid at
  *           exactly one distinct base (variations do not each consume quota).
  * @tc.type:FUNC
  */
 HWTEST_F(RSTypefaceCacheTest, CacheCapTest002, TestSize.Level2)
 {
-    auto base = MakeRobotoTypeface();
+    auto base = MakeSystemFontTypeface();
     ASSERT_NE(base, nullptr);
     constexpr pid_t pid = 666666;
     RSTypefaceCache::Instance().RemoveDrawingTypefacesByPid(pid);
@@ -1331,7 +1331,7 @@ HWTEST_F(RSTypefaceCacheTest, CacheCapTest002, TestSize.Level2)
  */
 HWTEST_F(RSTypefaceCacheTest, CacheCapTest003, TestSize.Level3)
 {
-    auto base = MakeRobotoTypeface();
+    auto base = MakeSystemFontTypeface();
     ASSERT_NE(base, nullptr);
     // Reset the shared singleton so the global base baseline is exactly 0 for this test.
     RSTypefaceCache::Instance().typefaceHashCode_.clear();
@@ -1660,7 +1660,7 @@ HWTEST_F(RSTypefaceCacheTest, InsertVariationTypeface_OriginPidMismatch, TestSiz
  */
 HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRef_UniqueIdReuse, TestSize.Level1)
 {
-    auto base = MakeRobotoTypeface();
+    auto base = MakeSystemFontTypeface();
     ASSERT_NE(base, nullptr);
     auto& cache = RSTypefaceCache::Instance();
     constexpr pid_t pid = 333444;
