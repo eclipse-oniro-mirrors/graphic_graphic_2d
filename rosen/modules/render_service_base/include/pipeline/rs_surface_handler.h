@@ -24,10 +24,10 @@
 
 #include "common/rs_common_def.h"
 #include "common/rs_macros.h"
-#include "common/rs_optional_trace.h"
 #include "feature/tunnel_layer/rs_tunnel_runtime_state.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
+#include "common/rs_optional_trace.h"
 #ifndef ROSEN_CROSS_PLATFORM
 #include <iconsumer_surface.h>
 #include <surface.h>

@@ -28,34 +28,32 @@
 #include <variant>
 #include <vector>
 
+#include "animation/rs_animation_manager.h"
+#include "animation/rs_frame_rate_range.h"
+#include "common/rs_common_def.h"
+#include "common/rs_macros.h"
+#include "common/rs_rect.h"
 #include "display_engine/rs_luminance_control.h"
+#include "draw/surface.h"
+#include "drawable/rs_drawable.h"
+#include "drawable/rs_property_drawable.h"
+#include "effect/rs_render_effect_common_def.h"
 #include "feature/dynamic_layer_skip/rs_dynamic_layer_skip_context.h"
 #include "feature/opinc/rs_layer_part_render_cache.h"
 #include "feature/opinc/rs_opinc_cache.h"
 #include "feature/opinc/rs_opinc_root_cache.h"
 #include "feature/single_frame_composer/rs_single_frame_composer.h"
 #include "hwc/rs_hwc_recorder.h"
-
-#include "animation/rs_animation_manager.h"
-#include "animation/rs_frame_rate_range.h"
-#include "common/rs_common_def.h"
-#include "common/rs_macros.h"
-#include "common/rs_rect.h"
-#include "draw/surface.h"
-#include "drawable/rs_drawable.h"
-#include "drawable/rs_property_drawable.h"
-#include "drawable/rs_render_node_drawable_adapter.h"
-#include "effect/rs_render_effect_common_def.h"
 #include "image/gpu_context.h"
-#include "memory/rs_dfx_string.h"
 #include "memory/rs_memory_snapshot.h"
 #include "memory/rs_node_memory_info.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "pipeline/rs_dirty_region_manager.h"
-#include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_render_display_sync.h"
+#include "pipeline/rs_paint_filter_canvas.h"
 #include "platform/common/rs_system_properties.h"
 #include "property/rs_properties.h"
+#include "drawable/rs_render_node_drawable_adapter.h"
 #include "screen_manager/screen_types.h"
 
 #ifdef USE_PRIMITIVE
@@ -104,7 +102,7 @@ public:
     // DumpNodeType, so the SCB nodes dump can reuse this enum-to-string helper
     // instead of duplicating the mapping.
     friend class RSPipelineDumper;
- 
+
     using WeakPtr = std::weak_ptr<RSRenderNode>;
     using WeakPtrSet = std::set<WeakPtr, std::owner_less<WeakPtr>>;
     using SharedPtr = std::shared_ptr<RSRenderNode>;
@@ -124,6 +122,7 @@ public:
     {
         return Type;
     }
+
     explicit RSRenderNode(NodeId id, const std::weak_ptr<RSContext>& context = {}, bool isTextureExportNode = false);
     explicit RSRenderNode(NodeId id, bool isOnTheTree, const std::weak_ptr<RSContext>& context = {},
         bool isTextureExportNode = false);
@@ -283,9 +282,7 @@ public:
         isTreeStateChangeDirty_ = val;
     }
     void SetParentSubTreeDirty();
-    // set when tree state changed or in uicapture task for each parent node recursively
     void SetParentTreeStateChangeDirty(bool isUpdateAllParentNode = false);
-    // set in uicapture task for each child node recursively
     void SetChildrenTreeStateChangeDirty();
     // attention: current all base node's dirty ops causing content dirty
     // if there is any new dirty op, check it
@@ -393,7 +390,7 @@ public:
     virtual void CollectMemoryInfo(RSNodeMemoryInfo& info) const;
     size_t EstimateContainerOverhead() const;
     size_t EstimateMiscPtrSize(RSNodeMemoryInfo& info) const;
- 
+
     // Separated memory collection functions for properties and drawables.
     // These fill the corresponding sub-structures and return their totalSize,
     // so CollectMemoryInfo can aggregate without inline pointer-walking logic.
@@ -542,6 +539,9 @@ public:
         dirtyTypesNG_.set(static_cast<int>(type), true);
     }
 
+    void DestroyAnimationInRender();
+    void DestroyColorPickerInRender();
+
     const ModifierNG::ModifierDirtyTypes& GetDirtyTypes() const
     {
         return dirtyTypesNG_;
@@ -595,8 +595,6 @@ public:
     std::shared_ptr<RSAnimationManager> GetAnimationManager() const;
     std::shared_ptr<RSAnimationManager> GetOrCreateAnimationManager();
     bool AddAnimation(const std::shared_ptr<RSRenderAnimation>& animation);
-    void DestroyAnimationInRender();
-    void DestroyColorPickerInRender();
 
     void ApplyAlphaAndBoundsGeometry(RSPaintFilterCanvas& canvas);
     virtual void ProcessTransitionBeforeChildren(RSPaintFilterCanvas& canvas);
@@ -715,6 +713,11 @@ public:
 
     Vector2f GetOptionalBufferSize() const;
 
+    void SetIsTextureExportNode(bool isTextureExportNode)
+    {
+        isTextureExportNode_ = isTextureExportNode;
+    }
+
     void SetCacheType(CacheType cacheType);
     CacheType GetCacheType() const
     {
@@ -725,6 +728,7 @@ public:
     void SetGeoUpdateDelay(bool val);
     void ResetGeoUpdateDelay();
     bool GetGeoUpdateDelay() const;
+
     bool HasAnimation() const;
     bool HasInfiniteGroupAnimationChild() const;
     bool GetCurFrameHasAnimation() const
@@ -786,10 +790,8 @@ public:
         return backgroundFilterBelowDirty_ || backgroundFilterRegionChanged_;
     }
     void PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManager, bool needRequestNextVsync);
-#ifdef RS_ENABLE_GPU
     void CheckFilterCacheAndUpdateDirtySlots(
         std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable, RSDrawableSlot slot);
-#endif
     bool IsFilterCacheValid() const;
     bool IsAIBarFilter() const;
     bool CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage) const;
@@ -947,11 +949,6 @@ public:
     void UpdateFilterRectInfo();
     std::shared_ptr<RSFilter> GetRSFilterWithSlot(RSDrawableSlot slot) const;
 
-    void SetIsTextureExportNode(bool isTextureExportNode)
-    {
-        isTextureExportNode_ = isTextureExportNode;
-    }
-
     bool HasHpaeBackgroundFilter() const;
 
     bool GetLastFrameSync() const { return lastFrameSynced_; }
@@ -974,7 +971,7 @@ public:
     {
         return;
     }
-#ifdef RS_ENABLE_GPU
+
     std::unique_ptr<RSRenderParams>& GetStagingRenderParams()
     {
         return stagingRenderParams_;
@@ -983,7 +980,7 @@ public:
     // Deprecated! Do not use this interface.
     // This interface has crash risks and will be deleted in later versions.
     const std::unique_ptr<RSRenderParams>& GetRenderParams() const;
-#endif
+
     void UpdatePointLightDirtySlot();
     void AccumulateDirtyInOcclusion(bool isOccluded);
     void RecordCurDirtyStatus();
@@ -1015,8 +1012,8 @@ public:
     virtual bool FirstFrameHasEffectChildren() const { return false; }
     virtual void MarkClearFilterCacheIfEffectChildrenChanged() {}
     bool HasBlurFilter() const;
-    void SetChildrenHasSharedTransition(bool hasSharedTransition);
     virtual bool SkipFrame(uint32_t refreshRate, uint32_t skipFrameInterval) { return false; }
+    void SetChildrenHasSharedTransition(bool hasSharedTransition);
     void RemoveChildFromFulllist(NodeId nodeId);
     void SetStartingWindowFlag(bool startingFlag);
     bool GetStartingWindowFlag() const
@@ -1035,12 +1032,11 @@ public:
         return renderDrawable_;
     }
     void MarkBlurIntersectWithDRM(bool intersectWithDRM, bool isDark);
+    virtual RSSurfaceNodeAbilityState GetAbilityState() const { return RSSurfaceNodeAbilityState::FOREGROUND; }
     bool GetIsFullChildrenListValid() const
     {
         return isFullChildrenListValid_;
     }
-
-    virtual RSSurfaceNodeAbilityState GetAbilityState() const { return RSSurfaceNodeAbilityState::FOREGROUND; }
 
     int32_t GetPreparedDisplayOffsetX() const
     {
@@ -1148,6 +1144,9 @@ public:
     bool CanFuzePixelStretch();
     bool IsCoverageFilterValid() const;
 
+    void SetNeedUseCmdlistDrawRegion(bool needUseCmdlistDrawRegion);
+    bool GetNeedUseCmdlistDrawRegion();
+
     void ResetRepaintBoundaryInfo();
     void UpdateRepaintBoundaryInfo(RSRenderNode& node);
     uint32_t GetRepaintBoundaryWeight();
@@ -1157,8 +1156,6 @@ public:
     void MergeSubtreeParallelNodes(RSRenderNode& childNode);
     const std::unordered_set<NodeId>& GetSubtreeParallelNodes();
 
-    void SetNeedUseCmdlistDrawRegion(bool needUseCmdlistDrawRegion);
-    bool GetNeedUseCmdlistDrawRegion();
     void ReleaseNodeMem();
     void ReleaseNodeInRender();
     virtual bool IsNodeMemClearEnable();
@@ -1203,20 +1200,18 @@ protected:
         dirtyStatus_ = NodeDirty::CLEAN;
     }
 
-    static void DumpNodeType(RSRenderNodeType nodeType, std::string& out);
-
     void DumpSubClassNode(std::string& out) const;
     void DumpDrawCmdModifiers(std::string& out) const;
     void DumpModifiers(std::string& out) const;
+    static void DumpNodeType(RSRenderNodeType nodeType, std::string& out);
 
     virtual void OnTreeStateChanged();
     void HandleNodeRemovedFromTree();
     void AddSubSurfaceUpdateInfo(SharedPtr curParent, SharedPtr preParent);
     void SetDrawableVecNeedClear(bool needClear)
     {
-        drawableVecStatus_ = needClear
-            ? (drawableVecStatus_ | DrawableVecStatus::DRAWABLE_VEC_NEED_CLEAR)
-            : (drawableVecStatus_ & ~DrawableVecStatus::DRAWABLE_VEC_NEED_CLEAR);
+        drawableVecStatus_ = needClear ? (drawableVecStatus_ | DrawableVecStatus::DRAWABLE_VEC_NEED_CLEAR)
+                                       : (drawableVecStatus_ & ~DrawableVecStatus::DRAWABLE_VEC_NEED_CLEAR);
     }
     bool IsDrawableVecNeedClear() const
     {
@@ -1251,7 +1246,6 @@ protected:
     void DrawPropertyDrawable(RSDrawableSlot slot, RSPaintFilterCanvas& canvas);
     void DrawPropertyDrawableRange(RSDrawableSlot begin, RSDrawableSlot end, RSPaintFilterCanvas& canvas);
 
-#ifdef RS_ENABLE_GPU
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(bool isForeground) const;
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(RSDrawableSlot slot) const;
     // Returns the staging-side cache planner for the AIBar APIs, or nullptr when filter
@@ -1264,8 +1258,6 @@ protected:
     virtual void MarkFilterCacheFlags(std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable,
         RSDirtyRegionManager& dirtyManager, bool needRequestNextVsync);
     bool IsForceClearOrUseFilterCache(std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable);
-#endif
-
     // Virtual methods for uifirst sync flags - only meaningful for SurfaceNode
     virtual bool IsUifirstSkipPartialSync() const { return false; }
     virtual bool GetUifirstNeedSync() const { return false; }
@@ -1363,6 +1355,8 @@ private:
     bool lastFrameHasChildrenOutOfRect_ = false;
     CacheType cacheType_ = CacheType::NONE;
     bool isDrawingCacheChanged_ = false;
+    std::shared_ptr<std::unordered_set<std::shared_ptr<RSRenderNode>>> stagingUECChildren_ =
+        std::make_shared<std::unordered_set<std::shared_ptr<RSRenderNode>>>();
     bool backgroundFilterRegionChanged_ = false;
     bool backgroundFilterBelowDirty_ = false;
     // for UIExtension info collection
@@ -1407,8 +1401,6 @@ private:
     bool isAccessibilityConfigChanged_ = false;
     ChildrenListSharedPtr fullChildrenList_ = EmptyChildrenList ;
     std::unique_ptr<RSRenderDisplaySync> displaySync_ = nullptr;
-    std::shared_ptr<std::unordered_set<std::shared_ptr<RSRenderNode>>> stagingUECChildren_ =
-        std::make_shared<std::unordered_set<std::shared_ptr<RSRenderNode>>>();
     std::weak_ptr<RSContext> context_ = {};
     WeakPtr parent_;
     // including enlarged draw region
@@ -1498,7 +1490,6 @@ private:
     bool RecordHardCursorOffTreeRegion();
     void UpdateSrcOrClipedAbsDrawRectChangeState(const RectI& clipRect);
     virtual void OnResetParent() {}
-
     void GenerateFullChildrenList();
     void ResortChildren();
     bool ShouldClearSurface();
@@ -1529,6 +1520,7 @@ private:
     void UpdateDrawRect(bool& accumGeoDirty, const RectI& clipRect,
         const Drawing::Matrix& parentSurfaceMatrix, const SharedPtr& parent);
     void UpdateFullScreenFilterCacheRect(RSDirtyRegionManager& dirtyManager, bool isForeground) const;
+
     void ValidateLightResources();
     void UpdateShouldPaint(); // update node should paint state in apply modifier stage
 

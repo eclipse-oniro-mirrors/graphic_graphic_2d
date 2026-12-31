@@ -284,7 +284,7 @@ void RSImage::CanvasDrawImage(Drawing::Canvas& canvas, const Drawing::Rect& rect
             } else if (HDRConvert(samplingOptions, canvas)) {
                 canvas.DrawRect(dst_);
             } else {
-                DrawImageRect(canvas, rect, samplingOptions);
+                DrawImageWithRotateDegree(canvas, rect, samplingOptions);
             }
         }
     }
@@ -307,7 +307,7 @@ void RSImage::ApplyImageOrientation(Drawing::Canvas& canvas)
     }
 }
 
-void RSImage::DrawImageRect(
+void RSImage::DrawImageWithRotateDegree(
     Drawing::Canvas& canvas, const Drawing::Rect& rect, const Drawing::SamplingOptions& samplingOptions)
 {
     bool needCanvasRestore = rotateDegree_ || isOrientationValid_;

@@ -902,7 +902,7 @@ void DrawImageWithParmOpItem::SetNodeId(NodeId id)
     objectHandle_->SetNodeId(id);
 }
 
-void DrawImageWithParmOpItem::Dump(std::string& out) const
+void DrawImageWithParmOpItem::DumpItems(std::string& out) const
 {
     out += " sampling";
     sampling_.Dump(out);

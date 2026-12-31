@@ -28,7 +28,6 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_rect.h"
 #include "common/rs_vector4.h"
-#include "effect/color_matrix.h"
 #include "property/rs_effect_properties.h"
 #include "property/rs_properties_def.h"
 #include "property/rs_spatial_effect_def.h"
@@ -57,9 +56,7 @@ namespace DrawableV2 {
 class RSBackgroundImageDrawable;
 class RSBackgroundFilterDrawable;
 class RSShadowDrawable;
-#ifdef RS_ENABLE_GPU
 class RSFilterDrawable;
-#endif
 }
 namespace Drawing {
 struct GECameraIntrinsics;
@@ -1010,12 +1007,12 @@ private:
     float frameOffsetX_ = 0.f;
     float frameOffsetY_ = 0.f;
     float alpha_ = 1.f;
+
     Gravity frameGravity_ = Gravity::DEFAULT;
     float hdrUIBrightness_ = 1.0f;
     float hdrColorHeadroom_ = 1.0f;
     float hdrColorMaxHeadroom_ = 1.0f;
     std::shared_ptr<ColorPickerParam> colorPicker_;
-    // filter property
     std::shared_ptr<RSObjAbsGeometry> boundsGeo_;
     std::shared_ptr<RSNGRenderShapeBase> renderSDFShape_ = nullptr;
     std::shared_ptr<RectF> drawRegion_ = nullptr;
@@ -1070,9 +1067,7 @@ private:
     friend class DrawableV2::RSBackgroundImageDrawable;
     friend class DrawableV2::RSBackgroundFilterDrawable;
     friend class DrawableV2::RSShadowDrawable;
-#ifdef RS_ENABLE_GPU
     friend class DrawableV2::RSFilterDrawable;
-#endif
 #ifdef RS_PROFILER_ENABLED
     friend class RSProfiler;
 #endif

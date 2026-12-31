@@ -25,12 +25,12 @@
 #include "common/rs_occlusion_region.h"
 #include "common/rs_rect.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
-#include "memory/rs_memory_track.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_handler.h"
 #include "property/rs_properties.h"
 #include "utils/matrix.h"
 #include "utils/region.h"
+#include "memory/rs_memory_track.h"
 
 #ifndef ROSEN_CROSS_PLATFORM
 #include <iconsumer_surface.h>
@@ -114,7 +114,7 @@ public:
     {
         return sizeof(RSRenderParams);
     }
- 
+
     // Memory DFX: CPU-heap bytes owned by this params object (struct + owned heap).
     // Shared sub-objects (foregroundFilterCache_, layerParams_) are excluded to
     // avoid double counting; derived-class container heap is not walked.

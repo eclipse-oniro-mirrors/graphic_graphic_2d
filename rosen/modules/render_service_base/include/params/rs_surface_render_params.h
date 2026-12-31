@@ -94,7 +94,6 @@ public:
     {
         return sizeof(*this);
     }
-
     inline bool IsMainWindowType() const
     {
         return windowInfo_.isMainWindowType_;
@@ -492,14 +491,13 @@ public:
     bool IsCustomWatermarkEmpty() const;
 
     bool IsVisibleDirtyRegionEmpty(const Drawing::Region curSurfaceDrawRegion) const;
-
     void SetScreenId(ScreenId screenId);
     ScreenId GetScreenId() const;
 
 #ifndef ROSEN_CROSS_PLATFORM
     void SetBuffer(const sptr<SurfaceBuffer>& buffer,
-        std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount,
-        const Rect& damageRect) override;
+                   std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount,
+                   const Rect& damageRect) override;
     void UpdateBuffer(const sptr<SurfaceBuffer>& buffer,
         std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount, const Rect& damageRect);
     sptr<SurfaceBuffer> GetBuffer() const override;
@@ -926,9 +924,9 @@ public:
         return regionToBeMagnified_;
     }
 
-    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr GetSourceDisplayRenderNodeDrawable() const
+    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr GetSourceScreenRenderNodeDrawable() const
     {
-        return sourceDisplayRenderNodeDrawable_;
+        return sourceScreenRenderNodeDrawable_;
     }
 
     void SetFrameGravityNewVersionEnabled(bool isEnabled);
@@ -1055,7 +1053,7 @@ private:
     RSRenderNode::WeakPtr ancestorScreenNode_;
     DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr ancestorScreenDrawable_;
     DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr clonedNodeRenderDrawable_;
-    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr sourceDisplayRenderNodeDrawable_;
+    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr sourceScreenRenderNodeDrawable_;
     DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr cloneSourceDrawable_;
 
     float alpha_ = 0;

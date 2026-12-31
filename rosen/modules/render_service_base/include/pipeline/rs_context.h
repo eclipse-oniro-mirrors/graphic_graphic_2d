@@ -334,8 +334,8 @@ private:
 
     std::function<void(const std::function<void()>&, bool)> taskRunner_;
     std::function<void(const std::function<void()>&)> rttaskRunner_;
-    std::function<void(NodeId, std::weak_ptr<RSSurfaceBufferInterface>)> recreateNodeCallBack_;
     std::function<void()> vsyncRequestFunc_;
+    std::function<void(NodeId, std::weak_ptr<RSSurfaceBufferInterface>)> recreateNodeCallBack_;
     std::function<std::string(pid_t)> getBundleNameFunc_;
     // Collect all active Nodes sorted by root node id in this frame.
     std::unordered_map<NodeId, std::unordered_map<NodeId, std::weak_ptr<RSRenderNode>>> activeNodesInRoot_;
@@ -357,9 +357,7 @@ private:
 
     friend class RSRenderThread;
     friend class RSMainThread;
-#ifdef RS_ENABLE_GPU
     friend class RSDrawFrame;
-#endif
     friend class RSSurfaceCaptureTaskParallel;
 #ifdef RS_PROFILER_ENABLED
     friend class RSProfiler;

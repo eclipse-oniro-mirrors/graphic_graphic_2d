@@ -734,7 +734,7 @@ bool RSSurfaceRenderNodeDrawable::DrawCacheImageForMultiScreenView(RSPaintFilter
 {
     auto sourceScreenNodeDrawable =
         std::static_pointer_cast<RSScreenRenderNodeDrawable>(
-            surfaceParams.GetSourceDisplayRenderNodeDrawable().lock());
+            surfaceParams.GetSourceScreenRenderNodeDrawable().lock());
     if (sourceScreenNodeDrawable) {
         auto cacheImg = sourceScreenNodeDrawable->GetCacheImgForMultiScreenView();
         if (cacheImg) {

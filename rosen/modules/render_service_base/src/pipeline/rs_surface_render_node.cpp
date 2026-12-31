@@ -3456,7 +3456,7 @@ void RSSurfaceRenderNode::SetSourceDisplayRenderNodeDrawable(
     }
     // CacheImg does not support UIFirst, clost UIFirst
     SetUIFirstSwitch(RSUIFirstSwitch::FORCE_DISABLE);
-    stagingSurfaceParams->sourceDisplayRenderNodeDrawable_ = drawable;
+    stagingSurfaceParams->sourceScreenRenderNodeDrawable_ = drawable;
     AddToPendingSyncList();
 }
 

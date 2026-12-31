@@ -90,9 +90,7 @@ public:
     {
         return isNewOnTree_;
     }
-
     void SetColorGamut(uint32_t colorGamut);
-    uint32_t GetColorGamut();
     void ModifyWindowWideColorGamutNum(bool isOnTree, GraphicColorGamut colorGamut);
     void UpdateNodeColorSpace() override;
     void MarkNodeColorSpace(int8_t colorSpace) override;

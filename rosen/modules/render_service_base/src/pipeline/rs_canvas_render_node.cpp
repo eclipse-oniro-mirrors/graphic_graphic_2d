@@ -383,11 +383,6 @@ void RSCanvasRenderNode::SetColorGamut(uint32_t gamut)
     colorGamut_ = newGamut;
 }
 
-uint32_t RSCanvasRenderNode::GetColorGamut()
-{
-    return colorGamut_;
-}
-
 void RSCanvasRenderNode::ModifyWindowWideColorGamutNum(bool isOnTree, GraphicColorGamut gamut)
 {
     auto parentInstance = GetInstanceRootNode();
