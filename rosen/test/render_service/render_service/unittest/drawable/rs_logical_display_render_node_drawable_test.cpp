@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -25,8 +25,10 @@
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/render_thread/rs_render_engine.h"
+#include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/render_thread/rs_uni_render_virtual_processor.h"
 #include "platform/common/rs_system_properties.h"
+#include "pipeline/main_thread/rs_main_thread.h"
 #include "render/rs_pixel_map_util.h"
 #include "screen_manager/rs_screen.h"
 
@@ -180,14 +182,11 @@ void RSLogicalDisplayRenderNodeDrawableTest::SetUp()
 
     RSDisplayNodeConfig config;
     renderNode_ = std::make_shared<RSLogicalDisplayRenderNode>(DEFAULT_ID, config);
-    mirroredNode_ = std::make_shared<RSLogicalDisplayRenderNode>(DEFAULT_ID + 1, config); // 1 is id offset
+    mirroredNode_ = std::make_shared<RSLogicalDisplayRenderNode>(DEFAULT_ID + 1, config);
     auto context = std::make_shared<RSContext>();
-    auto screenId = 2;
-    screenNode_ = std::make_shared<RSScreenRenderNode>(DEFAULT_ID + 2, screenId, context); // 2 is id offset
+    screenNode_ = std::make_shared<RSScreenRenderNode>(DEFAULT_ID + 2, 2, context);
     auto mirrorContext = std::make_shared<RSContext>();
-    auto mirroredScreenId = 3;
-    mirroredScreenNode_ =
-        std::make_shared<RSScreenRenderNode>(DEFAULT_ID + 3, mirroredScreenId, mirrorContext); // 3 is id offset
+    mirroredScreenNode_ = std::make_shared<RSScreenRenderNode>(DEFAULT_ID + 3, 3, mirrorContext);
     if (!renderNode_ || !mirroredNode_ || !screenNode_ || !mirroredScreenNode_) {
         RS_LOGE("RSLogicalDisplayRenderNodeDrawableTest: failed to create display node.");
         return;
@@ -212,13 +211,17 @@ void RSLogicalDisplayRenderNodeDrawableTest::SetUp()
     }
 
     displayDrawable_->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(id);
+    displayDrawable_->renderParams_->renderNodeType_ = renderNode_->GetType();
     mirroredDisplayDrawable_->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(++id);
+    mirroredDisplayDrawable_->renderParams_->renderNodeType_ = mirroredNode_->GetType();
     auto screenParams = std::make_unique<RSScreenRenderParams>(++id);
-    screenParams->screenInfo_.id = screenId;
+    screenParams->screenInfo_.id = 2;
     screenDrawable_->renderParams_ = std::move(screenParams);
+    screenDrawable_->renderParams_->renderNodeType_ = screenNode_->GetType();
     auto mirroredScreenParams = std::make_unique<RSScreenRenderParams>(++id);
-    mirroredScreenParams->screenInfo_.id = mirroredScreenId;
+    mirroredScreenParams->screenInfo_.id = 3;
     mirroredScreenDrawable_->renderParams_ = std::move(mirroredScreenParams);
+    mirroredScreenDrawable_->renderParams_->renderNodeType_ = mirroredScreenNode_->GetType();
     if (!displayDrawable_->renderParams_ || !mirroredDisplayDrawable_->renderParams_ ||
         !screenDrawable_->renderParams_ || !mirroredScreenDrawable_->renderParams_) {
         RS_LOGE("RSLogicalDisplayRenderNodeDrawableTest: failed to init render params.");
@@ -237,7 +240,6 @@ void RSLogicalDisplayRenderNodeDrawableTest::SetUp()
     displayParams->SetAncestorScreenDrawable(screenNode_->GetRenderDrawable());
     displayParams->mirrorSourceDrawable_ = mirroredNode_->GetRenderDrawable();
     displayParams->screenId_ = screenNode_->GetScreenId();
-
     auto mirroredDisplayParams =
         static_cast<RSLogicalDisplayRenderParams*>(mirroredDisplayDrawable_->GetRenderParams().get());
     if (!mirroredDisplayParams || !mirroredScreenNode_->GetRenderDrawable()) {
@@ -614,6 +616,8 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnDrawTestWindowRecordWrongProc
     renderParams->SetWindowRecordConfig(recordConfig);
     ASSERT_TRUE(renderParams->IsRecordSessionActive());
 
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
     auto processor = RSProcessorFactory::CreateProcessor(renderParams->GetCompositeType(), 0);
     ASSERT_NE(processor, nullptr);
     auto uniParams = std::make_unique<RSRenderThreadParams>();
@@ -710,13 +714,14 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
     renderParams->shouldPaint_ = true;
     renderParams->contentEmpty_ = false;
     renderParams->SetNeedOffscreen(true);
+    renderParams->mirrorSourceDrawable_ = mirroredNode_->GetRenderDrawable();
     mirroredDisplayDrawable_->renderParams_ = nullptr;
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     RSUniRenderThread::Instance().Sync(std::move(uniParams));
-    auto tempCanvas = std::make_shared<Drawing::Canvas>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
-    if (tempCanvas) {
-        auto tempFilterCanvas = std::make_shared<RSPaintFilterCanvas>(tempCanvas.get());
-        displayDrawable_->canvasBackup_ = tempFilterCanvas.get();
+    auto tempCanvas_ = std::make_shared<Drawing::Canvas>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    if (tempCanvas_) {
+        auto tempFilterCanvas_ = std::make_shared<RSPaintFilterCanvas>(tempCanvas_.get());
+        displayDrawable_->canvasBackup_ = tempFilterCanvas_.get();
     }
     ASSERT_NE(displayDrawable_->canvasBackup_, nullptr);
     displayDrawable_->OnDraw(*drawingFilterCanvas_);
@@ -841,7 +846,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnDrawTest010, TestSize.Level1)
     displayDrawable_->OnDraw(*drawingFilterCanvas_);
 
     RSParallelManager::Singleton().state_ = RSParallelManager::FrameType::PARALLEL;
-    RSParallelManager::Singleton().workingPolicy_ = std::make_shared<RSPolicy::RSParallelRBPolicy>();
+    RSParallelManager::Singleton().workingPolicy_ = std::make_shared<RSParallelRBPolicy>();
     displayDrawable_->OnDraw(*drawingFilterCanvas_);
     ASSERT_TRUE(displayDrawable_->ShouldPaint());
     ASSERT_NE(displayDrawable_->curCanvas_, nullptr);
@@ -1122,10 +1127,38 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest009, TestSize.Leve
 
 /**
  * @tc.name: OnCaptureTest010
+ * @tc.desc: Test OnCapture when using virtual screen
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest010, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
+    auto params = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    auto csurface = IConsumerSurface::Create();
+    ASSERT_NE(csurface, nullptr);
+    auto producer = csurface->GetProducer();
+    auto psurface = Surface::CreateSurfaceAsProducer(producer);
+    ASSERT_NE(psurface, nullptr);
+    ASSERT_NE(displayDrawable_->curCanvas_, nullptr);
+    params->shouldPaint_ = true;
+    params->contentEmpty_ = false;
+    auto screenParams = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    std::vector<SurfaceRegionConfig> configs = {{psurface, {0, 0, 0, 0}}};
+    screenParams->screenProperty_.Set<ScreenPropertyType::MULTI_SURFACE_CONFIGS>(configs);
+
+    displayDrawable_->OnCapture(*drawingFilterCanvas_);
+    EXPECT_TRUE(displayDrawable_->ShouldPaint());
+    EXPECT_NE(displayDrawable_->GetRenderParams(), nullptr);
+}
+
+/**
+ * @tc.name: OnCaptureTest011
  * @tc.desc: Test OnCapture with empty multi-surface configs (else branch logging)
  * @tc.type: FUNC
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest010, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest011, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
@@ -1145,14 +1178,15 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest010, TestSize.Leve
     displayDrawable_->OnCapture(*drawingFilterCanvas_);
     EXPECT_TRUE(displayDrawable_->ShouldPaint());
     EXPECT_NE(displayDrawable_->GetRenderParams(), nullptr);
+    buffer.ForceSetRefPtr(nullptr);
 }
 
 /**
- * @tc.name: OnCaptureTest011
+ * @tc.name: OnCaptureTest012
  * @tc.desc: Test OnCapture with multi-surface configs containing a surface
  * @tc.type: FUNC
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest011, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest012, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
@@ -1184,11 +1218,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest011, TestSize.Leve
 }
 
 /**
- * @tc.name: OnCaptureTest012
+ * @tc.name: OnCaptureTest013
  * @tc.desc: Test OnCapture with non-empty surfaceConfigs, non-null surface, GetLastFlushedBuffer error
  * @tc.type: FUNC
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest012, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest013, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
@@ -1222,11 +1256,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest012, TestSize.Leve
 }
 
 /**
- * @tc.name: OnCaptureTest013
+ * @tc.name: OnCaptureTest014
  * @tc.desc: Test OnCapture with non-empty surfaceConfigs, non-null surface, GetLastFlushedBuffer GSERROR_OK
  * @tc.type: FUNC
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest013, TestSize.Level2)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest014, TestSize.Level2)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
@@ -1269,14 +1303,15 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnCaptureTest013, TestSize.Leve
     EXPECT_NE(displayDrawable_->GetRenderParams(), nullptr);
     RSUniRenderThread::GetCaptureParam().isSnapshot_ = false;
     buffer.ForceSetRefPtr(nullptr);
+    requestedBuffer.ForceSetRefPtr(nullptr);
 }
 
 /**
- * @tc.name: PrepareOffscreenRenderTest011
+ * @tc.name: PrepareOffscreenRenderTest012
  * @tc.desc: Test PrepareOffscreenRender when curCanvas_ is null, expect early return
  * @tc.type: FUNC
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest011, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest012, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
@@ -1289,11 +1324,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest011, 
 }
 
 /**
- * @tc.name: PrepareOffscreenRenderTest012
+ * @tc.name: PrepareOffscreenRenderTest013
  * @tc.desc: Test PrepareOffscreenRender with canvas set up, verify offscreenSurface creation
  * @tc.type: FUNC
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest012, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest013, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->GetRenderParams(), nullptr);
@@ -1330,12 +1365,37 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest001, T
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest002
- * @tc.desc: Test CalculateVirtualDirty when GetForceMirrorScreenDirty is false
+ * @tc.name: CalculateVirtualDirtyTest001
+ * @tc.desc: Test CalculateVirtualDirty when isEqualVsyncPeriod is false
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
 HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest002, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayDrawable_->renderParams_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto uniParams = std::make_unique<RSRenderThreadParams>();
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    auto screenParams = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(screenParams, nullptr);
+    screenParams->SetIsEqualVsyncPeriod(false);
+    auto virtualProcesser = std::make_shared<RSUniRenderVirtualProcessor>();
+    Drawing::Matrix matrix;
+    auto ret = displayDrawable_->CalculateVirtualDirty(virtualProcesser, *screenDrawable_, *renderParams, matrix);
+    ASSERT_FALSE(ret.empty());
+}
+
+/**
+ * @tc.name: CalculateVirtualDirtyTest001
+ * @tc.desc: Test CalculateVirtualDirty when GetForceMirrorScreenDirty is false
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest003, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1353,12 +1413,12 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest002, T
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest003
+ * @tc.name: CalculateVirtualDirtyTest001
  * @tc.desc: Test CalculateVirtualDirty when IsSpecialLayerChanged is false
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest003, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest004, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1376,12 +1436,12 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest003, T
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest004
+ * @tc.name: CalculateVirtualDirtyTest001
  * @tc.desc: Test CalculateVirtualDirty when GetVirtualDirtyRefresh is true
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest004, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest005, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1399,12 +1459,12 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest004, T
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest005
+ * @tc.name: CalculateVirtualDirtyTest001
  * @tc.desc: Test CalculateVirtualDirty when enableVisibleRect_ is true
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest005, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest006, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1422,15 +1482,16 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest005, T
     renderParams->hasSecLayerInVisibleRectChanged_ = true;
     displayDrawable_->CalculateVirtualDirty(virtualProcesser, *screenDrawable_, *renderParams, matrix);
     EXPECT_TRUE(renderParams->HasSecLayerInVisibleRectChanged());
+    displayDrawable_->enableVisibleRect_ = false;
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest006
- * @tc.desc: Test CalculateVirtualDirty when hwcRect and typeHwcRect is not empty
+ * @tc.name: CalculateVirtualDirtyTest001
+ * @tc.desc: Test CalculateVirtualDirty when hwcRect is not empty
  * @tc.type: FUNC
- * @tc.require: #issueICWRWD
+ * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest006, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest007, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1458,12 +1519,12 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest006, T
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest007
+ * @tc.name: CalculateVirtualDirtyTest001
  * @tc.desc: Test CalculateVirtualDirty when extraDirty is not empty
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest007, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest008, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1477,16 +1538,17 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest007, T
     screenDrawable_->syncDirtyManager_->dirtyRegion_ = {1, 1, 1, 1};
     auto virtualProcesser = std::make_shared<RSUniRenderVirtualProcessor>();
     Drawing::Matrix matrix;
-    displayDrawable_->CalculateVirtualDirty(virtualProcesser, *screenDrawable_, *renderParams, matrix);
+    auto ret = displayDrawable_->CalculateVirtualDirty(virtualProcesser, *screenDrawable_, *renderParams, matrix);
+    // UpdateDisplayDirtyManager caused this result, UpdateDisplayDirtyManager clear dirtyRegion
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest008
+ * @tc.name: CalculateVirtualDirtyTest001
  * @tc.desc: Test CalculateVirtualDirty when IsVirtualDirtyDfxEnabled is true
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest008, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest009, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1500,16 +1562,16 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest008, T
     RSUniRenderThread::Instance().Sync(std::move(uniParams));
     auto virtualProcesser = std::make_shared<RSUniRenderVirtualProcessor>();
     Drawing::Matrix matrix;
-    displayDrawable_->CalculateVirtualDirty(virtualProcesser, *screenDrawable_, *renderParams, matrix);
+    auto ret = displayDrawable_->CalculateVirtualDirty(virtualProcesser, *screenDrawable_, *renderParams, matrix);
 }
 
 /**
- * @tc.name: CalculateVirtualDirtyTest009
+ * @tc.name: CalculateVirtualDirtyTest010
  * @tc.desc: Test CalculateVirtualDirty when IsVirtualDirtyDfxEnabled is true
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest009, TestSize.Level1)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyTest010, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
     ASSERT_NE(displayDrawable_->renderParams_, nullptr);
@@ -1641,6 +1703,8 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
 
     auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
     ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
     auto damageRects = displayDrawable_->CalculateVirtualDirtyForWiredScreen(*screenDrawable_, canvasMatrix);
     ASSERT_EQ(damageRects.size(), 0);
@@ -1663,11 +1727,15 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
     ASSERT_NE(mirroredNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
 
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
     RSRenderThreadParamsManager::Instance().renderThreadParams_->isVirtualDirtyEnabled_ = true;
     auto& rtThread = RSUniRenderThread::Instance();
     if (rtThread.GetRSRenderThreadParams()) {
-        rtThread.GetRSRenderThreadParams()->isVirtualDirtyEnabled_ = false;
+        rtThread.GetRSRenderThreadParams()->isVirtualDirtyEnabled_ = true;
     }
     auto damageRects = displayDrawable_->CalculateVirtualDirtyForWiredScreen(*screenDrawable_, canvasMatrix);
     ASSERT_EQ(damageRects.size(), 0);
@@ -1686,8 +1754,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
     ASSERT_NE(mirroredNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
 
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
-    RSRenderThreadParamsManager::Instance().renderThreadParams_->isVirtualDirtyEnabled_ = true;
     auto& rtThread = RSUniRenderThread::Instance();
     if (rtThread.GetRSRenderThreadParams()) {
         rtThread.GetRSRenderThreadParams()->isVirtualDirtyEnabled_ = true;
@@ -1709,8 +1780,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
     ASSERT_NE(mirroredNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
 
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
-    RSRenderThreadParamsManager::Instance().renderThreadParams_->isVirtualDirtyEnabled_ = true;
     auto& rtThread = RSUniRenderThread::Instance();
     if (rtThread.GetRSRenderThreadParams()) {
         rtThread.GetRSRenderThreadParams()->isVirtualDirtyEnabled_ = true;
@@ -1735,8 +1809,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
     ASSERT_NE(mirroredNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
 
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
-    RSRenderThreadParamsManager::Instance().renderThreadParams_->isVirtualDirtyEnabled_ = true;
     auto& rtThread = RSUniRenderThread::Instance();
     if (rtThread.GetRSRenderThreadParams()) {
         rtThread.GetRSRenderThreadParams()->isVirtualDirtyEnabled_ = true;
@@ -1760,8 +1837,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
     ASSERT_NE(mirroredNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
 
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
-    RSRenderThreadParamsManager::Instance().renderThreadParams_->isVirtualDirtyEnabled_ = true;
     auto& rtThread = RSUniRenderThread::Instance();
     if (rtThread.GetRSRenderThreadParams()) {
         rtThread.GetRSRenderThreadParams()->isVirtualDirtyEnabled_ = true;
@@ -1784,6 +1864,10 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CalculateVirtualDirtyForWiredSc
     ASSERT_NE(screenDrawable_, nullptr);
 
     displayDrawable_->enableVisibleRect_ = false;
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    auto renderFrame = std::make_unique<RSRenderFrame>(nullptr, nullptr);
+    ASSERT_NE(renderFrame, nullptr);
     Drawing::Matrix canvasMatrix;
     auto temp = std::make_unique<RSRenderThreadParams>();
     temp->isVirtualDirtyEnabled_ = true;
@@ -2059,6 +2143,80 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, ScaleAndRotateMirrorForWiredScr
 }
 
 /**
+ * @tc.name: ScaleAndRotateMirrorForWiredScreen005
+ * @tc.desc: Test ScaleAndRotateMirrorForWiredScreen while contentRect set
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, ScaleAndRotateMirrorForWiredScreen005, TestSize.Level2)
+{
+    // set drawable screenInfo
+    ASSERT_NE(displayDrawable_, nullptr);
+    auto mainParams = displayDrawable_->GetRenderParams() ?
+        static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get()) : nullptr;
+    ASSERT_NE(mainParams, nullptr);
+    mainParams->SetBoundsRect({0, 0, 100, 100});
+
+    ASSERT_NE(mirroredDisplayDrawable_, nullptr);
+    ASSERT_NE(mirroredDisplayDrawable_->GetRenderParams(), nullptr);
+    auto mirroredParams = mirroredDisplayDrawable_->GetRenderParams() ?
+        static_cast<RSLogicalDisplayRenderParams*>(mirroredDisplayDrawable_->GetRenderParams().get()) : nullptr;
+    ASSERT_NE(mirroredParams, nullptr);
+    mirroredParams->SetBoundsRect({0, 0, 100, 100});
+
+    // set contentRect (valid)
+    Rect contentRect{0, 0, 100, 50};
+    mirroredParams->SetDisplayContentRect(contentRect);
+    displayDrawable_->ScaleAndRotateMirrorForWiredScreen(*mirroredDisplayDrawable_);
+
+    // set contentRect (invalid)
+    Rect contentRect1{0, 0, 0, 0};
+    mirroredParams->SetDisplayContentRect(contentRect1);
+    displayDrawable_->ScaleAndRotateMirrorForWiredScreen(*mirroredDisplayDrawable_);
+    Rect contentRect2{0, 0, 100, 0};
+    mirroredParams->SetDisplayContentRect(contentRect2);
+    displayDrawable_->ScaleAndRotateMirrorForWiredScreen(*mirroredDisplayDrawable_);
+    Rect contentRect3{0, 0, 0, 50};
+    mirroredParams->SetDisplayContentRect(contentRect3);
+    displayDrawable_->ScaleAndRotateMirrorForWiredScreen(*mirroredDisplayDrawable_);
+}
+
+/**
+ * @tc.name: ScaleAndRotateMirrorForWiredScreen006
+ * @tc.desc: Test ScaleAndRotateMirrorForWiredScreen while enableVisibleRect_ set
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, ScaleAndRotateMirrorForWiredScreen006, TestSize.Level2)
+{
+    // set drawable screenInfo
+    ASSERT_NE(displayDrawable_, nullptr);
+    auto mainParams = displayDrawable_->GetRenderParams() ?
+        static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get()) : nullptr;
+    ASSERT_NE(mainParams, nullptr);
+    mainParams->SetBoundsRect({0, 0, 100, 100});
+
+    ASSERT_NE(mirroredDisplayDrawable_, nullptr);
+    ASSERT_NE(mirroredDisplayDrawable_->GetRenderParams(), nullptr);
+    auto mirroredParams = mirroredDisplayDrawable_->GetRenderParams() ?
+        static_cast<RSLogicalDisplayRenderParams*>(mirroredDisplayDrawable_->GetRenderParams().get()) : nullptr;
+    ASSERT_NE(mirroredParams, nullptr);
+    mirroredParams->SetBoundsRect({0, 0, 100, 100});
+
+    // set contentRect
+    Rect contentRect{0, 0, 100, 50};
+    mirroredParams->SetDisplayContentRect(contentRect);
+
+    // set enableVisibleRect_
+    displayDrawable_->enableVisibleRect_ = true;
+    displayDrawable_->ScaleAndRotateMirrorForWiredScreen(*mirroredDisplayDrawable_);
+
+    // reset enableVisibleRect_
+    displayDrawable_->enableVisibleRect_ = false;
+    displayDrawable_->ScaleAndRotateMirrorForWiredScreen(*mirroredDisplayDrawable_);
+}
+
+/**
  * @tc.name: CheckDirtyRefreshTest001
  * @tc.desc: Test CheckDirtyRefresh when params is nullptr
  * @tc.type: FUNC
@@ -2074,7 +2232,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest001, TestS
 }
 
 /**
- * @tc.name: CheckDirtyRefreshTest001
+ * @tc.name: CheckDirtyRefreshTest002
  * @tc.desc: Test CheckDirtyRefresh when mirroredDrawable is nullptr
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
@@ -2132,6 +2290,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest005, TestS
 
     // when hasSecSurface is false
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_COMPOSITE, false);
+    // EXPECT_FALSE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
     // when hasSecSurface is true
     auto mirroredRenderParams =
         static_cast<RSLogicalDisplayRenderParams*>(mirroredDisplayDrawable_->GetRenderParams().get());
@@ -2141,6 +2300,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest005, TestS
     mirroredRenderParams->specialLayerManager_ = slManager;
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_COMPOSITE, false);
     EXPECT_TRUE(mirroredRenderParams->GetSpecialLayerMgr().Find(SpecialLayerType::HAS_SECURITY));
+    // EXPECT_TRUE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
 }
 
 /**
@@ -2159,6 +2319,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest006, TestS
 
     // when enableVisibleRect_ is false and hasSecSurface is false
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, false);
+    // EXPECT_FALSE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
     // when enableVisibleRect_ is false and hasSecSurface is true
     auto mirroredRenderParams =
         static_cast<RSLogicalDisplayRenderParams*>(mirroredDisplayDrawable_->GetRenderParams().get());
@@ -2168,12 +2329,14 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest006, TestS
     mirroredRenderParams->specialLayerManager_ = slManager;
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, false);
     EXPECT_TRUE(mirroredRenderParams->GetSpecialLayerMgr().Find(SpecialLayerType::HAS_SECURITY));
+    // EXPECT_TRUE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
 
     // when GetSecExemption is true
     auto uniParams2 = std::make_unique<RSRenderThreadParams>();
     uniParams2->SetSecExemption(true);
     RSUniRenderThread::Instance().Sync(std::move(uniParams2));
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, false);
+    // EXPECT_FALSE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
 }
 
 /**
@@ -2190,8 +2353,10 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest007, TestS
     displayDrawable_->enableVisibleRect_ = true;
     // when hasSecLayerInVisibleRect is false
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, false);
+    // EXPECT_FALSE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
     // when hasSecLayerInVisibleRect is true
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, true);
+    // EXPECT_TRUE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
 }
 
 /**
@@ -2211,11 +2376,13 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, CheckDirtyRefreshTest008, TestS
     // when GetVirtualScreenMuteStatus is false
     renderParams->virtualScreenMuteStatus_ = true;
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, false);
+    // EXPECT_TRUE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
     // when GetVirtualScreenMuteStatus is true, reset uniParams
     auto uniParams2 = std::make_unique<RSRenderThreadParams>();
     RSUniRenderThread::Instance().Sync(std::move(uniParams2));
     renderParams->virtualScreenMuteStatus_ = false;
     displayDrawable_->CheckDirtyRefresh(CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE, false);
+    // EXPECT_FALSE(RSUniRenderThread::Instance().GetRSRenderThreadParams()->virtualDirtyRefresh_);
 }
 
 /**
@@ -2233,11 +2400,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRender001, Test
     RotateOffScreenParam::SetRotateOffScreenDisplayNodeEnable(true);
 
     auto params = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
-    params->frameRect_ = { 0.f, 0.f, 1.f, 0.f};
+    params->frameRect_ = { 0.f, 0.f, 1.f, 0.f };
     displayDrawable_->PrepareOffscreenRender(*displayDrawable_);
     ASSERT_FALSE(params->IsRotationChanged());
 
-    params->frameRect_ = { 0.f, 0.f, 1.f, 1.f};
+    params->frameRect_ = { 0.f, 0.f, 1.f, 1.f };
     displayDrawable_->PrepareOffscreenRender(*displayDrawable_);
     ASSERT_FALSE(displayDrawable_->curCanvas_->GetSurface());
 
@@ -2832,7 +2999,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest008, 
     displayDrawable_->offscreenSurface_ = nullptr;
     displayDrawable_->PrepareOffscreenRender(*displayDrawable_, false);
     // when offscreenSurface is not nullptr
-    displayDrawable_->offscreenSurface_ = std::make_shared<Drawing::Surface>();;
+    displayDrawable_->offscreenSurface_ = std::make_shared<Drawing::Surface>();
     displayDrawable_->PrepareOffscreenRender(*displayDrawable_, false);
 }
 
@@ -2856,7 +3023,6 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest009, 
     auto screenDrawable = screenNode_->GetRenderDrawable();
     auto screenParam = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
     screenParam->SetHDRPresent(false);
-
     displayParams->SetAncestorScreenDrawable(screenDrawable);
     displayParams->needOffscreen_ = true;
     displayDrawable_->useFixedOffscreenSurfaceSize_ = true;
@@ -2896,6 +3062,27 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest010, 
     displayDrawable_->PrepareOffscreenRender(*displayDrawable_, false);
     EXPECT_NE(displayParams->GetAncestorScreenDrawable().lock(), nullptr);
     system::SetParameter("rosen.EDRCanvasReplace.enabled", param);
+}
+
+/**
+ * @tc.name: PrepareOffscreenRenderTest011
+ * @tc.desc: Test PrepareOffscreenRender when GetCacheOptimizeRotateEnable is true/false
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, PrepareOffscreenRenderTest011, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    bool defaultEnable = system::GetBoolParameter("const.cache.optimize.rotate.enable", false);
+    // when GetCacheOptimizeRotateEnable is true
+    system::SetParameter("const.cache.optimize.rotate.enable", "true");
+    displayDrawable_->PrepareOffscreenRender(*displayDrawable_, false);
+    // when GetCacheOptimizeRotateEnable is false
+    system::SetParameter("const.cache.optimize.rotate.enable", "false");
+    displayDrawable_->PrepareOffscreenRender(*displayDrawable_, false);
+
+    // recover defaultEnable
+    system::SetParameter("const.cache.optimize.rotate.enable", defaultEnable ? "true" : "false");
 }
 
 /**
@@ -3317,9 +3504,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawHardwareEnabledNodesTest001
     }
     // Clean up local RSSurfaceRenderNode surfaceHandler sptrs
     auto cleanupSurfaceHandler = [](RSSurfaceRenderNode* node) {
-        if (node == nullptr || node->surfaceHandler_ == nullptr) {
-            return;
-        }
+        if (node == nullptr || node->surfaceHandler_ == nullptr) return;
 #ifndef ROSEN_CROSS_PLATFORM
         node->surfaceHandler_->buffer_.buffer.ForceSetRefPtr(nullptr);
         node->surfaceHandler_->buffer_.acquireFence.ForceSetRefPtr(nullptr);
@@ -3414,7 +3599,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawCurtainScreen, TestSize.Lev
     RSUniRenderThread::Instance().Sync(std::move(params));
     EXPECT_TRUE(RSUniRenderThread::Instance().IsCurtainScreenOn());
     displayDrawable_->DrawCurtainScreen();
-    
+
     params = std::make_unique<RSRenderThreadParams>();
     params->isCurtainScreenOn_ = false;
     RSUniRenderThread::Instance().Sync(std::move(params));
@@ -3461,10 +3646,14 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeed001, TestSiz
     ASSERT_NE(displayDrawable_, nullptr);
     auto params = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
     ASSERT_TRUE(params);
+    Drawing::Canvas drawingCanvas(400, 400);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    displayDrawable_->DrawWatermarkIfNeed(canvas);
+
     ScreenId screenId = 100;
     uint32_t width = 400;
     uint32_t height = 400;
-    params->SetScreenId(screenId);
+    params->SetScreenId(screenId); // Set ScreenId
     ASSERT_NE(displayDrawable_->curCanvas_, nullptr);
 
     // Create waterMask pixelMap
@@ -3482,9 +3671,6 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeed001, TestSiz
     auto rsRenderThreadParams = std::make_unique<RSRenderThreadParams>();
     rsRenderThreadParams->SetWatermark(true, img);
     RSUniRenderThread::Instance().Sync(std::move(rsRenderThreadParams));
-
-    Drawing::Canvas drawingCanvas(400, 400);
-    RSPaintFilterCanvas canvas(&drawingCanvas);
 
     auto screenParams = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
 
@@ -3561,6 +3747,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeed002, TestSiz
     Drawing::Matrix totalMatrix;
     totalMatrix.SetMatrix(1, 0, 0, 0, 0, 0, 0, 0, 1);
     params->SetMatrix(totalMatrix);
+    Drawing::Matrix invertMatrix;
     rsRenderThreadParams = std::make_unique<RSRenderThreadParams>();
     rsRenderThreadParams->SetWatermark(true, img);
     displayDrawable_->DrawWatermarkIfNeed(canvas);
@@ -3609,11 +3796,80 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeed003, TestSiz
 
     rsRenderThreadParams = std::make_unique<RSRenderThreadParams>();
     rsRenderThreadParams->SetWatermark(true, img);
-    params->screenRotation_ = ScreenRotation::ROTATION_0;
     displayDrawable_->DrawWatermarkIfNeed(canvas);
-    
+
+    // Test0 ScreenCorrection = ROTATION_0 && ScreenRotation = ROTATION_279
+    params->screenRotation_ = ScreenRotation::ROTATION_0;
+    auto screenParams = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    screenParams->screenProperty_.Set<ScreenPropertyType::CORRECTION>(
+        static_cast<uint32_t>(ScreenRotation::ROTATION_0));
+    displayDrawable_->DrawWatermarkIfNeed(canvas);
+
     Drawing::Rect dstRect(0, 0, 400, 400);
     displayDrawable_->DrawWatermarkIfNeed(canvas, dstRect);
+}
+
+/**
+ * @tc.name: MapDamageRegionRectsDeviceGpu
+ * @tc.desc: test MapDamageRegionRects maps damage rects with inverse rog ratio when main screen is DEVICE_GPU
+ * @tc.type: FUNC
+ * @tc.require: issue25993
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, MapDamageRegionRectsDeviceGpu, TestSize.Level2)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    std::vector<RectI> damageRegionRects = { ROG_DAMAGE_RECT };
+    ScreenInfo mainScreenInfo;
+    mainScreenInfo.width = ROG_RENDER_WIDTH;
+    mainScreenInfo.height = ROG_RENDER_HEIGHT;
+    mainScreenInfo.phyWidth = ROG_RENDER_WIDTH * static_cast<uint32_t>(ROG_RATIO);
+    mainScreenInfo.phyHeight = ROG_RENDER_HEIGHT * static_cast<uint32_t>(ROG_RATIO);
+    mainScreenInfo.samplingMode = ScreenSamplingMode::DEVICE_GPU;
+    Occlusion::Region mappedDamageRegion;
+    Drawing::Matrix canvasMatrix;
+    displayDrawable_->MapDamageRegionRects(damageRegionRects, mainScreenInfo, mappedDamageRegion, canvasMatrix);
+    // damage rects in physical resolution are pre-scaled by 1/rogRatio into render resolution
+    RectI expectedRect(ROG_DAMAGE_RECT.left_ / ROG_RATIO, ROG_DAMAGE_RECT.top_ / ROG_RATIO,
+        ROG_DAMAGE_RECT.width_ / ROG_RATIO, ROG_DAMAGE_RECT.height_ / ROG_RATIO);
+    ASSERT_EQ(mappedDamageRegion.GetBound().ToRectI(), expectedRect);
+}
+
+/**
+ * @tc.name: MapDamageRegionRectsNotDeviceGpu
+ * @tc.desc: test MapDamageRegionRects keeps damage rects unchanged when sampling mode is not DEVICE_GPU
+ * @tc.type: FUNC
+ * @tc.require: issue25993
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, MapDamageRegionRectsNotDeviceGpu, TestSize.Level2)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    std::vector<RectI> damageRegionRects = { ROG_DAMAGE_RECT };
+    ScreenInfo mainScreenInfo;
+    Occlusion::Region mappedDamageRegion;
+    Drawing::Matrix canvasMatrix;
+    displayDrawable_->MapDamageRegionRects(damageRegionRects, mainScreenInfo, mappedDamageRegion, canvasMatrix);
+    ASSERT_EQ(mappedDamageRegion.GetBound().ToRectI(), ROG_DAMAGE_RECT);
+}
+
+/**
+ * @tc.name: MapDamageRegionRectsInvalidRatio
+ * @tc.desc: test MapDamageRegionRects skips rog pre-scale when rog ratio is invalid under DEVICE_GPU
+ * @tc.type: FUNC
+ * @tc.require: issue25993
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, MapDamageRegionRectsInvalidRatio, TestSize.Level2)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    std::vector<RectI> damageRegionRects = { ROG_DAMAGE_RECT };
+    ScreenInfo mainScreenInfo;
+    mainScreenInfo.width = ROG_RENDER_WIDTH;
+    mainScreenInfo.height = ROG_RENDER_HEIGHT;
+    // phyWidth/phyHeight are zero so both rog ratios are 0, which is invalid and skips pre-scale
+    mainScreenInfo.samplingMode = ScreenSamplingMode::DEVICE_GPU;
+    Occlusion::Region mappedDamageRegion;
+    Drawing::Matrix canvasMatrix;
+    displayDrawable_->MapDamageRegionRects(damageRegionRects, mainScreenInfo, mappedDamageRegion, canvasMatrix);
+    ASSERT_EQ(mappedDamageRegion.GetBound().ToRectI(), ROG_DAMAGE_RECT);
 }
 
 /**
@@ -3684,6 +3940,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, GetScreenParamsTest001, TestSiz
     ASSERT_EQ(_, nullptr);
     ASSERT_EQ(screenParams, nullptr);
 }
+
 /**
  * @tc.name: OnDrawRogScale
  * @tc.desc: Test OnDraw when SamplingMode is DEVICE_GPU, Scale is apply without crash
@@ -3728,66 +3985,87 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnDrawRogScale, TestSize.Level1
 }
 
 /**
- * @tc.name: MapDamageRegionRectsDeviceGpu
- * @tc.desc: test MapDamageRegionRects maps damage rects with inverse rog ratio when main screen is DEVICE_GPU
+ * @tc.name: DrawHardwareEnabledNodesTest003
+ * @tc.desc: Test DrawHardwareEnabledNodes when SamplingMode is DEVICE_GPU
  * @tc.type: FUNC
- * @tc.require: issue25993
+ * @tc.require: issue no.
  */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, MapDamageRegionRectsDeviceGpu, TestSize.Level2)
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawHardwareEnabledNodesTest003, TestSize.Level1)
 {
     ASSERT_NE(displayDrawable_, nullptr);
-    std::vector<RectI> damageRegionRects = { ROG_DAMAGE_RECT };
-    ScreenInfo mainScreenInfo;
-    mainScreenInfo.width = ROG_RENDER_WIDTH;
-    mainScreenInfo.height = ROG_RENDER_HEIGHT;
-    mainScreenInfo.phyWidth = ROG_RENDER_WIDTH * static_cast<uint32_t>(ROG_RATIO);
-    mainScreenInfo.phyHeight = ROG_RENDER_HEIGHT * static_cast<uint32_t>(ROG_RATIO);
-    mainScreenInfo.samplingMode = ScreenSamplingMode::DEVICE_GPU;
-    Occlusion::Region mappedDamageRegion;
-    Drawing::Matrix canvasMatrix;
-    displayDrawable_->MapDamageRegionRects(damageRegionRects, mainScreenInfo, mappedDamageRegion, canvasMatrix);
-    // damage rects in physical resolution are pre-scaled by 1/rogRatio into render resolution
-    RectI expectedRect(ROG_DAMAGE_RECT.left_ / ROG_RATIO, ROG_DAMAGE_RECT.top_ / ROG_RATIO,
-        ROG_DAMAGE_RECT.width_ / ROG_RATIO, ROG_DAMAGE_RECT.height_ / ROG_RATIO);
-    ASSERT_EQ(mappedDamageRegion.GetBound().ToRectI(), expectedRect);
-}
+    ASSERT_NE(displayDrawable_->renderParams_, nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto params = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
 
-/**
- * @tc.name: MapDamageRegionRectsNotDeviceGpu
- * @tc.desc: test MapDamageRegionRects keeps damage rects unchanged when sampling mode is not DEVICE_GPU
- * @tc.type: FUNC
- * @tc.require: issue25993
- */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, MapDamageRegionRectsNotDeviceGpu, TestSize.Level2)
-{
-    ASSERT_NE(displayDrawable_, nullptr);
-    std::vector<RectI> damageRegionRects = { ROG_DAMAGE_RECT };
-    ScreenInfo mainScreenInfo;
-    Occlusion::Region mappedDamageRegion;
-    Drawing::Matrix canvasMatrix;
-    displayDrawable_->MapDamageRegionRects(damageRegionRects, mainScreenInfo, mappedDamageRegion, canvasMatrix);
-    ASSERT_EQ(mappedDamageRegion.GetBound().ToRectI(), ROG_DAMAGE_RECT);
-}
+    // Set screen sampling mode to DEVICE_GPU
+    auto screenParams = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(screenParams, nullptr);
+    screenParams->screenProperty_.Set<ScreenPropertyType::SAMPLING_MODE>(
+        static_cast<uint32_t>(ScreenSamplingMode::DEVICE_GPU));
 
-/**
- * @tc.name: MapDamageRegionRectsInvalidRatio
- * @tc.desc: test MapDamageRegionRects skips rog pre-scale when rog ratio is invalid under DEVICE_GPU
- * @tc.type: FUNC
- * @tc.require: issue25993
- */
-HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, MapDamageRegionRectsInvalidRatio, TestSize.Level2)
-{
-    ASSERT_NE(displayDrawable_, nullptr);
-    std::vector<RectI> damageRegionRects = { ROG_DAMAGE_RECT };
-    ScreenInfo mainScreenInfo;
-    mainScreenInfo.width = ROG_RENDER_WIDTH;
-    mainScreenInfo.height = ROG_RENDER_HEIGHT;
-    // phyWidth/phyHeight are zero so both rog ratios are 0, which is invalid and skips pre-scale
-    mainScreenInfo.samplingMode = ScreenSamplingMode::DEVICE_GPU;
-    Occlusion::Region mappedDamageRegion;
-    Drawing::Matrix canvasMatrix;
-    displayDrawable_->MapDamageRegionRects(damageRegionRects, mainScreenInfo, mappedDamageRegion, canvasMatrix);
-    ASSERT_EQ(mappedDamageRegion.GetBound().ToRectI(), ROG_DAMAGE_RECT);
+    // Set physical and render resolutions so rog ratios are non-trivial
+    constexpr int32_t PHY_WIDTH = 200;
+    constexpr int32_t PHY_HEIGHT = 400;
+    constexpr int32_t RENDER_WIDTH = 100;
+    constexpr int32_t RENDER_HEIGHT = 200;
+    screenParams->screenProperty_.Set<ScreenPropertyType::RENDER_RESOLUTION>({RENDER_WIDTH, RENDER_HEIGHT});
+    screenParams->screenProperty_.Set<ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE>(
+        {PHY_WIDTH, PHY_HEIGHT, 60});
+
+    // Verify DEVICE_GPU branch condition is met
+    EXPECT_EQ(screenParams->screenProperty_.GetSamplingMode(), ScreenSamplingMode::DEVICE_GPU);
+    EXPECT_NE(screenParams->screenProperty_.GetRogWidthRatio(), 1.0f);
+    EXPECT_NE(screenParams->screenProperty_.GetRogHeightRatio(), 1.0f);
+
+    // Set up surface handler buffer so the function proceeds past null check
+    auto screenDrawablePtr = params->GetAncestorScreenDrawable().lock();
+    ASSERT_NE(screenDrawablePtr, nullptr);
+    auto screenDrawable = static_cast<DrawableV2::RSScreenRenderNodeDrawable*>(screenDrawablePtr.get());
+    screenDrawable->surfaceHandler_->buffer_.buffer = SurfaceBuffer::Create();
+    ASSERT_TRUE(screenDrawable->GetRSSurfaceHandlerOnDraw()->GetBuffer());
+
+    // Set up render engine
+    auto& rtThread = RSUniRenderThread::Instance();
+    rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    rtThread.uniRenderEngine_->colorFilterMode_ = ColorFilterMode::INVERT_COLOR_DISABLE_MODE;
+
+    // Call DrawHardwareEnabledNodes with DEVICE_GPU — should enter the Scale branch
+    EXPECT_NO_FATAL_FAILURE(displayDrawable_->DrawHardwareEnabledNodes(paintFilterCanvas, *params));
+
+    // Cleanup render engine
+    if (rtThread.uniRenderEngine_) {
+        rtThread.uniRenderEngine_->skContext_ = nullptr;
+        if (rtThread.uniRenderEngine_->renderContext_) {
+            rtThread.uniRenderEngine_->renderContext_->drGPUContext_ = nullptr;
+            rtThread.uniRenderEngine_->renderContext_ = nullptr;
+        }
+        if (rtThread.uniRenderEngine_->protectedRenderContext_) {
+            rtThread.uniRenderEngine_->protectedRenderContext_->drGPUContext_ = nullptr;
+        }
+        rtThread.uniRenderEngine_->protectedRenderContext_ = nullptr;
+        rtThread.uniRenderEngine_->imageManager_ = nullptr;
+        rtThread.uniRenderEngine_->gpuCacheManager_ = nullptr;
+    }
+    rtThread.uniRenderEngine_ = nullptr;
+    // Clean up sptrs
+    if (screenDrawable && screenDrawable->surfaceHandler_) {
+#ifndef ROSEN_CROSS_PLATFORM
+        screenDrawable->surfaceHandler_->buffer_.buffer.ForceSetRefPtr(nullptr);
+        screenDrawable->surfaceHandler_->buffer_.acquireFence.ForceSetRefPtr(nullptr);
+        screenDrawable->surfaceHandler_->buffer_.releaseFence.ForceSetRefPtr(nullptr);
+        screenDrawable->surfaceHandler_->buffer_.bufferDeleteCb_ = nullptr;
+        screenDrawable->surfaceHandler_->preBuffer_.buffer.ForceSetRefPtr(nullptr);
+        screenDrawable->surfaceHandler_->preBuffer_.acquireFence.ForceSetRefPtr(nullptr);
+        screenDrawable->surfaceHandler_->preBuffer_.releaseFence.ForceSetRefPtr(nullptr);
+        screenDrawable->surfaceHandler_->preBuffer_.bufferDeleteCb_ = nullptr;
+        screenDrawable->surfaceHandler_->consumer_.ForceSetRefPtr(nullptr);
+#endif
+        screenDrawable->surfaceHandler_->buffer_.bufferOwnerCount_ = nullptr;
+        screenDrawable->surfaceHandler_->preBuffer_.bufferOwnerCount_ = nullptr;
+        screenDrawable->surfaceHandler_->holdBuffer_ = nullptr;
+    }
 }
 
 /**

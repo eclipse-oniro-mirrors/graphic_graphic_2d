@@ -847,8 +847,7 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
         config.region = surfaceRegion.region;
 
         if (!config.surface) {
-            RS_LOGD_IF(DEBUG_PIPELINE,
-                "RSUniRenderVirtualProcessor::%{public}s: Canvas is null for surface index %{public}zu",
+            RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::%{public}s: surface at index %{public}zu is null",
                 __func__, i);
             continue;
         }
@@ -876,7 +875,8 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
         }
 
         if (frame == nullptr) {
-            RS_LOGD("RSUniRenderVirtualProcessor::%{public}s: RequestFrame failed for surface index %{public}zu",
+            RS_LOGD_IF(DEBUG_PIPELINE,
+                "RSUniRenderVirtualProcessor::%{public}s: RequestFrame failed for surface index %{public}zu",
                 __func__, i);
             continue;
         }

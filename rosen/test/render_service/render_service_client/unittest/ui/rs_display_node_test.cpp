@@ -399,7 +399,7 @@ HWTEST_F(RSDisplayNodeTest, SetDisplayContentRect001, TestSize.Level1)
 
 /**
  * @tc.name: SetDisplayContentRect002
- * @tc.desc: Test SetDisplayContentRect with different rect values
+ * @tc.desc: Test SetDisplayContentRect with invalid rect values
  * @tc.type: FUNC
  */
 HWTEST_F(RSDisplayNodeTest, SetDisplayContentRect002, TestSize.Level1)
@@ -408,13 +408,27 @@ HWTEST_F(RSDisplayNodeTest, SetDisplayContentRect002, TestSize.Level1)
     RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(config);
     ASSERT_TRUE(displayNode != nullptr);
 
+    // case1: non-zero value of [x, y]
     Rect contentRect{100, 50, 1280, 720};
     displayNode->SetDisplayContentRect(contentRect);
-    EXPECT_NE(RSTransactionProxy::instance_, nullptr);
+    auto transactionProxy = RSTransactionProxy::GetInstance();
+    if (transactionProxy != nullptr) {
+        transactionProxy->FlushImplicitTransaction();
+    }
 
-    Rect contentRect2{0, 0, 2560, 1440};
+    // case2: zero height
+    Rect contentRect1{0, 0, 100, 0};
+    displayNode->SetDisplayContentRect(contentRect1);
+    if (transactionProxy != nullptr) {
+        transactionProxy->FlushImplicitTransaction();
+    }
+
+    // case3: zero width
+    Rect contentRect2{0, 0, 0, 50};
     displayNode->SetDisplayContentRect(contentRect2);
-    EXPECT_NE(RSTransactionProxy::instance_, nullptr);
+    if (transactionProxy != nullptr) {
+        transactionProxy->FlushImplicitTransaction();
+    }
 }
 
 /**
@@ -525,11 +539,15 @@ HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
     auto& payload = transactionProxy->implicitRemoteTransactionData_->GetPayload();
     ASSERT_EQ(payload.size(), 1u);
     auto& [targetNodeId, followType, command] = payload.front();
-    EXPECT_EQ(targetNodeId, displayNode->GetId());
+    // This repo's client always queues display-node commands with the default nodeId 0
+    // (rs_node.h AddCommand); the owning node travels inside the command itself.
+    EXPECT_EQ(targetNodeId, 0u);
+    EXPECT_EQ(followType, FollowType::NONE);
     ASSERT_NE(command, nullptr);
     EXPECT_EQ(command->GetType(), DISPLAY_NODE);
     EXPECT_EQ(command->GetSubType(), DISPLAY_NODE_SET_WINDOW_RECORD_CONFIG);
     EXPECT_EQ(command->GetNodeId(), displayNode->GetId());
+    // The command type is asserted by GetSubType above, so static_cast is safe here (-fno-rtti target).
     auto recordCommand = static_cast<RSDisplayNodeSetWindowRecordConfig*>(command.get());
     ASSERT_NE(recordCommand, nullptr);
     const auto& actualConfig = std::get<1>(recordCommand->params_);

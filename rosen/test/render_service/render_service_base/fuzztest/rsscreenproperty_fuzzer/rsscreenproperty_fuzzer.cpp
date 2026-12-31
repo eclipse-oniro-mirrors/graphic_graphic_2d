@@ -28,7 +28,7 @@ namespace OHOS {
 namespace Rosen {
 
 namespace {
-constexpr uint8_t STRING_LEN = 10;
+const uint8_t STRING_LEN = 10;
 const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos = 0;
