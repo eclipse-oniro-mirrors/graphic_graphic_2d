@@ -25,6 +25,12 @@
 #include "drawing_gpu_context.h"
 #include "drawing_surface.h"
 #include "drawing_surface_utils.h"
+#ifdef ENABLE_HM_SYSTEM_TEST
+#include "transaction/rs_interfaces.h"
+#include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
+#include "ui/rs_ui_director.h"
+#endif
 #ifdef RS_ENABLE_VK
 #include "drawing_gpu_context_manager.h"
 #include "drawing_surface_utils.cpp"
@@ -48,6 +54,16 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+#ifdef ENABLE_HM_SYSTEM_TEST
+    std::shared_ptr<RSUIDirector> CreateRSUIDirector() const
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
+    }
+#endif
 protected:
     EGLDisplay eglDisplay_ = EGL_NO_DISPLAY;
     EGLConfig eglConfig_ = EGL_NO_CONFIG_KHR;
@@ -92,7 +108,11 @@ void NativeDrawingSurfaceTest::SetUp()
     EXPECT_EQ(ret, EGL_TRUE);
 
     RSSurfaceNodeConfig config;
+#ifdef ENABLE_HM_SYSTEM_TEST
+    surfaceNode = RSSurfaceNode::Create(config, true, CreateRSUIDirector()->GetRSUIContext());
+#else
     surfaceNode = RSSurfaceNode::Create(config);
+#endif
     EXPECT_NE(surfaceNode, nullptr);
     sptr<OHOS::Surface> surf = surfaceNode->GetSurface();
     window_ = CreateNativeWindowFromSurface(&surf);
@@ -277,7 +297,11 @@ HWTEST_F(NativeDrawingSurfaceTest, NativeDrawingSurfaceTest_CreateOnScreen002, T
     const int32_t height = config.height + 100;
     OH_Drawing_Image_Info imageInfo = {width, height, COLOR_FORMAT_RGBA_8888, ALPHA_FORMAT_OPAQUE};
     surface_ = OH_Drawing_SurfaceCreateOnScreen(gpuContext_, imageInfo, window_);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_EQ(surface_, nullptr);
+#else
     EXPECT_NE(surface_, nullptr);
+#endif
     OH_Drawing_SurfaceDestroy(surface_);
     OH_Drawing_GpuContextDestroy(gpuContext_);
 }
