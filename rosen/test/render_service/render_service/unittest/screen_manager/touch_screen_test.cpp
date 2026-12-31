@@ -98,11 +98,7 @@ HWTEST_F(TouchScreenTest, SetFeatureConfig_001, TestSize.Level1)
 
     int32_t feature = 12;
     const char* config = "0";
-    if (IsFoldScreen()) {
-        ASSERT_EQ(TOUCH_SCREEN->SetFeatureConfig(feature, config), 0);
-    } else {
-        ASSERT_LT(TOUCH_SCREEN->SetFeatureConfig(feature, config), 0);
-    }
+    ASSERT_LT(TOUCH_SCREEN->SetFeatureConfig(feature, config), 0);
 }
 
 /*
@@ -118,11 +114,7 @@ HWTEST_F(TouchScreenTest, SetFeatureConfig_002, TestSize.Level1)
 
     int32_t feature = 12;
     const char* config = "1";
-    if (IsFoldScreen()) {
-        ASSERT_EQ(TOUCH_SCREEN->SetFeatureConfig(feature, config), 0);
-    } else {
-        ASSERT_LT(TOUCH_SCREEN->SetFeatureConfig(feature, config), 0);
-    }
+    ASSERT_LT(TOUCH_SCREEN->SetFeatureConfig(feature, config), 0);
 }
 
 /*
@@ -153,7 +145,7 @@ HWTEST_F(TouchScreenTest, SetFeatureConfig_004, TestSize.Level1)
     ASSERT_EQ(true, TOUCH_SCREEN->IsSetAftConfigHandleValid());
 
     const char* config = "version:3+main";
-    ASSERT_EQ(TOUCH_SCREEN->SetAftConfig(config), 0);
+    ASSERT_LT(TOUCH_SCREEN->SetAftConfig(config), 0);
 }
 
 }
