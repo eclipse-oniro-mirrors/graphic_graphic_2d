@@ -133,7 +133,10 @@ void RSWindowAnimationController::OnAppBackTransition(const sptr<RSWindowAnimati
             WALOGE("Controller is null!");
             return;
         }
-
+        if (!RSWindowAnimationUtils::IsSystemApp()) {
+            WALOGE("OnAppBackTransition is not system app, not call js function.");
+            return;
+        }
         controllerSptr->HandleOnAppBackTransition(fromWindowTarget, toWindowTarget, finishedCallback);
     };
 
@@ -279,7 +282,10 @@ void RSWindowAnimationController::OnWallpaperUpdate(const sptr<RSWindowAnimation
             WALOGE("Controller is null!");
             return;
         }
-
+        if (!RSWindowAnimationUtils::IsSystemApp()) {
+            WALOGE("OnWallpaperUpdate is not system app, not call js function.");
+            return;
+        }
         controllerSptr->HandleOnWallpaperUpdate(wallpaperTarget);
     };
 
