@@ -672,6 +672,102 @@ HWTEST_F(VsyncHandleTest, SetQosVSyncRateByConnId, Function | MediumTest | Level
 }
 
 /*
+ * Function: GetRefreshRate
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetRefreshRate forwards to rs distributor
+ */
+HWTEST_F(VsyncHandleTest, GetRefreshRate, Function | MediumTest | Level0)
+{
+    auto handle = sptr<RSVsyncHandle>::MakeSptr(TEST_SCREEN_ID);
+    ASSERT_TRUE(handle->Init(dvsyncParam_));
+    // Fresh real rsVSyncDistributor_ has generatorRefreshRate_ == 0.
+    ASSERT_EQ(handle->GetRefreshRate(), 0u);
+    handle->Destroy();
+}
+
+/*
+ * Function: GetRefreshRate_NullDistributor
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetRefreshRate returns 0 when rs distributor is null
+ */
+HWTEST_F(VsyncHandleTest, GetRefreshRate_NullDistributor, Function | MediumTest | Level0)
+{
+    auto handle = sptr<RSVsyncHandle>::MakeSptr(TEST_SCREEN_ID);
+    ASSERT_TRUE(handle->Init(dvsyncParam_));
+    handle->rsVSyncDistributor_ = nullptr;
+    ASSERT_EQ(handle->GetRefreshRate(), 0u);
+    handle->Destroy();
+}
+
+/*
+ * Function: GetVsyncNameLinkerIds
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncNameLinkerIds forwards to app distributor
+ */
+HWTEST_F(VsyncHandleTest, GetVsyncNameLinkerIds, Function | MediumTest | Level0)
+{
+    auto handle = sptr<RSVsyncHandle>::MakeSptr(TEST_SCREEN_ID);
+    ASSERT_TRUE(handle->Init(dvsyncParam_));
+    // Real appVSyncDistributor_ has no connection for this pid -> empty.
+    ASSERT_TRUE(handle->GetVsyncNameLinkerIds(1001, "test").empty());
+    handle->Destroy();
+}
+
+/*
+ * Function: GetVsyncNameLinkerIds_NullDistributor
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncNameLinkerIds returns empty when app distributor is null
+ */
+HWTEST_F(VsyncHandleTest, GetVsyncNameLinkerIds_NullDistributor, Function | MediumTest | Level0)
+{
+    auto handle = sptr<RSVsyncHandle>::MakeSptr(TEST_SCREEN_ID);
+    ASSERT_TRUE(handle->Init(dvsyncParam_));
+    handle->appVSyncDistributor_ = nullptr;
+    ASSERT_TRUE(handle->GetVsyncNameLinkerIds(1001, "test").empty());
+    handle->Destroy();
+}
+
+/*
+ * Function: SetVsyncRateDiscountLTPS
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVsyncRateDiscountLTPS forwards to app distributor
+ */
+HWTEST_F(VsyncHandleTest, SetVsyncRateDiscountLTPS, Function | MediumTest | Level0)
+{
+    auto handle = sptr<RSVsyncHandle>::MakeSptr(TEST_SCREEN_ID);
+    ASSERT_TRUE(handle->Init(dvsyncParam_));
+    // Real appVSyncDistributor_ has no connection for this pid -> INVALID_ARGUMENTS.
+    ASSERT_EQ(handle->SetVsyncRateDiscountLTPS(1001, "test", 2), VSYNC_ERROR_INVALID_ARGUMENTS);
+    handle->Destroy();
+}
+
+/*
+ * Function: SetVsyncRateDiscountLTPS_NullDistributor
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVsyncRateDiscountLTPS returns error when app distributor is null
+ */
+HWTEST_F(VsyncHandleTest, SetVsyncRateDiscountLTPS_NullDistributor, Function | MediumTest | Level0)
+{
+    auto handle = sptr<RSVsyncHandle>::MakeSptr(TEST_SCREEN_ID);
+    ASSERT_TRUE(handle->Init(dvsyncParam_));
+    handle->appVSyncDistributor_ = nullptr;
+    ASSERT_EQ(handle->SetVsyncRateDiscountLTPS(1001, "test", 2), VSYNC_ERROR_API_FAILED);
+    handle->Destroy();
+}
+
+/*
  * Function: Uninitialized_GeneratorMethods_ReturnSafeDefaults
  * Type: Function
  * Rank: Important(2)

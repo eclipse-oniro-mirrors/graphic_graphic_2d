@@ -316,6 +316,14 @@ void RSMultiVsyncManagerAgent::SetThermalFrameRateLimit(uint32_t frameRate, Scre
     }
 }
 
+uint32_t RSMultiVsyncManagerAgent::GetRefreshRate(ScreenId screenId)
+{
+    if (auto handle = DoGetHandle(screenId); handle != nullptr) {
+        return handle->GetRefreshRate();
+    }
+    return 0;
+}
+
 sptr<VSyncGenerator> RSMultiVsyncManagerAgent::GetVsyncGenerator(ScreenId screenId)
 {
     auto manager = manager_.promote();
@@ -474,6 +482,25 @@ VsyncError RSMultiVsyncManagerAgent::SetQosVSyncRateByConnId(
     VsyncError error;
     if (auto handle = DoGetHandle(screenId, error); handle != nullptr) {
         return handle->SetQosVSyncRateByConnId(connId, rate);
+    }
+    return error;
+}
+
+std::vector<uint64_t> RSMultiVsyncManagerAgent::GetVsyncNameLinkerIds(
+    uint32_t pid, const std::string& name, ScreenId screenId)
+{
+    if (auto handle = DoGetHandle(screenId); handle != nullptr) {
+        return handle->GetVsyncNameLinkerIds(pid, name);
+    }
+    return {};
+}
+
+VsyncError RSMultiVsyncManagerAgent::SetVsyncRateDiscountLTPS(
+    uint32_t pid, const std::string& name, uint32_t rateDiscount, ScreenId screenId)
+{
+    VsyncError error;
+    if (auto handle = DoGetHandle(screenId, error); handle != nullptr) {
+        return handle->SetVsyncRateDiscountLTPS(pid, name, rateDiscount);
     }
     return error;
 }

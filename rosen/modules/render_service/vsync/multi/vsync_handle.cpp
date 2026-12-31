@@ -271,6 +271,14 @@ void RSVsyncHandle::SetThermalFrameRateLimit(uint32_t frameRate)
     }
 }
 
+uint32_t RSVsyncHandle::GetRefreshRate()
+{
+    if (rsVSyncDistributor_ == nullptr) {
+        return 0;
+    }
+    return rsVSyncDistributor_->GetRefreshRate();
+}
+
 // Generator
 void RSVsyncHandle::PrintGeneratorStatus()
 {
@@ -448,6 +456,23 @@ VsyncError RSVsyncHandle::SetQosVSyncRateByConnId(uint64_t connId, int32_t rate)
         return VSYNC_ERROR_API_FAILED;
     }
     return appVSyncDistributor_->SetQosVSyncRateByConnId(connId, rate);
+}
+
+std::vector<uint64_t> RSVsyncHandle::GetVsyncNameLinkerIds(uint32_t pid, const std::string& name)
+{
+    if (appVSyncDistributor_ == nullptr) {
+        return {};
+    }
+    return appVSyncDistributor_->GetVsyncNameLinkerIds(pid, name);
+}
+
+VsyncError RSVsyncHandle::SetVsyncRateDiscountLTPS(uint32_t pid, const std::string& name,
+    uint32_t rateDiscount)
+{
+    if (appVSyncDistributor_ == nullptr) {
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return appVSyncDistributor_->SetVsyncRateDiscountLTPS(pid, name, rateDiscount);
 }
 
 // Sampler

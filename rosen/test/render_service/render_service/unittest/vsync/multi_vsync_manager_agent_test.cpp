@@ -252,6 +252,118 @@ HWTEST_F(MultiVsyncManagerAgentTest, GetSurfaceNodeLinkerIds, Function | MediumT
 }
 
 /*
+ * Function: GetRefreshRate
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetRefreshRate default and specific screen
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, GetRefreshRate, Function | MediumTest | Level0)
+{
+    // Handle non-null -> real rsVSyncDistributor_ with generatorRefreshRate_ == 0.
+    ASSERT_EQ(vsyncManagerAgent_->GetRefreshRate(), 0u);
+    ASSERT_EQ(vsyncManagerAgent_->GetRefreshRate(TEST_SCREEN_ID), 0u);
+}
+
+/*
+ * Function: GetRefreshRate_Uninitialized
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetRefreshRate returns 0 when manager is uninitialized
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, GetRefreshRate_Uninitialized, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSMultiVsyncManagerAgent>::MakeSptr();
+    ASSERT_EQ(agent->GetRefreshRate(), 0u);
+}
+
+/*
+ * Function: GetVsyncNameLinkerIds
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncNameLinkerIds default and specific screen
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, GetVsyncNameLinkerIds, Function | MediumTest | Level0)
+{
+    auto res = vsyncManagerAgent_->GetVsyncNameLinkerIds(1001, "test");
+    ASSERT_TRUE(res.empty());
+    res = vsyncManagerAgent_->GetVsyncNameLinkerIds(1001, "test", TEST_SCREEN_ID);
+    ASSERT_TRUE(res.empty());
+}
+
+/*
+ * Function: GetVsyncNameLinkerIds_Uninitialized
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncNameLinkerIds returns empty when manager is uninitialized
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, GetVsyncNameLinkerIds_Uninitialized, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSMultiVsyncManagerAgent>::MakeSptr();
+    ASSERT_TRUE(agent->GetVsyncNameLinkerIds(1001, "test").empty());
+}
+
+/*
+ * Function: GetVsyncNameLinkerIds_NullDistributorPerScreen
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncNameLinkerIds returns empty when per-screen app distributor is null
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, GetVsyncNameLinkerIds_NullDistributorPerScreen,
+    Function | MediumTest | Level0)
+{
+    auto manager = sptr<RSMultiVsyncManager>::MakeSptr();
+    ASSERT_TRUE(manager->init(screenManager_));
+    constexpr ScreenId LOCAL_SCREEN_ID = 1020;
+    manager->OnScreenConnected(LOCAL_SCREEN_ID, nullptr);
+    auto agent = static_cast<RSMultiVsyncManagerAgent*>(manager->GetVsyncManagerAgent().GetRefPtr());
+    ASSERT_NE(agent, nullptr);
+
+    ASSERT_FALSE(manager->GetAllScreenIds().empty());
+    for (auto& entry : manager->vsyncHandles_) {
+        entry.second->appVSyncDistributor_ = nullptr;
+    }
+    ASSERT_TRUE(agent->GetVsyncNameLinkerIds(1001, "test").empty());
+
+    manager->OnScreenDisconnected(LOCAL_SCREEN_ID, nullptr);
+    agent = nullptr;
+    manager = nullptr;
+}
+
+/*
+ * Function: SetVsyncRateDiscountLTPS
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVsyncRateDiscountLTPS default and specific screen
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, SetVsyncRateDiscountLTPS, Function | MediumTest | Level0)
+{
+    // Real appVSyncDistributor_ has no connection for this pid -> INVALID_ARGUMENTS.
+    auto res = vsyncManagerAgent_->SetVsyncRateDiscountLTPS(1001, "test", 2);
+    ASSERT_EQ(res, VSYNC_ERROR_INVALID_ARGUMENTS);
+    res = vsyncManagerAgent_->SetVsyncRateDiscountLTPS(1001, "test", 2, TEST_SCREEN_ID);
+    ASSERT_EQ(res, VSYNC_ERROR_INVALID_ARGUMENTS);
+}
+
+/*
+ * Function: SetVsyncRateDiscountLTPS_Uninitialized
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVsyncRateDiscountLTPS returns error when manager is uninitialized
+ */
+HWTEST_F(MultiVsyncManagerAgentTest, SetVsyncRateDiscountLTPS_Uninitialized, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSMultiVsyncManagerAgent>::MakeSptr();
+    ASSERT_EQ(agent->SetVsyncRateDiscountLTPS(1001, "test", 2), VSYNC_ERROR_API_FAILED);
+}
+
+/*
  * Function: ForceRsDVsync
  * Type: Function
  * Rank: Important(2)

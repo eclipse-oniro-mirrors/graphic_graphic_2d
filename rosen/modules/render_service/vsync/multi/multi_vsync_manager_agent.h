@@ -85,6 +85,7 @@ public:
     void VsyncRSDistributorHandleTouchEvent(int32_t touchStatus, int32_t touchCnt,
         ScreenId screenId = INVALID_SCREEN_ID) override;
     void SetThermalFrameRateLimit(uint32_t frameRate, ScreenId screenId = INVALID_SCREEN_ID) override;
+    uint32_t GetRefreshRate(ScreenId screenId = INVALID_SCREEN_ID) override;
 
     // Distributor — RS Distributor — DVSync-related
     void ForceRsDVsync(const std::string& sceneId, ScreenId screenId = INVALID_SCREEN_ID) override;
@@ -113,6 +114,10 @@ public:
         uint64_t connId, int32_t rate,
         ScreenId screenId = INVALID_SCREEN_ID) override;
     std::vector<uint64_t> GetSurfaceNodeLinkerIds(uint64_t windowNodeId) override;
+    std::vector<uint64_t> GetVsyncNameLinkerIds(uint32_t pid, const std::string& name,
+        ScreenId screenId = INVALID_SCREEN_ID) override;
+    VsyncError SetVsyncRateDiscountLTPS(uint32_t pid, const std::string& name,
+        uint32_t rateDiscount, ScreenId screenId = INVALID_SCREEN_ID) override;
 
     // Sampler
     void SetAdaptive(bool isAdaptive, ScreenId screenId = INVALID_SCREEN_ID) override;
