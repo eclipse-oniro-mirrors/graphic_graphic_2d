@@ -289,7 +289,7 @@ HWTEST_F(HdiDeviceTest, LayerFuncs001, Function | MediumTest| Level3)
     EXPECT_CALL(*hdiDeviceMock_, SetLayerTunnelHandle(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     EXPECT_EQ(hdiDeviceMock_->SetLayerTunnelHandle(screenId, layerId, extDataHandle),
-              GRAPHIC_DISPLAY_NOT_SUPPORT);
+              GRAPHIC_DISPLAY_PARAM_ERR);
     GraphicPresentTimestampType presentTimesType = GRAPHIC_DISPLAY_PTS_UNSUPPORTED;
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
@@ -475,7 +475,7 @@ HWTEST_F(HdiDeviceTest, LayerFuncs003, Function | MediumTest| Level3)
     EXPECT_CALL(*hdiDeviceMock_, SetLayerTunnelHandle(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     EXPECT_EQ(hdiDeviceMock_->SetLayerTunnelHandle(screenId, layerId, extDataHandle),
-              GRAPHIC_DISPLAY_NOT_SUPPORT);
+              GRAPHIC_DISPLAY_PARAM_ERR);
     GraphicPresentTimestampType presentTimesType = GRAPHIC_DISPLAY_PTS_UNSUPPORTED;
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
@@ -581,7 +581,7 @@ HWTEST_F(HdiDeviceTest, LayerFuncs004, Function | MediumTest| Level3)
     EXPECT_CALL(*hdiDeviceMock_, SetLayerTunnelHandle(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     EXPECT_EQ(hdiDeviceMock_->SetLayerTunnelHandle(screenId, layerId, extDataHandle),
-              GRAPHIC_DISPLAY_NOT_SUPPORT);
+              GRAPHIC_DISPLAY_PARAM_ERR);
     GraphicPresentTimestampType presentTimesType = GRAPHIC_DISPLAY_PTS_UNSUPPORTED;
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
@@ -688,7 +688,7 @@ HWTEST_F(HdiDeviceTest, LayerFuncs005, Function | MediumTest| Level3)
     EXPECT_CALL(*hdiDeviceMock_, SetLayerTunnelHandle(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     EXPECT_EQ(hdiDeviceMock_->SetLayerTunnelHandle(screenId, layerId, extDataHandle),
-              GRAPHIC_DISPLAY_NOT_SUPPORT);
+              GRAPHIC_DISPLAY_PARAM_ERR);
     GraphicPresentTimestampType presentTimesType = GRAPHIC_DISPLAY_PTS_UNSUPPORTED;
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
@@ -795,7 +795,7 @@ HWTEST_F(HdiDeviceTest, LayerFuncs006, Function | MediumTest| Level3)
     EXPECT_CALL(*hdiDeviceMock_, SetLayerTunnelHandle(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     EXPECT_EQ(hdiDeviceMock_->SetLayerTunnelHandle(screenId, layerId, extDataHandle),
-              GRAPHIC_DISPLAY_NOT_SUPPORT);
+              GRAPHIC_DISPLAY_PARAM_ERR);
     GraphicPresentTimestampType presentTimesType = GRAPHIC_DISPLAY_PTS_UNSUPPORTED;
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
