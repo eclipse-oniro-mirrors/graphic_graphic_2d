@@ -480,6 +480,13 @@ public:
      */
     bool IsTextureBacked() const;
 
+    /**
+     * @brief   Returns whether the GPU is currently rendering (consuming) this image.
+     * @return  True when there is submitted-but-not-yet-completed GPU referencing this image.
+     *          False guarantees the GPU is NOT accessing this image.
+     */
+    bool IsRendering() const;
+
     bool IsOpaque() const;
 
     /*

@@ -194,6 +194,11 @@ bool Image::IsTextureBacked() const
     return imageImplPtr->IsTextureBacked();
 }
 
+bool Image::IsRendering() const
+{
+    return imageImplPtr->IsRendering();
+}
+
 bool Image::ScalePixels(const Bitmap& bitmap, const SamplingOptions& sampling, bool allowCachingHint) const
 {
     return imageImplPtr->ScalePixels(bitmap, sampling, allowCachingHint);
