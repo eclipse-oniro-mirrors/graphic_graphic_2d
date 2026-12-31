@@ -334,6 +334,7 @@ public:
             case RSPropertyType::COLOR_ADAPTIVE : return "ColorAdaptive";
             case RSPropertyType::COVERAGE_NG_SHADER: return "CoverageNGShader";
             case RSPropertyType::DOUBLE_SIDED: return "DoubleSided";
+            case RSPropertyType::MARK_REAL_SIZE_DIRTY: return "MarkRealSizeDirty";
             case RSPropertyType::CHILDREN: return "Children";
             case RSPropertyType::DEPTH_IMAGE: return "DepthImage";
             case RSPropertyType::DEPTH_CAMERA_PARA: return "DepthCameraPara";

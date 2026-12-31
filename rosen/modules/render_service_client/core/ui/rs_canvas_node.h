@@ -153,6 +153,13 @@ public:
     void SetBoundsChangedCallback(BoundsChangedCallback callback) override;
 
     /**
+     * @brief Marks the size real dirty passed to SetBoundsAndFrame.
+     *
+     * @param isRealSizeDirty Whether the size is real dirty.
+     */
+    void MarkRealSizeDirty(bool isRealSizeDirty) override;
+
+    /**
      * @brief Sets whether the node is on the tree, flushes cached custom modifier properties when on-tree.
      */
     void SetIsOnTheTree(bool onTheTree) override;
