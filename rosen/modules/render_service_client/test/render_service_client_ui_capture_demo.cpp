@@ -19,10 +19,8 @@
 #include <iostream>
 #include <sstream>
 #include "accesstoken_kit.h"
-#ifdef SUPPORT_ACCESS_TOKEN
 #include "nativetoken_kit.h"
 #include "token_setproc.h"
-#endif
 #include "display_type.h"
 #include "draw/canvas.h"
 #include "draw/color.h"
@@ -233,13 +231,12 @@ public:
         }
         cout << "pixelmap write to png sucess" << endl;
     }
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 };
 
 void InitNativeTokenInfo()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     uint64_t tokenId;
     const char *perms[1];
     perms[0] = "ohos.permission.SYSTEM_FLOAT_WINDOW";
@@ -256,12 +253,10 @@ void InitNativeTokenInfo()
     tokenId = GetAccessTokenId(&infoInstance);
     SetSelfTokenID(tokenId);
     Security::AccessToken::AccessTokenKit::ReloadNativeTokenInfo();
-#endif
 }
 
 int main()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     InitNativeTokenInfo();
 
     cout << "rs local surface capture demo" << endl;
@@ -286,9 +281,12 @@ int main()
     cout << "rs local surface demo create window success: " << rect.width_ << " " << rect.height_ << endl;
     auto surfaceNode = window->GetSurfaceNode();
 
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
-    RSTransaction::FlushImplicitTransaction();
+    auto displayId = RSInterfaces::GetInstance().GetDefaultDisplayId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(displayId);
+
+    auto rsUiDirector = RSUIDirector::Create(connectToRender);
+    rsUiDirector->SendMessages();
 
     cout << "rs local surface demo init" << endl;
     rsUiDirector->SetRSSurfaceNode(surfaceNode);
@@ -300,11 +298,12 @@ int main()
     std::shared_ptr<MyOffscreenRenderCallback> myOffscreenRenderCallback =
         std::make_shared<MyOffscreenRenderCallback>();
     cout << "rootNode id is" << rootNode->GetId() << endl;
-    RSInterfaces::GetInstance().TakeSurfaceCaptureForUI(rootNode, myOffscreenRenderCallback, 1, 1);
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeSurfaceCaptureForUI(
+        rootNode, myOffscreenRenderCallback, 1, 1);
     sleep(2);
     rootNode->RemoveFromTree();
-    RSInterfaces::GetInstance().TakeSurfaceCaptureForUI(rootNode, myOffscreenRenderCallback, 1, 1);
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeSurfaceCaptureForUI(
+        rootNode, myOffscreenRenderCallback, 1, 1);
     sleep(2);
-#endif
     return 0;
 }

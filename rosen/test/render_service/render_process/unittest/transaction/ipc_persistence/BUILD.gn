@@ -19,6 +19,10 @@ module_output_path = "graphic_2d/graphic_2d/render_service/render_process/transa
 
 config("rs_ipc_persistence_test_config") {
     include_dirs = [
+        "$graphic_2d_root/rosen/modules/render_service/vsync",
+    ]
+
+    include_dirs += [
         "$graphic_2d_root/rosen/modules/frame_load/include",
         "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
         "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/frame_rate_manager",
@@ -36,17 +40,14 @@ config("rs_ipc_persistence_test_config") {
         "$graphic_2d_root/rosen/modules/render_service/main/render_process/transaction/zidl",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
-        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
-        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend/hpae_offline",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
-        "$graphic_2d_root/rosen/modules/frame_load/include",
+        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-        "$graphic_2d_root/rosen/modules/render_service/vsync",
         "$graphic_2d_root/rosen/modules/render_service_base/src",
     ]
 }
@@ -86,6 +87,7 @@ ohos_unittest("RSIpcPersistenceManagerTest") {
         "hilog:libhilog",
         "hisysevent:libhisysevent",
         "hitrace:hitrace_meter",
+        "image_framework:image_native",
         "init:libbegetutil",
         "ipc:ipc_core",
         "samgr:samgr_proxy",
@@ -130,6 +132,7 @@ ohos_unittest("RSIpcTransferTest") {
         "hilog:libhilog",
         "hisysevent:libhisysevent",
         "hitrace:hitrace_meter",
+        "image_framework:image_native",
         "init:libbegetutil",
         "ipc:ipc_core",
         "samgr:samgr_proxy",

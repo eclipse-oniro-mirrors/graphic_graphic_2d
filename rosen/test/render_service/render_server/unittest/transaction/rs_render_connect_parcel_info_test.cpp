@@ -18,7 +18,12 @@
 #include <message_parcel.h>
 #include <refbase.h>
 
-#include "rs_render_connect_parcel_info.h"
+#include "transaction/rs_render_connect_parcel_info.h"
+#include "transaction/zidl/rs_client_to_service_connection_stub.h"
+#include "vsync_distributor.h"
+#include "rs_render_to_composer_connection.h"
+#include "rs_composer_to_render_connection.h"
+#include "vsync_iconnection_token.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -45,14 +50,14 @@ void RSRenderConnectParcelInfoTest::TearDown() {}
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling001, TestSize.Level1)
 {
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
-    ASSERT_NE(remoteObj, nullptr);
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
+    ASSERT_NE(renderToComposerConnection, nullptr);
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
     ASSERT_NE(screenProperty, nullptr);
-    auto vsyncConn = sptr<IRemoteObject>::MakeSptr();
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
     ASSERT_NE(vsyncConn, nullptr);
 
-    ReplyToRenderInfo info(remoteObj, screenProperty, vsyncConn, IpcPersistenceMap{});
+    ReplyToRenderInfo info(renderToComposerConnection, screenProperty, vsyncConn, IpcPersistenceMap{});
     MessageParcel parcel;
     EXPECT_TRUE(info.Marshalling(parcel));
 }
@@ -66,7 +71,7 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling001, TestSiz
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling002, TestSize.Level1)
 {
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
-    auto vsyncConn = sptr<IRemoteObject>::MakeSptr();
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
 
     ReplyToRenderInfo info(nullptr, screenProperty, vsyncConn, IpcPersistenceMap{});
     MessageParcel parcel;
@@ -81,12 +86,12 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling002, TestSiz
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling003, TestSize.Level1)
 {
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
-    auto vsyncConn = sptr<IRemoteObject>::MakeSptr();
+    auto remoteObj = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
 
     ReplyToRenderInfo info(remoteObj, nullptr, vsyncConn, IpcPersistenceMap{});
     MessageParcel parcel;
-    EXPECT_FALSE(info.Marshalling(parcel));
+    EXPECT_TRUE(info.Marshalling(parcel));
 }
 
 /**
@@ -97,10 +102,10 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling003, TestSiz
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling004, TestSize.Level1)
 {
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
 
-    ReplyToRenderInfo info(remoteObj, screenProperty, nullptr, IpcPersistenceMap{});
+    ReplyToRenderInfo info(renderToComposerConnection, screenProperty, nullptr, IpcPersistenceMap{});
     MessageParcel parcel;
     EXPECT_FALSE(info.Marshalling(parcel));
 }
@@ -113,9 +118,9 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling004, TestSiz
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling005, TestSize.Level1)
 {
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
+    auto remoteObj = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
-    auto vsyncConn = sptr<IRemoteObject>::MakeSptr();
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
 
     ReplyToRenderInfo info(remoteObj, screenProperty, vsyncConn, IpcPersistenceMap{});
     MessageParcel parcel;
@@ -130,11 +135,11 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling005, TestSiz
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling001, TestSize.Level1)
 {
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
-    auto vsyncConn = sptr<IRemoteObject>::MakeSptr();
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
 
-    ReplyToRenderInfo info(remoteObj, screenProperty, vsyncConn, IpcPersistenceMap{});
+    ReplyToRenderInfo info(renderToComposerConnection, screenProperty, vsyncConn, IpcPersistenceMap{});
     MessageParcel parcel;
     ASSERT_TRUE(info.Marshalling(parcel));
 
@@ -169,8 +174,8 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling002, TestS
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling003, TestSize.Level1)
 {
     MessageParcel parcel;
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
-    ASSERT_TRUE(parcel.WriteRemoteObject(remoteObj));
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
+    ASSERT_TRUE(parcel.WriteRemoteObject(renderToComposerConnection));
     parcel.WriteParcelable(nullptr);
 
     auto* result = ReplyToRenderInfo::Unmarshalling(parcel);
@@ -186,8 +191,8 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling003, TestS
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling004, TestSize.Level1)
 {
     MessageParcel parcel;
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
-    ASSERT_TRUE(parcel.WriteRemoteObject(remoteObj));
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
+    ASSERT_TRUE(parcel.WriteRemoteObject(renderToComposerConnection));
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
     ASSERT_TRUE(parcel.WriteParcelable(screenProperty.GetRefPtr()));
 
@@ -198,18 +203,18 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling004, TestS
 /**
  * @tc.name: ReplyToRenderInfoUnmarshalling005
  * @tc.desc: Test ReplyToRenderInfo Unmarshalling with composeConnection, rsScreenProperty, vsyncConn but invalid
- *          persistenceData (map size exceeds MAX_MAP_SIZE)
+ *          persistenceData (map size exceeds MAX_MAP_SIZE); Unmarshalling falls back to empty map
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling005, TestSize.Level1)
 {
     MessageParcel parcel;
-    auto remoteObj = sptr<IRemoteObject>::MakeSptr();
-    ASSERT_TRUE(parcel.WriteRemoteObject(remoteObj));
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
+    ASSERT_TRUE(parcel.WriteRemoteObject(renderToComposerConnection));
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
     ASSERT_TRUE(parcel.WriteParcelable(screenProperty.GetRefPtr()));
-    auto vsyncConn = sptr<IRemoteObject>::MakeSptr();
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
     ASSERT_TRUE(parcel.WriteRemoteObject(vsyncConn));
     constexpr uint32_t invalidMapSize = 200;
     ASSERT_TRUE(parcel.WriteUint32(invalidMapSize));
@@ -228,12 +233,12 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoUnmarshalling005, TestS
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoMarshalling001, TestSize.Level1)
 {
-    auto connection = sptr<IRemoteObject>::MakeSptr();
-    ASSERT_NE(connection, nullptr);
-    auto vsyncToken = sptr<IRemoteObject>::MakeSptr();
+    auto composerToRenderConnection = sptr<RSComposerToRenderConnection>::MakeSptr();
+    ASSERT_NE(composerToRenderConnection, nullptr);
+    auto vsyncToken = (new IRemoteStub<VSyncIConnectionToken>())->AsObject();
     ASSERT_NE(vsyncToken, nullptr);
 
-    ConnectToServiceInfo info(connection, vsyncToken);
+    ConnectToServiceInfo info(composerToRenderConnection, vsyncToken);
     MessageParcel parcel;
     EXPECT_TRUE(info.Marshalling(parcel));
 }
@@ -246,7 +251,7 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoMarshalling001, Test
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoMarshalling002, TestSize.Level1)
 {
-    auto vsyncToken = sptr<IRemoteObject>::MakeSptr();
+    auto vsyncToken = (new IRemoteStub<VSyncIConnectionToken>())->AsObject();
 
     ConnectToServiceInfo info(nullptr, vsyncToken);
     MessageParcel parcel;
@@ -261,9 +266,9 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoMarshalling002, Test
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoMarshalling003, TestSize.Level1)
 {
-    auto connection = sptr<IRemoteObject>::MakeSptr();
+    auto composerToRenderConnection = sptr<RSComposerToRenderConnection>::MakeSptr();
 
-    ConnectToServiceInfo info(connection, nullptr);
+    ConnectToServiceInfo info(composerToRenderConnection, nullptr);
     MessageParcel parcel;
     EXPECT_FALSE(info.Marshalling(parcel));
 }
@@ -276,10 +281,10 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoMarshalling003, Test
  */
 HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoUnmarshalling001, TestSize.Level1)
 {
-    auto connection = sptr<IRemoteObject>::MakeSptr();
-    auto vsyncToken = sptr<IRemoteObject>::MakeSptr();
+    auto composerToRenderConnection = sptr<RSComposerToRenderConnection>::MakeSptr();
+    auto vsyncToken = (new IRemoteStub<VSyncIConnectionToken>())->AsObject();
 
-    ConnectToServiceInfo info(connection, vsyncToken);
+    ConnectToServiceInfo info(composerToRenderConnection, vsyncToken);
     MessageParcel parcel;
     ASSERT_TRUE(info.Marshalling(parcel));
 
@@ -312,8 +317,8 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoUnmarshalling002, Te
 HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoUnmarshalling003, TestSize.Level1)
 {
     MessageParcel parcel;
-    auto connection = sptr<IRemoteObject>::MakeSptr();
-    ASSERT_TRUE(parcel.WriteRemoteObject(connection));
+    auto composerToRenderConnection = sptr<RSComposerToRenderConnection>::MakeSptr();
+    ASSERT_TRUE(parcel.WriteRemoteObject(composerToRenderConnection));
 
     auto* result = ConnectToServiceInfo::Unmarshalling(parcel);
     EXPECT_EQ(result, nullptr);
@@ -345,5 +350,22 @@ HWTEST_F(RSRenderConnectParcelInfoTest, ConnectToServiceInfoDefaultConstructor00
     ConnectToServiceInfo info;
     EXPECT_EQ(info.composerToRenderConnection_, nullptr);
     EXPECT_EQ(info.vsyncToken_, nullptr);
+}
+
+/**
+ * @tc.name: ReplyToRenderInfoMarshalling006
+ * @tc.desc: Test ReplyToRenderInfo Marshalling when persistenceData is empty IpcPersistenceMap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderConnectParcelInfoTest, ReplyToRenderInfoMarshalling006, TestSize.Level1)
+{
+    auto renderToComposerConnection = sptr<RSRenderToComposerConnection>::MakeSptr("test", 0, nullptr);
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    auto vsyncConn = sptr<VSyncConnection>::MakeSptr(nullptr, "test");
+
+    ReplyToRenderInfo info(renderToComposerConnection, screenProperty, vsyncConn, IpcPersistenceMap{});
+    MessageParcel parcel;
+    EXPECT_TRUE(info.Marshalling(parcel));
 }
 } // namespace OHOS::Rosen

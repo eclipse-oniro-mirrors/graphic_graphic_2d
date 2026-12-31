@@ -16,7 +16,7 @@
 #include <iostream>
 
 #include "window.h"
-
+#include "transaction/rs_interfaces.h"
 #include "transaction/rs_transaction.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_ui_director.h"
@@ -32,27 +32,27 @@ void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
 {
     std::cout << "rs node demo Init Rosen Backend!" << std::endl;
 
-    rootNode = RSRootNode::Create();
+    rootNode = RSRootNode::Create(false, false, rsUiDirector->GetRSUIContext());
     rootNode->SetBounds(0, 0, width, height);
     rootNode->SetFrame(0, 0, width, height);
     rootNode->SetBackgroundColor(SK_ColorWHITE);
 
-    nodes.emplace_back(RSCanvasNode::Create());
+    nodes.emplace_back(RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext()));
     nodes[0]->SetBounds(400, 200, 400, 400);
     nodes[0]->SetFrame(400, 200, 400, 400);
     nodes[0]->SetBackgroundColor(SK_ColorBLUE);
 
-    nodes.emplace_back(RSCanvasNode::Create());
+    nodes.emplace_back(RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext()));
     nodes[1]->SetBounds(400, 650, 400, 400);
     nodes[1]->SetFrame(400, 650, 400, 400);
     nodes[1]->SetBackgroundColor(SK_ColorBLUE);
 
-    nodes.emplace_back(RSCanvasNode::Create());
+    nodes.emplace_back(RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext()));
     nodes[2]->SetBounds(200, 1400, 400, 400);
     nodes[2]->SetFrame(400, 1400, 400, 400);
     nodes[2]->SetBackgroundColor(SK_ColorBLUE);
 
-    nodes.emplace_back(RSCanvasNode::Create());
+    nodes.emplace_back(RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext()));
     nodes[3]->SetBounds(700, 1400, 400, 400);
     nodes[3]->SetFrame(700, 1400, 400, 400);
     nodes[3]->SetBackgroundColor(SK_ColorBLUE);
@@ -64,6 +64,14 @@ void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
     rsUiDirector->SetRSRootNode(rootNode->ReinterpretCastTo<RSRootNode>());
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 int main()
 {
     std::cout << "rs node demo start!" << std::endl;
@@ -71,23 +79,25 @@ int main()
     option->SetWindowType(WindowType::WINDOW_TYPE_STATUS_BAR);
     option->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
     option->SetWindowRect({0, 0, 1280, 2560});
-    auto window = Window::Create("node_demo", option);
+    auto rsUiDirector = CreateRSUIDirector();
+    OHOS::Rosen::WMError errCode;
+    auto window = Window::Create("node_demo", option, nullptr,
+            errCode, rsUiDirector->GetRSUIContext());
     window->Show();
     auto rect = window->GetRect();
     while (rect.width_ == 0 && rect.height_ == 0) {
         std::cout << "rs node demo create window failed: " << rect.width_ << " " << rect.height_ << std::endl;
         window->Hide();
         window->Destroy();
-        window = Window::Create("node_demo", option);
+        window = Window::Create("node_demo", option, nullptr,
+            errCode, rsUiDirector->GetRSUIContext());
         window->Show();
         rect = window->GetRect();
     }
     std::cout << "rs node demo create window " << rect.width_ << " " << rect.height_ << std::endl;
     auto surfaceNode = window->GetSurfaceNode();
 
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     sleep(1);
 
     std::cout << "rs node demo stage 1 " << std::endl;
@@ -106,7 +116,8 @@ int main()
 
     RSAnimationTimingProtocol protocol;
     protocol.SetDuration(3000);
-    RSNode::Animate(nullptr, protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
+    RSNode::Animate(rsUiDirector->GetRSUIContext(),
+        protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
         nodes[0]->SetRotationY(360.f);
         nodes[1]->SetRotationY(360.f);
         nodes[2]->SetRotationX(360.f);

@@ -26,13 +26,34 @@ namespace Rosen {
 class MockRemoteObject : public IRemoteObject {
 public:
     MockRemoteObject() : IRemoteObject(u"MockRemoteObject") {}
-    int32_t GetObjectRefCount() override { return 0; }
-    int SendRequest(uint32_t, MessageParcel&, MessageParcel&, MessageOption&) override { return 0; }
-    bool IsProxyObject() const override { return false; }
-    bool CheckObjectLegality() const override { return true; }
-    bool AddDeathRecipient(const sptr<DeathRecipient>&) override { return true; }
-    bool RemoveDeathRecipient(const sptr<DeathRecipient>&) override { return true; }
-    int Dump(int fd, const std::vector<std::u16string>&) override { return 0; }
+    int32_t GetObjectRefCount() override
+    {
+        return 0;
+    }
+    int SendRequest(uint32_t, MessageParcel&, MessageParcel&, MessageOption&) override
+    {
+        return 0;
+    }
+    bool IsProxyObject() const override
+    {
+        return false;
+    }
+    bool CheckObjectLegality() const override
+    {
+        return true;
+    }
+    bool AddDeathRecipient(const sptr<DeathRecipient>&) override
+    {
+        return true;
+    }
+    bool RemoveDeathRecipient(const sptr<DeathRecipient>&) override
+    {
+        return true;
+    }
+    int Dump(int fd, const std::vector<std::u16string> &args) override
+    {
+        return 0;
+    }
 };
 
 class RSClientToServiceConnectHubTest : public testing::Test {

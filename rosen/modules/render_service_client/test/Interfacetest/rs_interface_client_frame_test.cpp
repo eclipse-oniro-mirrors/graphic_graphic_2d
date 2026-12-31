@@ -28,6 +28,8 @@ InterfaceClientFrameTest::InterfaceClientFrameTest()
     auto& rsInterefaces = RSInterfaces::GetInstance();
     auto screenId = rsInterefaces.GetDefaultScreenId();
 
+    auto connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    rsRenderInterface_ = std::make_shared<RSRenderInterface>(connectToRender);
     RSSurfaceNodeConfig config {
         .SurfaceNodeName = "InterfaceSurfaceTest",
         .isSync = true,

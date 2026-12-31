@@ -15,8 +15,7 @@ import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
 import("$graphic_2d_root/rosen/modules/render_service_base/config.gni")
 
-module_output_path =
-    "graphic_2d/graphic_2d/rosen_engine/render_service/pipeline"
+module_output_path = "graphic_2d/graphic_2d/rosen_engine/render_service/pipeline"
 
 group("unittest") {
   testonly = true
@@ -46,6 +45,7 @@ group("unittest") {
     ":RSUniRenderEngineTest",
     ":RSUniRenderJudgementTest",
     ":RSUniRenderProcessorTest",
+    ":RSUniRenderProcessorDelegateTest",
     ":RSUniRenderThreadTest",
     ":RSUniRenderUtilDirtyRegionTest",
     ":RSUniRenderUtilTest",
@@ -55,6 +55,7 @@ group("unittest") {
     ":RSVirtualScreenProcessorTest",
     ":RSRenderPipelineTest",
     ":RSRenderPipelineAgentTest",
+    ":RSCanvasDrawingNodeBufferConsumerListenerTest",
     ":RSRenderPipelineAgentCleanDelegateTest",
     ":RSOpincSplitNodeSelectorTest",
     ":RSOpincLayerSplitterPlannerTest",
@@ -62,27 +63,21 @@ group("unittest") {
     ":RSLayerSplitSurfaceBufferTest",
     ":RSOpincSplitControllerTest",
     ":RSOpincLayerSplitterProcessorTest",
-    ":RSSplitSurfaceTest",
-    ":RSCanvasDrawingNodeBufferConsumerListenerTest",
-    ":RSSurfacePermissionTest",
+    ":RSSplitSurfaceTest"
   ]
   if (!is_emulator) {
     deps += [
       ":RSRoundCornerDisplayTest",
     ]
   }
-  if (graphic_2d_feature_product == "pc") {
-    deps += [
-      ":RSDrawWindowCacheTest",
-    ]
+  if (defined(input_ext_feature_magiccursor) && input_ext_feature_magiccursor) {
+    deps += [ ":RSMagicPointerRenderManagerTest" ]
   }
 }
 
 ###############################################################################
 config("pipeline_test") {
-  include_dirs = [
-    "$graphic_2d_root/rosen/modules/render_service/core", 
-  ]
+  include_dirs = [ "$graphic_2d_root/rosen/modules/render_service/core" ]
 }
 
 ## Build RSBufferManagerTest
@@ -95,17 +90,17 @@ ohos_unittest("RSBufferManagerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "samgr:samgr_proxy",
     "drivers_interface_display:display_commontype_idl_headers",
     "graphic_surface:surface",
+    "hilog:libhilog",
+    "hisysevent:libhisysevent",
     "image_framework:image_native",
-    "memmgr:memmgrclient",
     "init:libbegetutil",
+    "memmgr:memmgrclient",
+    "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
   ]
   defines = []
   defines += gpu_defines
@@ -120,30 +115,30 @@ ohos_unittest("RSVirtualScreenProcessorTest") {
   sources = [ "render_thread/rs_virtual_screen_processor_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
     "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "opengles:libGLES",
-    "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
-  defines += [ "ROSEN_OHOS" ]
   defines += gpu_defines
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
@@ -152,9 +147,10 @@ ohos_unittest("RSVirtualScreenProcessorTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
+
   }
 }
 
@@ -168,21 +164,21 @@ ohos_unittest("RSVirtualScreenParallelManagerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
     "ffrt:libffrt",
-    "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "opengles:libGLES",
     "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "libxml2:libxml2",
   ]
   sanitize = {
     cfi = false
@@ -218,22 +214,23 @@ ohos_unittest("RSRenderPipelineTest") {
   deps = [
     ":rs_test_common",
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
+    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
-    "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "opengles:libGLES",
     "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "image_framework:image_native",
+    "eventhandler:libeventhandler",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "libxml2:libxml2",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -251,6 +248,11 @@ ohos_unittest("RSRenderPipelineTest") {
       "video_processing_engine:videoprocessingengine",
     ]
   }
+  sanitize = {
+    cfi = true
+    cfi_cross_dso = true
+    debug = true
+  }
   cflags = [
     "-Wall",
     "-Werror",
@@ -259,7 +261,6 @@ ohos_unittest("RSRenderPipelineTest") {
     "-Dprotected=public",
   ]
 }
-
 ## Build RSRenderPipelineAgentTest
 ohos_unittest("RSRenderPipelineAgentTest") {
   module_out_path = module_output_path
@@ -273,20 +274,20 @@ ohos_unittest("RSRenderPipelineAgentTest") {
   ]
   external_deps = [
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
     "eventhandler:libeventhandler",
-    "googletest:gmock",
-    "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
-    "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "opengles:libGLES",
     "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "googletest:gmock",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "image_framework:image_native",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "libxml2:libxml2",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -362,24 +363,25 @@ ohos_unittest("RSRenderServiceUnitTest") {
   sources = [ "rs_render_service_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "ability_base:want",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
+    "common_event_service:cesfwk_core",
     "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
+    "egl:libEGL",
     "opengles:libGLES",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
     "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -393,9 +395,10 @@ ohos_unittest("RSRenderServiceUnitTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
+
   }
 }
 
@@ -408,15 +411,16 @@ ohos_unittest("RSUniRenderJudgementTest") {
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
+    "graphic_surface:surface",
     "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "memmgr:memmgrclient",
+    "eventhandler:libeventhandler",
     "hisysevent:libhisysevent",
     "samgr:samgr_proxy",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "init:libbegetutil",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   defines = []
   defines += gpu_defines
@@ -427,7 +431,7 @@ ohos_unittest("RSUniRenderJudgementTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -439,30 +443,77 @@ ohos_unittest("RSUniRenderProcessorTest") {
   sources = [ "render_thread/rs_uni_render_processor_test.cpp" ]
   deps = [
     ":rs_test_common",
+    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "egl:libEGL",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
+    "graphic_surface:surface",
+    "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+  ]
+  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
+    external_deps += [ "sensor:sensor_interface_native" ]
+  }
+  defines = []
+  defines += gpu_defines
+  if (defined(use_rosen_drawing) && use_rosen_drawing) {
+    defines += [ "USE_ROSEN_DRAWING" ]
+  }
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    external_deps += [ "resource_schedule_service:ressched_client" ]
+    defines += [ "RES_SCHED_ENABLE" ]
+  }
+  if (defined(use_video_processing_engine) && use_video_processing_engine) {
+    include_dirs = []
+    defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
+    external_deps += [
+      "drivers_interface_display:display_commontype_idl_headers",
+      "video_processing_engine:videoprocessingengine",
+    ]
+  }
+}
+
+## Build RSUniRenderProcessorDelegateTest
+ohos_unittest("RSUniRenderProcessorDelegateTest") {
+  module_out_path = module_output_path
+  sources = [ "render_thread/rs_uni_render_processor_delegate_test.cpp" ]
+  deps = [
+    ":rs_test_common",
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "eventhandler:libeventhandler",
     "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "opengles:libGLES",
     "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "libxml2:libxml2",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
-  defines += [ "ROSEN_OHOS" ]
   defines += gpu_defines
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
@@ -475,35 +526,37 @@ ohos_unittest("RSUniRenderProcessorTest") {
       "video_processing_engine:videoprocessingengine",
     ]
   }
+  cflags = [
+    "-Wall",
+    "-Werror",
+    "-g3",
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
 }
 
 ## Build RSUniRenderThreadTest
 ohos_unittest("RSUniRenderThreadTest") {
   module_out_path = module_output_path
-  sources = [
-    "$graphic_2d_root/rosen/test/unittest_main/test_main.cpp",
-    "render_thread/rs_uni_render_thread_test.cpp",
-  ]
-
+  sources = [ "render_thread/rs_uni_render_thread_test.cpp" ]
   deps = [
     ":rs_test_common",
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
   ]
-  include_dirs =
-      [ "$graphic_2d_root/rosen/modules/render_service_base/include" ]
+  include_dirs = [ "$graphic_2d_root/rosen/modules/render_service_base/include" ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
     "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
+    "egl:libEGL",
     "opengles:libGLES",
+    "eventhandler:libeventhandler",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
     "samgr:samgr_proxy",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
@@ -539,24 +592,25 @@ ohos_unittest("RSRenderServiceVisitorTest") {
   ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   include_dirs =
       [ "$graphic_2d_root/rosen/test/render_service/render_service/unittest/" ]
@@ -571,7 +625,7 @@ ohos_unittest("RSRenderServiceVisitorTest") {
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -584,7 +638,7 @@ ohos_unittest("RSRenderServiceVisitorTest") {
   ]
 }
 
-# Build RSComposerAdapterTest
+## Build RSComposerAdapterTest
 ohos_unittest("RSComposerAdapterTest") {
   module_out_path = module_output_path
   sources = [
@@ -593,40 +647,45 @@ ohos_unittest("RSComposerAdapterTest") {
   ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "googletest:gmock_main",
     "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "egl:libEGL",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
+    "graphic_surface:surface",
+    "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
     "hisysevent:libhisysevent",
     "samgr:samgr_proxy",
-    "egl:libEGL",
-    "opengles:libGLES",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "init:libbegetutil",
-    "skia:skia_canvaskit",
-    "googletest:gmock_main",
     "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
   defines += gpu_defines
-  defines += [ "ROSEN_OHOS" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
+  }
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    external_deps += [ "resource_schedule_service:ressched_client" ]
+    defines += [ "RES_SCHED_ENABLE" ]
   }
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -638,24 +697,25 @@ ohos_unittest("RSRenderServiceListenerTest") {
   sources = [ "main_thread/rs_render_service_listener_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   include_dirs =
       [ "$graphic_2d_root/rosen/test/render_service/render_service/unittest/" ]
@@ -663,7 +723,6 @@ ohos_unittest("RSRenderServiceListenerTest") {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
-  defines += [ "ROSEN_OHOS" ]
   defines += gpu_defines
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
@@ -671,7 +730,7 @@ ohos_unittest("RSRenderServiceListenerTest") {
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -692,23 +751,24 @@ ohos_unittest("RSProcessorFactoryTest") {
   sources = [ "rs_processor_factory_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
+    "drivers_interface_display:display_commontype_idl_headers",
     "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "egl:libEGL",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
+    "graphic_surface:surface",
+    "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
     "hisysevent:libhisysevent",
     "samgr:samgr_proxy",
-    "egl:libEGL",
-    "opengles:libGLES",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "init:libbegetutil",
-    "skia:skia_canvaskit",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -722,7 +782,7 @@ ohos_unittest("RSProcessorFactoryTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -738,31 +798,28 @@ ohos_unittest("RSProcessorFactoryTest") {
 ## Build RSPhysicalScreenProcessorTest
 ohos_unittest("RSPhysicalScreenProcessorTest") {
   module_out_path = module_output_path
-  sources = [
-    "$graphic_2d_root/rosen/test/unittest_main/test_main.cpp",
-    "render_thread/rs_physical_screen_processor_test.cpp",
-  ]
+  sources = [ "render_thread/rs_physical_screen_processor_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
-    "graphic_surface:sync_fence",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "graphic_surface:surface",
+    "graphic_surface:sync_fence",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -776,7 +833,7 @@ ohos_unittest("RSPhysicalScreenProcessorTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -795,30 +852,30 @@ ohos_unittest("RSDropFrameProcessorTest") {
   sources = [ "rs_drop_frame_processor_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
-  defines += [ "ROSEN_OHOS" ]
   defines += gpu_defines
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
@@ -827,7 +884,7 @@ ohos_unittest("RSDropFrameProcessorTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -839,25 +896,26 @@ ohos_unittest("RSBaseRenderUtilTest") {
   sources = [ "render_thread/rs_base_render_util_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/utils:socketpair",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
+    "drivers_interface_display:display_commontype_idl_headers",
     "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "egl:libEGL",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
+    "graphic_surface:surface",
+    "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
     "hisysevent:libhisysevent",
     "samgr:samgr_proxy",
-    "egl:libEGL",
-    "opengles:libGLES",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "init:libbegetutil",
-    "skia:skia_canvaskit",
     "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   include_dirs =
       [ "$graphic_2d_root/rosen/test/render_service/render_service/unittest/" ]
@@ -866,8 +924,6 @@ ohos_unittest("RSBaseRenderUtilTest") {
   }
   defines = []
   defines += gpu_defines
-  defines += [ "RS_ENABLE_GPU" ]
-  defines += [ "ROSEN_OHOS" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
@@ -875,7 +931,7 @@ ohos_unittest("RSBaseRenderUtilTest") {
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -886,7 +942,7 @@ ohos_unittest("RSBaseRenderUtilTest") {
   }
 
   if (defined(global_parts_info) &&
-    defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
     external_deps += [ "resource_schedule_service:ressched_client" ]
     defines += [ "RES_SCHED_ENABLE" ]
   }
@@ -902,39 +958,44 @@ ohos_unittest("RSUniRenderComposerAdapterTest") {
   sources = [ "render_thread/rs_uni_render_composer_adapter_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
-    "egl:libEGL",
-    "graphic_surface:surface",
+    "drivers_interface_display:display_commontype_idl_headers",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
-  defines += [ "ROSEN_OHOS" ]
   defines += gpu_defines
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
+  }
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    external_deps += [ "resource_schedule_service:ressched_client" ]
+    defines += [ "RES_SCHED_ENABLE" ]
   }
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -946,27 +1007,27 @@ ohos_unittest("RSUniRenderUtilTest") {
   sources = [ "render_thread/rs_uni_render_util_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "ffrt:libffrt",
     "googletest:gmock_main",
-    "graphic_surface:surface",
-    "graphic_surface:surface_headers",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
+    "ffrt:libffrt",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
+    "graphic_surface:surface_headers",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -980,7 +1041,7 @@ ohos_unittest("RSUniRenderUtilTest") {
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -992,24 +1053,24 @@ ohos_unittest("RSUniRenderUtilDirtyRegionTest") {
   sources = [ "rs_uni_render_util_dirty_region_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
   defines = []
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
@@ -1025,6 +1086,7 @@ ohos_unittest("RSUniRenderVisitorTest") {
   sources = [
     "$graphic_2d_root/rosen/modules/render_service_base/src/feature/hdr/rs_colorspace_util.cpp",
     "$graphic_2d_root/rosen/modules/render_service_base/src/pipeline/rs_canvas_render_node.cpp",
+    "$graphic_2d_root/rosen/modules/render_service_base/src/drawable/rs_drawable_primitive.cpp",
     "main_thread/rs_uni_render_visitor_test.cpp",
     "mock/mock_matrix.cpp",
     "mock/mock_rs_luminance_control.cpp",
@@ -1032,34 +1094,35 @@ ohos_unittest("RSUniRenderVisitorTest") {
   sanitize = {
     cfi = true
     cfi_cross_dso = true
-    debug = false
+    debug = true
   }
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "eventhandler:libeventhandler",
     "ffrt:libffrt",
     "googletest:gmock_main",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "eventhandler:libeventhandler",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "image_framework:image_native",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
   include_dirs = [
     "$graphic_2d_root/rosen/modules/render_service_profiler",
     "$graphic_2d_root/rosen/test/render_service/render_service/unittest/",
+    "$graphic_2d_ext_root/subtree",
     "$graphic_2d_root/utils/color_manager/export",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
@@ -1067,14 +1130,13 @@ ohos_unittest("RSUniRenderVisitorTest") {
   }
   defines = []
   defines += gpu_defines
-  defines += [ "RS_ENABLE_GPU" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -1087,7 +1149,6 @@ ohos_unittest("RSUniRenderVisitorTest") {
   }
 }
 
-
 ## Build RSMainThreadTest
 ohos_unittest("RSMainThreadTest") {
   module_out_path = module_output_path
@@ -1099,22 +1160,21 @@ ohos_unittest("RSMainThreadTest") {
   deps = [
     ":rs_test_common",
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager",
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
+    "googletest:gmock_main",
+    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
+    "image_framework:image_native",
     "init:libbegetutil",
-    "samgr:samgr_proxy",
+    "memmgr:memmgrclient",
     "egl:libEGL",
     "opengles:libGLES",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "googletest:gmock_main",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "samgr:samgr_proxy",
     "libxml2:libxml2",
     "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
@@ -1122,14 +1182,12 @@ ohos_unittest("RSMainThreadTest") {
   defines += gpu_defines
   include_dirs = [
     "$graphic_2d_root/rosen/modules/utils/",
+    "$graphic_2d_root/rosen/modules/frame_report/include",
     "$graphic_2d_root/rosen/test/render_service/render_service/unittest/",
     "$graphic_2d_root/rosen/modules/render_service/main/render_process",
   ]
   if (graphic_2d_feature_multi_display_features_enable) {
     defines += [ "RS_MULTI_DISPLAY_FEATURES" ]
-  }
-  if (defined(use_rosen_drawing) && use_rosen_drawing) {
-    defines += [ "USE_ROSEN_DRAWING" ]
   }
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -1137,11 +1195,19 @@ ohos_unittest("RSMainThreadTest") {
     external_deps += [ "accessibility:accessibility_common" ]
     defines += [ "ACCESSIBILITY_ENABLE" ]
   }
+  if (defined(use_rosen_drawing) && use_rosen_drawing) {
+    defines += [ "USE_ROSEN_DRAWING" ]
+  }
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    external_deps += [ "resource_schedule_service:ressched_client" ]
+    defines += [ "RES_SCHED_ENABLE" ]
+  }
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     deps += [ "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -1156,19 +1222,19 @@ ohos_unittest("RSMainThreadProfilerTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
   ]
   external_deps = [
-    "samgr:samgr_proxy",
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
     "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
+    "egl:libEGL",
     "opengles:libGLES",
+    "samgr:samgr_proxy",
+    "eventhandler:libeventhandler",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
   ]
   defines = []
   defines += gpu_defines
@@ -1199,15 +1265,15 @@ ohos_unittest("RSSLRScaleTest") {
   sources = [ "rs_slr_scale_test.cpp" ]
   deps = [ ":rs_test_common" ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "hilog:libhilog",
     "drivers_interface_display:display_commontype_idl_headers",
     "graphic_surface:surface",
+    "hilog:libhilog",
     "image_framework:image_native",
-    "memmgr:memmgrclient",
     "init:libbegetutil",
+    "memmgr:memmgrclient",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -1226,30 +1292,30 @@ ohos_unittest("RSUniRenderVirtualProcessorTest") {
   sources = [ "render_thread/rs_uni_render_virtual_processor_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
-  defines += [ "ROSEN_OHOS" ]
   defines += gpu_defines
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
@@ -1258,46 +1324,36 @@ ohos_unittest("RSUniRenderVirtualProcessorTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
-  cflags = [
-    "-Wall",
-    "-Werror",
-    "-g3",
-    "-Dprivate=public",
-    "-Dprotected=public",
-  ]
 }
 
 ## Build RSBaseRenderEngineUnitTest
 ohos_unittest("RSBaseRenderEngineUnitTest") {
   module_out_path = module_output_path
-  sources = [
-    "$graphic_2d_root/rosen/test/unittest_main/test_main.cpp",
-    "render_thread/rs_base_render_engine_test.cpp",
-  ]
+  sources = [ "render_thread/rs_base_render_engine_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "egl:libEGL",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
+    "skia:skia_canvaskit",
+    "graphic_surface:surface",
+    "eventhandler:libeventhandler",
     "hisysevent:libhisysevent",
     "samgr:samgr_proxy",
-    "egl:libEGL",
-    "opengles:libGLES",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "init:libbegetutil",
-    "skia:skia_canvaskit",
     "libxml2:libxml2",
-    "drivers_interface_display:display_commontype_idl_headers",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   include_dirs =
       [ "$graphic_2d_root/rosen/test/render_service/render_service/unittest/" ]
@@ -1306,14 +1362,13 @@ ohos_unittest("RSBaseRenderEngineUnitTest") {
   }
   defines = []
   defines += gpu_defines
-  defines += [ "ROSEN_OHOS" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -1334,13 +1389,13 @@ if (is_emulator) {
       "rs_round_corner_display_test_common.cpp",
       "rs_round_corner_display_test_part3.cpp",
     ]
-  
+
     deps = [
       ":rs_test_common",
       "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
       "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     ]
-  
+
     external_deps = [
       "eventhandler:libeventhandler",
       "c_utils:utils",
@@ -1385,19 +1440,19 @@ ohos_unittest("RSRealtimeRefreshRateManagerTest") {
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
     "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "egl:libEGL",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -1411,7 +1466,7 @@ ohos_unittest("RSRealtimeRefreshRateManagerTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -1420,30 +1475,27 @@ ohos_unittest("RSRealtimeRefreshRateManagerTest") {
 ## Build RSRenderEngineTest
 ohos_unittest("RSRenderEngineTest") {
   module_out_path = module_output_path
-  sources = [
-    "$graphic_2d_root/rosen/test/unittest_main/test_main.cpp",
-    "render_thread/rs_render_engine_test.cpp",
-  ]
+  sources = [ "render_thread/rs_render_engine_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "graphic_surface:surface",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -1457,7 +1509,41 @@ ohos_unittest("RSRenderEngineTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
+      "video_processing_engine:videoprocessingengine",
+    ]
+  }
+}
+
+## Build RSNodeCostManagerTest
+ohos_unittest("RSNodeCostManagerTest") {
+  module_out_path = module_output_path
+  sources = [ "parallel_render/rs_node_cost_manager_test.cpp" ]
+  deps = [
+    ":rs_test_common",
+    "../../../../../modules/render_service_base:render_service_base_src",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "graphic_surface:surface",
+    "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "memmgr:memmgrclient",
+  ]
+  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
+    external_deps += [ "sensor:sensor_interface_native" ]
+  }
+  defines = []
+  defines += gpu_defines
+  if (defined(use_rosen_drawing) && use_rosen_drawing) {
+    defines += [ "USE_ROSEN_DRAWING" ]
+  }
+  include_dirs = []
+  if (defined(use_video_processing_engine) && use_video_processing_engine) {
+    defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
+    external_deps += [
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -1469,31 +1555,31 @@ ohos_unittest("RSDividedRenderUtilTest") {
   sources = [ "render_thread/rs_divided_render_util_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "samgr:samgr_proxy",
-    "egl:libEGL",
-    "opengles:libGLES",
     "drivers_interface_display:display_commontype_idl_headers",
     "graphic_surface:surface",
+    "hilog:libhilog",
     "image_framework:image_native",
-    "memmgr:memmgrclient",
     "init:libbegetutil",
+    "egl:libEGL",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "samgr:samgr_proxy",
     "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
   defines = []
   defines += gpu_defines
-  defines += [ "ROSEN_OHOS" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
@@ -1502,7 +1588,7 @@ ohos_unittest("RSDividedRenderUtilTest") {
   if (defined(use_video_processing_engine) && use_video_processing_engine) {
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
   }
@@ -1514,24 +1600,24 @@ ohos_unittest("RSDrawFrameTest") {
   sources = [ "render_thread/rs_draw_frame_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -1546,31 +1632,28 @@ ohos_unittest("RSDrawFrameTest") {
 ## Build RSUniRenderEngineTest
 ohos_unittest("RSUniRenderEngineTest") {
   module_out_path = module_output_path
-  sources = [
-    "$graphic_2d_root/rosen/test/unittest_main/test_main.cpp",
-    "render_thread/rs_uni_render_engine_test.cpp",
-  ]
+  sources = [ "render_thread/rs_uni_render_engine_test.cpp" ]
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
-    "graphic_surface:surface_headers",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
+    "graphic_surface:surface_headers",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
@@ -1584,9 +1667,44 @@ ohos_unittest("RSUniRenderEngineTest") {
     include_dirs = []
     defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
     external_deps += [
-      "drivers_interface_display:libdisplay_commontype_proxy_1.0",
+      "drivers_interface_display:display_commontype_idl_headers",
       "video_processing_engine:videoprocessingengine",
     ]
+  }
+}
+
+## Build RSMagicPointerRenderManagerTest
+ohos_unittest("RSMagicPointerRenderManagerTest") {
+  module_out_path = module_output_path
+  if (defined(input_ext_feature_magiccursor) && input_ext_feature_magiccursor) {
+    sources =
+        [ "magic_pointer_render/rs_magic_pointer_render_manager_test.cpp" ]
+    deps = [ ":rs_test_common" ]
+    external_deps = [
+      "c_utils:utils",
+      "graphic_surface:surface",
+      "hilog:libhilog",
+      "image_framework:image_native",
+      "init:libbegetutil",
+      "memmgr:memmgrclient",
+    ]
+    if (defined(global_parts_info) &&
+        defined(global_parts_info.sensors_sensor)) {
+      external_deps += [ "sensor:sensor_interface_native" ]
+    }
+    defines = []
+    defines += gpu_defines
+    if (defined(use_rosen_drawing) && use_rosen_drawing) {
+      defines += [ "USE_ROSEN_DRAWING" ]
+    }
+    if (defined(use_video_processing_engine) && use_video_processing_engine) {
+      include_dirs = []
+      defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
+      external_deps += [
+        "drivers_interface_display:display_commontype_idl_headers",
+        "video_processing_engine:videoprocessingengine",
+      ]
+    }
   }
 }
 
@@ -1603,20 +1721,20 @@ ohos_unittest("RSHwcContextTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
-    "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "opengles:libGLES",
     "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "image_framework:image_native",
+    "eventhandler:libeventhandler",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "libxml2:libxml2",
   ]
   include_dirs =
       [ "$graphic_2d_root/rosen/test/render_service/render_service/unittest/" ]
@@ -1644,7 +1762,6 @@ ohos_unittest("RSUniHwcVisitorTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src/feature/hdr/rs_colorspace_util.cpp",
     "$graphic_2d_root/rosen/modules/render_service_base/src/pipeline/rs_canvas_render_node.cpp",
     "hwc/rs_uni_hwc_visitor_test.cpp",
-    "mock/mock_matrix.cpp",
   ]
   sanitize = {
     cfi = true
@@ -1653,25 +1770,25 @@ ohos_unittest("RSUniHwcVisitorTest") {
   }
   deps = [
     ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "googletest:gmock_main",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
+    "egl:libEGL",
     "memmgr:memmgrclient",
     "opengles:libGLES",
-    "samgr:samgr_proxy",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "image_framework:image_native",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "eventhandler:libeventhandler",
+    "googletest:gmock_main",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
   include_dirs =
       [ "$graphic_2d_root/rosen/test/render_service/render_service/unittest/" ]
@@ -1680,7 +1797,6 @@ ohos_unittest("RSUniHwcVisitorTest") {
   }
   defines = []
   defines += gpu_defines
-  defines += [ "RS_ENABLE_GPU" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
@@ -1706,17 +1822,17 @@ ohos_unittest("RSSolidLayerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "init:libbegetutil",
-    "samgr:samgr_proxy",
     "drivers_interface_display:display_commontype_idl_headers",
     "graphic_surface:surface",
+    "hilog:libhilog",
+    "hisysevent:libhisysevent",
     "image_framework:image_native",
+    "init:libbegetutil",
     "memmgr:memmgrclient",
+    "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
   ]
   defines = []
   defines += gpu_defines
@@ -1724,6 +1840,47 @@ ohos_unittest("RSSolidLayerTest") {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
   include_dirs = [ "$graphic_2d_root/utils/color_manager/export" ]
+}
+
+## Build RSCanvasDrawingNodeBufferConsumerListenerTest
+ohos_unittest("RSCanvasDrawingNodeBufferConsumerListenerTest") {
+  module_out_path = module_output_path
+  sources = []
+  deps = [ ":rs_test_common" ]
+  include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service/core",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "eventhandler:libeventhandler",
+    "graphic_surface:surface",
+    "hilog:libhilog",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "memmgr:memmgrclient",
+    "skia:skia_canvaskit",
+    "egl:libEGL",
+    "opengles:libGLES",
+  ]
+  defines = []
+  defines += gpu_defines
+  if (defined(use_rosen_drawing) && use_rosen_drawing) {
+    defines += [ "USE_ROSEN_DRAWING" ]
+  }
+  if (defined(use_video_processing_engine) && use_video_processing_engine) {
+    defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
+    external_deps += [
+      "drivers_interface_display:display_commontype_idl_headers",
+      "video_processing_engine:videoprocessingengine",
+    ]
+  }
+  if (rosen_is_ohos && graphic_2d_feature_enable_vulkan && graphic_2d_feature_rs_modifiers_draw_enable) {
+    sources += [
+      "main_thread/rs_canvas_drawing_node_buffer_consumer_listener_test.cpp",
+    ]
+    defines += [ "RS_MODIFIERS_DRAW_ENABLE" ]
+  }
 }
 
 ## Build RSLayerSplitManagerTest
@@ -1737,7 +1894,7 @@ ohos_unittest("RSLayerSplitManagerTest") {
     "$graphic_2d_root/rosen/modules/render_service/core",
     "$graphic_2d_root/rosen/modules/render_service_base/src",
   ]
- 
+
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
@@ -1746,32 +1903,32 @@ ohos_unittest("RSLayerSplitManagerTest") {
   ]
   defines = []
   external_deps = [
-    "samgr:samgr_proxy",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "opengles:libGLES",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",
-    "graphic_surface:surface",
-    "graphic_surface:surface_headers",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "image_framework:image_utils",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "graphic_surface:surface",
+    "graphic_surface:surface_headers",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "samgr:samgr_proxy",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
   ]
   defines += gpu_defines
- 
+
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
       external_deps += [ "sensor:sensor_interface_native" ]
   }
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
- 
+
   cflags = [
     "-Wall",
     "-Werror",
@@ -1782,7 +1939,7 @@ ohos_unittest("RSLayerSplitManagerTest") {
   subsystem_name = "graphic"
   part_name = "graphic_2d"
 }
- 
+
 ## Build RSOpincSplitNodeSelectorTest
 ohos_unittest("RSOpincSplitNodeSelectorTest") {
   module_out_path = module_output_path
@@ -1794,7 +1951,7 @@ ohos_unittest("RSOpincSplitNodeSelectorTest") {
     "$graphic_2d_root/rosen/modules/render_service/core",
     "$graphic_2d_root/rosen/modules/render_service_base/src",
   ]
- 
+
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
@@ -1803,31 +1960,31 @@ ohos_unittest("RSOpincSplitNodeSelectorTest") {
   defines = []
   external_deps = [
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "opengles:libGLES",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",
-    "graphic_surface:surface",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "image_framework:image_native",
     "image_framework:image_utils",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
-    "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "graphic_surface:surface",
     "skia:skia_canvaskit",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "hisysevent:libhisysevent",
+    "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
   defines += gpu_defines
- 
+
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
       external_deps += [ "sensor:sensor_interface_native" ]
   }
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
- 
+
   cflags = [
     "-Wall",
     "-Werror",
@@ -1838,7 +1995,7 @@ ohos_unittest("RSOpincSplitNodeSelectorTest") {
   subsystem_name = "graphic"
   part_name = "graphic_2d"
 }
- 
+
 ## Build RSOpincLayerSplitterPlannerTest
 ohos_unittest("RSOpincLayerSplitterPlannerTest") {
   module_out_path = module_output_path
@@ -1851,25 +2008,24 @@ ohos_unittest("RSOpincLayerSplitterPlannerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "opengles:libGLES",
-    "graphic_surface:surface",
-    "graphic_surface:surface_headers",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
     "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "graphic_surface:surface",
+    "graphic_surface:surface_headers",
     "skia:skia_canvaskit",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "eventhandler:libeventhandler",
+    "libxml2:libxml2",
   ]
   defines = []
   defines += gpu_defines
-  defines += [ "RS_ENABLE_GPU" ]
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }
@@ -1887,20 +2043,20 @@ ohos_unittest("RSOpincLayerSplitterProcessorTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "opengles:libGLES",
     "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
     "samgr:samgr_proxy",
     "skia:skia_canvaskit",
+    "egl:libEGL",
+    "opengles:libGLES",
+    "eventhandler:libeventhandler",
+    "libxml2:libxml2",
   ]
   defines = []
   defines += gpu_defines
@@ -1932,18 +2088,20 @@ ohos_unittest("RSOpincSplitControllerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "init:libbegetutil",
-    "samgr:samgr_proxy",
     "drivers_interface_display:display_commontype_idl_headers",
     "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
     "graphic_surface:surface_headers",
+    "hilog:libhilog",
+    "hisysevent:libhisysevent",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "memmgr:memmgrclient",
+    "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
   ]
   defines = []
   defines += gpu_defines
@@ -1968,21 +2126,21 @@ ohos_unittest("RSLayerSplitSurfaceBufferTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "opengles:libGLES",
     "graphic_surface:surface",
     "graphic_surface:surface_headers",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
     "samgr:samgr_proxy",
+    "egl:libEGL",
+    "opengles:libGLES",
     "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
+    "libxml2:libxml2",
   ]
   defines = []
   defines += gpu_defines
@@ -2003,82 +2161,20 @@ ohos_unittest("RSSplitSurfaceTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "opengles:libGLES",
     "graphic_surface:surface",
-    "graphic_surface:surface_headers",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "image_framework:image_native",
     "init:libbegetutil",
-    "libxml2:libxml2",
     "memmgr:memmgrclient",
     "samgr:samgr_proxy",
-    "skia:skia_canvaskit",
-  ]
-  defines = []
-  defines += gpu_defines
-  if (defined(use_rosen_drawing) && use_rosen_drawing) {
-    defines += [ "USE_ROSEN_DRAWING" ]
-  }
-}
-
-## Build RSCanvasDrawingNodeBufferConsumerListenerTest
-ohos_unittest("RSCanvasDrawingNodeBufferConsumerListenerTest") {
-  module_out_path = module_output_path
-  sources = []
-  deps = [ ":rs_test_common" ]
-  include_dirs = [
-    "$graphic_2d_root/rosen/modules/render_service/core",
-  ]
-  external_deps = [
-    "c_utils:utils",
-    "eventhandler:libeventhandler",
-    "hilog:libhilog",
-    "init:libbegetutil",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "graphic_surface:surface",
-    "image_framework:image_native",
-    "memmgr:memmgrclient",
-    "skia:skia_canvaskit",
-  ]
-  defines = []
-  defines += gpu_defines
-  if (defined(use_rosen_drawing) && use_rosen_drawing) {
-    defines += [ "USE_ROSEN_DRAWING" ]
-  }
-  if (defined(use_video_processing_engine) && use_video_processing_engine) {
-    defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
-    external_deps += [
-      "drivers_interface_display:display_commontype_idl_headers",
-      "video_processing_engine:videoprocessingengine",
-    ]
-  }
-  if (rosen_is_ohos && graphic_2d_feature_enable_vulkan && graphic_2d_feature_rs_modifiers_draw_enable) {
-    sources += [
-      "main_thread/rs_canvas_drawing_node_buffer_consumer_listener_test.cpp",
-    ]
-    defines += [ "RS_MODIFIERS_DRAW_ENABLE" ]
-  }
-}
-
-## Build RSSurfacePermissionTest
-ohos_unittest("RSSurfacePermissionTest") {
-  module_out_path = module_output_path
-  sources = [
-    "main_thread/rs_surface_permission_test.cpp",
-  ]
-  deps = [ ":rs_test_common" ]
-  external_deps = [
-    "eventhandler:libeventhandler",
-    "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",
-    "graphic_surface:surface",
-    "hilog:libhilog",
+    "opengles:libGLES",
+    "graphic_surface:surface_headers",
+    "skia:skia_canvaskit",
+    "eventhandler:libeventhandler",
     "libxml2:libxml2",
   ]
   defines = []
@@ -2090,10 +2186,9 @@ ohos_unittest("RSSurfacePermissionTest") {
 
 ## Build rs_test_common.a
 config("rs_test_common_public_config") {
-  defines = rs_common_define
-  defines += gpu_defines
+  defines = [ "ROSEN_OHOS" ] + gpu_defines
   if (defined(global_parts_info) &&
-    defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
     defines += [ "RES_SCHED_ENABLE" ]
   }
   if (rs_enable_gpu) {
@@ -2103,7 +2198,7 @@ config("rs_test_common_public_config") {
     defines += accessibility_defines
   }
   if (rosen_is_ohos && graphic_2d_feature_enable_vulkan &&
-    graphic_2d_feature_rs_modifiers_draw_enable) {
+      graphic_2d_feature_rs_modifiers_draw_enable) {
     defines += [ "RS_MODIFIERS_DRAW_ENABLE" ]
   }
 
@@ -2129,6 +2224,7 @@ config("rs_test_common_public_config") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
+    "$graphic_2d_root/utils/color_manager/export",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
@@ -2143,20 +2239,19 @@ config("rs_test_common_public_config") {
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/extend_feature_parser",
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/performance_feature_parser",
     "$graphic_2d_root/rosen/modules/render_service/main",
-    "$graphic_2d_root/rosen/modules/render_service/main/render_server",
+    "$graphic_2d_root/rosen/modules/render_service/main/render_process",
     "$graphic_2d_root/rosen/modules/render_service_base/include",
     "$graphic_2d_root/rosen/modules/render_service_base/src",
     "$graphic_2d_root/rosen/modules/render_service_client/core",
     "$graphic_2d_root/rosen/test/include",
-    "$graphic_2d_root/rosen/test/render_service/render_service/unittest",
-    "$graphic_2d_root/utils/socketpair/export",
+    "$graphic_2d_root/rosen/test/render_service/render_service/unittest/",
     "$graphic_2d_root/rosen/modules/render_service/vsync",
-    "$graphic_2d_root/utils/color_manager/export",
     "$graphic_2d_root/utils/log",
     "$graphic_2d_root/utils/sandbox",
     "$graphic_2d_root/utils/socketpair/export",
     "$graphic_2d_root/frameworks/text/interface/export/rosen_text",
     "$graphic_2d_root/interfaces/inner_api/composer",
+    "$graphic_2d_root/rosen/modules/render_service/main/render_server",
   ]
 
   cflags = [
@@ -2178,11 +2273,11 @@ ohos_static_library("rs_test_common") {
 
   deps = [
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
+    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/utils:socketpair",
   ]
 
@@ -2192,32 +2287,28 @@ ohos_static_library("rs_test_common") {
   }
 
   external_deps = [
-    "eventhandler:libeventhandler",
-    "hisysevent:libhisysevent",
-    "samgr:samgr_proxy",
     "egl:libEGL",
     "opengles:libGLES",
     "drivers_interface_display:display_commontype_idl_headers",
-    "graphic_surface:surface",
     "graphic_surface:sync_fence",
+    "graphic_surface:surface",
     "image_framework:image_native",
     "memmgr:memmgrclient",
+    "eventhandler:libeventhandler",
+    "hisysevent:libhisysevent",
     "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
 
   external_deps += [
     "c_utils:utils",
-    "eventhandler:libeventhandler",
     "googletest:gmock_main",
     "googletest:gtest_main",
     "hilog:libhilog",
-    "hisysevent:libhisysevent",
     "hitrace:hitrace_meter",
     "init:libbegetutil",
   ]
-  if (use_memmgr_plugin || use_memmgr) {
-    external_deps += [ "memmgr:memmgrclient" ]
-  }
+
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
   }
@@ -2229,7 +2320,7 @@ ohos_static_library("rs_test_common") {
   }
 
   if (defined(global_parts_info) &&
-    defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
     external_deps += [ "resource_schedule_service:ressched_client" ]
     defines += [ "RES_SCHED_ENABLE" ]
   }

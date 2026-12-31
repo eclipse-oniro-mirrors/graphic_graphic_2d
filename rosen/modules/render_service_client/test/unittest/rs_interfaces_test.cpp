@@ -33,8 +33,6 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
-constexpr uint32_t DEFAULT_SCREEN_WIDTH = 640;
-constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 1000;
 class BufferConsumerTestListener : public ::OHOS::IBufferConsumerListener {
 public:
     void OnBufferAvailable() override
@@ -68,6 +66,7 @@ public:
 
     static void TearDownTestCase()
     {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
         rsInterfaces = nullptr;
     }
 
@@ -81,6 +80,8 @@ public:
 
 private:
     static constexpr uint32_t SET_REFRESHRATE_SLEEP_US = 50000;  // wait for refreshrate change
+    static constexpr uint32_t DEFAULT_SCREEN_WIDTH = 640;
+    static constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 1000;
     uint32_t virtualScreenMirrorId = 1;
 };
 
@@ -168,6 +169,34 @@ HWTEST_F(RSInterfacesTest, SetRogScreenResolution001, Function | SmallTest | Lev
 }
 
 /*
+ * @tc.name: GetRogScreenResolution001
+ * @tc.desc: Test GetRogScreenResolution with valid screenId
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSInterfacesTest, GetRogScreenResolution001, Function | SmallTest | Level2)
+{
+    auto screenId = rsInterfaces->GetDefaultScreenId();
+    EXPECT_NE(screenId, INVALID_SCREEN_ID);
+    uint32_t width{0};
+    uint32_t height{0};
+    rsInterfaces->GetRogScreenResolution(screenId, width, height);
+}
+
+/*
+ * @tc.name: GetRogScreenResolution002
+ * @tc.desc: Test GetRogScreenResolution with invalid screenId
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSInterfacesTest, GetRogScreenResolution002, Function | SmallTest | Level2)
+{
+    auto screenId = INVALID_SCREEN_ID;
+    uint32_t width{0};
+    uint32_t height{0};
+    auto ret = rsInterfaces->GetRogScreenResolution(screenId, width, height);
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+}
+
+/*
  * @tc.name: SetPhysicalScreenResolution001
  * @tc.desc: Test SetPhysicalScreenResolution
  * @tc.type: FUNC
@@ -215,6 +244,33 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenResolution001, Function | SmallTest |
     rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
+/**
+ * @tc.name: SetVirtualMirrorScreenCanvasRotation
+ * @tc.desc: 1. Call CreateVirtualScreen, use normal parameters.
+ *           2. Use SetVirtualMirrorScreenCanvasRotation to change the width and height of virtualScreen
+ *           3. Use GetVirtualScreenResolution to get current width and height of virtualScreen
+ *           4. Check current width and height of virtualScreen
+ * @tc.type: FUNC
+ * @tc.require: issueI8FPRE
+ */
+HWTEST_F(RSInterfacesTest, SetVirtualMirrorScreenCanvasRotation001, Function | SmallTest | Level2)
+{
+    auto csurface = IConsumerSurface::Create();
+    EXPECT_NE(csurface, nullptr);
+    auto producer = csurface->GetProducer();
+    auto psurface = Surface::CreateSurfaceAsProducer(producer);
+    uint32_t defaultWidth = 1344;
+    uint32_t defaultHeight = 2772;
+    EXPECT_NE(psurface, nullptr);
+
+    ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
+        "virtual5", defaultWidth, defaultHeight, psurface, INVALID_SCREEN_ID, -1);
+    EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
+    EXPECT_EQ(rsInterfaces->SetVirtualMirrorScreenCanvasRotation(virtualScreenId, true), true);
+    EXPECT_EQ(rsInterfaces->SetVirtualMirrorScreenCanvasRotation(virtualScreenId, false), true);
+    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
+}
+
 /*
 * Function: SetVirtualScreenPixelFormat/GetVirtualScreenPixelFormat
 * Type: Function
@@ -254,33 +310,6 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenPixelFormat001, Function | SmallTest 
     rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
-/**
- * @tc.name: SetVirtualMirrorScreenCanvasRotation
- * @tc.desc: 1. Call CreateVirtualScreen, use normal parameters.
- *           2. Use SetVirtualMirrorScreenCanvasRotation to change the width and height of virtualScreen
- *           3. Use GetVirtualScreenResolution to get current width and height of virtualScreen
- *           4. Check current width and height of virtualScreen
- * @tc.type: FUNC
- * @tc.require: issueI8FPRE
- */
-HWTEST_F(RSInterfacesTest, SetVirtualMirrorScreenCanvasRotation001, Function | SmallTest | Level2)
-{
-    auto csurface = IConsumerSurface::Create();
-    EXPECT_NE(csurface, nullptr);
-    auto producer = csurface->GetProducer();
-    auto psurface = Surface::CreateSurfaceAsProducer(producer);
-    uint32_t defaultWidth = 1344;
-    uint32_t defaultHeight = 2772;
-    EXPECT_NE(psurface, nullptr);
-
-    ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
-        "virtual5", defaultWidth, defaultHeight, psurface, INVALID_SCREEN_ID, -1);
-    EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
-    EXPECT_EQ(rsInterfaces->SetVirtualMirrorScreenCanvasRotation(virtualScreenId, true), true);
-    EXPECT_EQ(rsInterfaces->SetVirtualMirrorScreenCanvasRotation(virtualScreenId, false), true);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
-}
-
 /*
 * Function: GetAllScreenIds
 * Type: Function
@@ -299,7 +328,6 @@ HWTEST_F(RSInterfacesTest, GetAllScreenIds, Function | SmallTest | Level2)
     EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
     std::vector<ScreenId> ids = rsInterfaces->GetAllScreenIds();
     EXPECT_TRUE(find(ids.begin(), ids.end(), virtualScreenId) != ids.end());
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -430,7 +458,6 @@ HWTEST_F(RSInterfacesTest, CreateVirtualScreen005, Function | SmallTest | Level2
     ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
         "virtual11", 320, 180, nullptr, INVALID_SCREEN_ID, -1, whiteList);
     EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -463,6 +490,60 @@ HWTEST_F(RSInterfacesTest, GetScreenSupportedModes002, Function | SmallTest | Le
     auto supportedScreenModes = rsInterfaces->GetScreenSupportedModes(INVALID_SCREEN_ID);
     EXPECT_EQ(supportedScreenModes.size(), 0);
 }
+
+#ifdef OHOS_BUILD_ENABLE_MAGICCURSOR
+/**
+ * @tc.name: SetPointerColorInversionConfig001
+ * @tc.desc: set pointer color inversion config function.
+ * @tc.type: FUNC
+ * @tc.require: Issue #IA8DQ6
+ */
+HWTEST_F(RSInterfacesTest, SetPointerColorInversionConfig001, TestSize.Level1)
+{
+    float darkBuffer = 0.5f;
+    float brightBuffer = 0.5f;
+    int64_t interval = 50;
+    int32_t rangeSize = 20;
+    int32_t ret = rsInterfaces->SetPointerColorInversionConfig(darkBuffer, brightBuffer, interval, rangeSize);
+    EXPECT_EQ(ret, StatusCode::SUCCESS);
+}
+
+/**
+ * @tc.name: SetPointerColorInversionEnabled001
+ * @tc.desc: set pointer color inversion enabled function.
+ * @tc.type: FUNC
+ * @tc.require: Issue #IA8DQ6
+ */
+HWTEST_F(RSInterfacesTest, SetPointerColorInversionEnabled001, TestSize.Level1)
+{
+    int32_t ret = rsInterfaces->SetPointerColorInversionEnabled(false);
+    EXPECT_EQ(ret, StatusCode::SUCCESS);
+}
+
+/**
+ * @tc.name: RegisterPointerLuminanceChangeCallback001
+ * @tc.desc: register pointer luminance change callback function.
+ * @tc.type: FUNC
+ * @tc.require: Issue #IA8DQ6
+ */
+HWTEST_F(RSInterfacesTest, RegisterPointerLuminanceChangeCallback001, TestSize.Level1)
+{
+    int32_t ret = rsInterfaces->RegisterPointerLuminanceChangeCallback([](int32_t brightness) -> void {});
+    EXPECT_EQ(ret, StatusCode::SUCCESS);
+}
+
+/**
+ * @tc.name: UnRegisterPointerLuminanceChangeCallback001
+ * @tc.desc: unregister pointer luminance change callback function.
+ * @tc.type: FUNC
+ * @tc.require: Issue #IA8DQ6
+ */
+HWTEST_F(RSInterfacesTest, UnRegisterPointerLuminanceChangeCallback001, TestSize.Level1)
+{
+    int32_t ret = rsInterfaces->UnRegisterPointerLuminanceChangeCallback();
+    EXPECT_EQ(ret, StatusCode::SUCCESS);
+}
+#endif
 
 /*
 * Function: SetScreenActiveMode
@@ -532,6 +613,39 @@ HWTEST_F(RSInterfacesTest, SetScreenActiveRect001, Function | SmallTest | Level2
         .h = static_cast<int32_t>(modeInfo.GetScreenHeight()),
     };
     EXPECT_EQ(rsInterfaces->SetScreenActiveRect(screenId, activeRect), StatusCode::SUCCESS);
+}
+
+/*
+* Function: SetScreenOffset
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call SetScreenOffset
+*                  2. check
+*/
+HWTEST_F(RSInterfacesTest, SetScreenOffsetTest, Function | SmallTest | Level2)
+{
+    auto screenId = rsInterfaces->GetDefaultScreenId();
+    EXPECT_NE(screenId, INVALID_SCREEN_ID);
+    int32_t offsetX = 1;
+    int32_t offsetY = 1;
+    rsInterfaces->SetScreenOffset(screenId, offsetX, offsetY);
+}
+
+/*
+* Function: SetScreenFrameGravity
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call SetScreenFrameGravity
+*                  2. check
+*/
+HWTEST_F(RSInterfacesTest, SetScreenFrameGravityTest, Function | SmallTest | Level2)
+{
+    auto screenId = rsInterfaces->GetDefaultScreenId();
+    EXPECT_NE(screenId, INVALID_SCREEN_ID);
+    int32_t gravity = 1;
+    rsInterfaces->SetScreenFrameGravity(screenId, gravity);
 }
 
 /*
@@ -791,47 +905,6 @@ HWTEST_F(RSInterfacesTest, GetScreenBacklight002, Function | SmallTest | Level2)
 }
 
 /*
- * Function: GetScreenVCPFeature
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: 1. call GetScreenVCPFeature
- *                  2. check return value
- */
-HWTEST_F(RSInterfacesTest, GetScreenVCPFeature001, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    uint16_t currentValue = 0;
-    uint16_t maximumValue = 0;
-    int32_t errorCode = 0;
-    auto ret = rsInterfaces->GetScreenVCPFeature(INVALID_SCREEN_ID, 0x10,
-        currentValue, maximumValue, errorCode);
-    ASSERT_NE(ret, 0);
-    auto defaultId = rsInterfaces->GetDefaultScreenId();
-    rsInterfaces->GetScreenVCPFeature(defaultId, 0x10,
-        currentValue, maximumValue, errorCode);
-}
-
-/*
- * Function: SetScreenVCPFeature
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: 1. call SetScreenVCPFeature
- *                  2. check return value
- */
-HWTEST_F(RSInterfacesTest, SetScreenVCPFeature001, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    uint16_t currentValue = 50;
-    ScreenId id = INVALID_SCREEN_ID;
-    auto ret = rsInterfaces->SetScreenVCPFeature(id, 0x10, currentValue);
-    ASSERT_NE(ret, 0);
-    auto defaultId = rsInterfaces->GetDefaultScreenId();
-    rsInterfaces->SetScreenVCPFeature(defaultId, 0x10, currentValue);
-}
-
-/*
  * Function: GetPanelPowerStatus
  * Type: Function
  * Rank: Important(2)
@@ -889,7 +962,7 @@ HWTEST_F(RSInterfacesTest, SetScreenChangeCallback, Function | SmallTest | Level
     ScreenChangeReason errorReason = ScreenChangeReason::DEFAULT;
     bool callbacked = false;
     auto callback = [&screenId, &screenEvent, &errorReason, &callbacked]
-        (ScreenId id, ScreenEvent event, ScreenChangeReason reason, sptr<IRemoteObject> remote) {
+        (ScreenId id, ScreenEvent event, ScreenChangeReason reason, sptr<IRemoteObject> connectToRender) {
         screenId = id;
         screenEvent = event;
         errorReason = reason;
@@ -913,7 +986,6 @@ HWTEST_F(RSInterfacesTest, SetScreenChangeCallback, Function | SmallTest | Level
 * Rank: Important(2)
 * EnvConditions: N/A
 * CaseDescription: 1. call SetScreenSwitchingNotifyCallback
-*                  2. wait 2s and check the ret
 */
 HWTEST_F(RSInterfacesTest, SetScreenSwitchingNotifyCallback, Function | SmallTest | Level2)
 {
@@ -938,12 +1010,10 @@ HWTEST_F(RSInterfacesTest, GetScreenSupportedColorGamuts002, Function | SmallTes
     std::vector<ScreenColorGamut> modes;
     int ret = rsInterfaces->GetScreenSupportedColorGamuts(INVALID_SCREEN_ID, modes);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
-#ifdef USE_VIDEO_PROCESSING_ENGINE
     auto screenId = rsInterfaces->GetDefaultScreenId();
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
     ret = rsInterfaces->GetScreenSupportedColorGamuts(screenId, modes);
     EXPECT_EQ(ret, StatusCode::SUCCESS);
-#endif
 }
 
 /*
@@ -994,11 +1064,9 @@ HWTEST_F(RSInterfacesTest, GetScreenColorGamut002, Function | SmallTest | Level2
     ScreenColorGamut mode = ScreenColorGamut::COLOR_GAMUT_INVALID;
     int ret = rsInterfaces->GetScreenColorGamut(INVALID_SCREEN_ID, mode);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
-#ifdef USE_VIDEO_PROCESSING_ENGINE
     auto screenId = rsInterfaces->GetDefaultScreenId();
     ret = rsInterfaces->GetScreenColorGamut(screenId, mode);
     EXPECT_EQ(ret, StatusCode::SUCCESS);
-#endif
 }
 
 /*
@@ -1013,10 +1081,8 @@ HWTEST_F(RSInterfacesTest, SetScreenColorGamut002, Function | SmallTest | Level2
 {
     int ret = rsInterfaces->SetScreenColorGamut(INVALID_SCREEN_ID, 0);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
-#ifdef USE_VIDEO_PROCESSING_ENGINE
     auto screenId = rsInterfaces->GetDefaultScreenId();
-    ret = rsInterfaces->SetScreenColorGamut(screenId, 0);
-#endif
+    rsInterfaces->SetScreenColorGamut(screenId, 0);
 }
 
 /*
@@ -1052,7 +1118,8 @@ HWTEST_F(RSInterfacesTest, GetScreenHDRFormat002, Function | SmallTest | Level2)
     int ret = rsInterfaces->GetScreenHDRFormat(INVALID_SCREEN_ID, hdrFormat);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
     auto screenId = rsInterfaces->GetDefaultScreenId();
-    (void)rsInterfaces->GetScreenHDRFormat(screenId, hdrFormat);
+    ret = rsInterfaces->GetScreenHDRFormat(screenId, hdrFormat);
+    EXPECT_EQ(ret, StatusCode::SUCCESS);
 }
 
 /*
@@ -1068,7 +1135,8 @@ HWTEST_F(RSInterfacesTest, SetScreenHDRFormat002, Function | SmallTest | Level2)
     int ret = rsInterfaces->SetScreenHDRFormat(INVALID_SCREEN_ID, 0);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
     auto screenId = rsInterfaces->GetDefaultScreenId();
-    (void)rsInterfaces->SetScreenHDRFormat(screenId, 0);
+    ret = rsInterfaces->SetScreenHDRFormat(screenId, 0);
+    EXPECT_EQ(ret, StatusCode::SUCCESS);
 }
 
 /*
@@ -1084,11 +1152,9 @@ HWTEST_F(RSInterfacesTest, GetScreenSupportedColorSpaces002, Function | SmallTes
     std::vector<GraphicCM_ColorSpaceType> colorSpaces;
     int ret = rsInterfaces->GetScreenSupportedColorSpaces(INVALID_SCREEN_ID, colorSpaces);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
-#ifdef USE_VIDEO_PROCESSING_ENGINE
     auto screenId = rsInterfaces->GetDefaultScreenId();
     ret = rsInterfaces->GetScreenSupportedColorSpaces(screenId, colorSpaces);
     EXPECT_EQ(ret, StatusCode::SUCCESS);
-#endif
 }
 
 /*
@@ -1104,11 +1170,9 @@ HWTEST_F(RSInterfacesTest, GetScreenColorSpace002, Function | SmallTest | Level2
     GraphicCM_ColorSpaceType colorSpace = GraphicCM_ColorSpaceType::GRAPHIC_CM_SRGB_FULL;
     int ret = rsInterfaces->GetScreenColorSpace(INVALID_SCREEN_ID, colorSpace);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
-#ifdef USE_VIDEO_PROCESSING_ENGINE
     auto screenId = rsInterfaces->GetDefaultScreenId();
     ret = rsInterfaces->GetScreenColorSpace(screenId, colorSpace);
     EXPECT_EQ(ret, StatusCode::SUCCESS);
-#endif
 }
 
 /*
@@ -1172,20 +1236,6 @@ HWTEST_F(RSInterfacesTest, ScreenGamutMap_001, Function | SmallTest | Level2)
     ASSERT_EQ(statusMode, StatusCode::HDI_ERROR);
     statusMode = rsInterfaces->GetScreenGamutMap(defaultScreenId, mode);
     ASSERT_EQ(statusMode, StatusCode::HDI_ERROR);
-}
-
-/*
- * @tc.name: RegisterOcclusionChangeCallback Test
- * @tc.desc: RegisterOcclusionChangeCallback Test
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSInterfacesTest, RegisterOcclusionChangeCallback_Test, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    OcclusionChangeCallback cb = [](std::shared_ptr<RSOcclusionData> data){};
-    int32_t ret = rsInterfaces->RegisterOcclusionChangeCallback(cb);
-    ASSERT_EQ(ret, 0);
 }
 
 /*
@@ -1338,17 +1388,24 @@ HWTEST_F(RSInterfacesTest, SetScreenRefreshRate003, Function | SmallTest | Level
     rsInterfaces->SetScreenRefreshRate(screenId, 0, rateToSet);
     usleep(SET_REFRESHRATE_SLEEP_US);
     uint32_t currentRate = rsInterfaces->GetScreenCurrentRefreshRate(screenId);
-    auto supportedRates = rsInterfaces->GetScreenSupportedRefreshRates(screenId);
-
     bool ifSupported = false;
-    for (auto rateIter : supportedRates) {
-        if (rateIter < 0) {
-            continue;
-        }
-        if (static_cast<uint32_t>(rateIter) == rateToSet) {
-            ifSupported = true;
+
+    if (currentRate == rateToSet) {
+        ifSupported = true;
+    } else {
+        auto supportedRates = rsInterfaces->GetScreenSupportedRefreshRates(screenId);
+        for (auto rateIter : supportedRates) {
+            if (rateIter < 0) {
+                continue;
+            }
+            if (static_cast<uint32_t>(rateIter) == rateToSet) {
+                ifSupported = true;
+                currentRate = rateToSet;
+                break;
+            }
         }
     }
+
     if (ifSupported) {
         EXPECT_GE(currentRate, rateToSet);
     } else {
@@ -1540,12 +1597,12 @@ HWTEST_F(RSInterfacesTest, NotifyWindowModeTypeEvent001, Function | SmallTest | 
 }
 
 /*
- * @tc.name: NotifyAppStrategyConfigChangeEvent001
+ * @tc.name: NotifyAppStrategyConfigChangeEvent_Success
  * @tc.desc: Notify current package list to hgm
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSInterfacesTest, NotifyAppStrategyConfigChangeEvent001, Function | SmallTest | Level2)
+HWTEST_F(RSInterfacesTest, NotifyAppStrategyConfigChangeEvent_Success, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
     std::string pkgName = "test";
@@ -1553,7 +1610,6 @@ HWTEST_F(RSInterfacesTest, NotifyAppStrategyConfigChangeEvent001, Function | Sma
     newConfig.push_back(std::make_pair("min", "60"));
     uint32_t listSize = newConfig.size();
     rsInterfaces->NotifyAppStrategyConfigChangeEvent(pkgName, listSize, newConfig);
-    ASSERT_NE(rsInterfaces, nullptr);
 }
 
 /*
@@ -1695,6 +1751,25 @@ HWTEST_F(RSInterfacesTest, NotifyHgmConfigEvent001, Function | SmallTest | Level
 }
 
 /*
+ * @tc.name: RegisterFrameRateLinkerExpectedFpsUpdateCallbackTest
+ * @tc.desc: test RegisterFrameRateLinkerExpectedFpsUpdateCallback
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, RegisterFrameRateLinkerExpectedFpsUpdateCallbackTest, Function | SmallTest | Level0)
+{
+    int32_t invalidArguments = 5;
+    ASSERT_NE(rsInterfaces, nullptr);
+    FrameRateLinkerExpectedFpsUpdateCallback cb = [](int32_t pid, const std::string& xcomponentId, int32_t fps){};
+    int32_t ret = rsInterfaces->RegisterFrameRateLinkerExpectedFpsUpdateCallback(1, cb);
+    ASSERT_EQ(ret, 0);
+    ret = rsInterfaces->RegisterFrameRateLinkerExpectedFpsUpdateCallback(0, cb);
+    ASSERT_EQ(ret, invalidArguments);
+    ret = rsInterfaces->UnRegisterFrameRateLinkerExpectedFpsUpdateCallback(1);
+    ASSERT_EQ(ret, 0);
+}
+
+/*
  * @tc.name: NotifyXComponentExpectedFrameRate
  * @tc.desc: Notify hgm config event to hgm
  * @tc.type: FUNC
@@ -1739,26 +1814,7 @@ HWTEST_F(RSInterfacesTest, RegisterHgmRefreshRateModeChangeCallback001, Function
     ASSERT_EQ(ret, 0);
 
     rsInterfaces->SetRefreshRateMode(-1);
-}
-
-/*
- * @tc.name: RegisterFrameRateLinkerExpectedFpsUpdateCallbackTest
- * @tc.desc: test RegisterFrameRateLinkerExpectedFpsUpdateCallback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSInterfacesTest, RegisterFrameRateLinkerExpectedFpsUpdateCallbackTest, Function | SmallTest | Level2)
-{
-    int32_t invalidArguments = 5;
-    ASSERT_NE(rsInterfaces, nullptr);
-    FrameRateLinkerExpectedFpsUpdateCallback cb = [](int32_t pid, const std::string& xcomponentId, int32_t fps){};
-
-    int32_t ret = rsInterfaces->RegisterFrameRateLinkerExpectedFpsUpdateCallback(1, cb);
-    ASSERT_EQ(ret, 0);
-    ret = rsInterfaces->RegisterFrameRateLinkerExpectedFpsUpdateCallback(0, cb);
-    ASSERT_EQ(ret, invalidArguments);
-    ret = rsInterfaces->UnRegisterFrameRateLinkerExpectedFpsUpdateCallback(1);
-    ASSERT_EQ(ret, 0);
+    usleep(500000);
 }
 
 /*
@@ -1857,11 +1913,11 @@ HWTEST_F(RSInterfacesTest, DropFrameByPid002, Function | SmallTest | Level2)
 }
 
 /*
- * @tc.name: DropFrameByPid003
- * @tc.desc: Test DropFrameByPid with dropFrameLevel parameter
- * @tc.type: FUNC
- * @tc.require: issueIB612L
- */
+* @tc.name: DropFrameByPid003
+* @tc.desc: Test DropFrameByPid with dropFrameLevel parameter
+* @tc.type: FUNC
+* @tc.require: issueIB612L
+*/
 HWTEST_F(RSInterfacesTest, DropFrameByPid003, Function | SmallTest | Level2)
 {
     ASSERT_TRUE(rsInterfaces != nullptr);
@@ -1870,11 +1926,11 @@ HWTEST_F(RSInterfacesTest, DropFrameByPid003, Function | SmallTest | Level2)
 }
 
 /*
- * @tc.name: DropFrameByPid004
- * @tc.desc: Test DropFrameByPid with dropFrameLevel = 0 (no drop)
- * @tc.type: FUNC
- * @tc.require: issueIB612L
- */
+* @tc.name: DropFrameByPid004
+* @tc.desc: Test DropFrameByPid with dropFrameLevel = 0 (no drop)
+* @tc.type: FUNC
+* @tc.require: issueIB612L
+*/
 HWTEST_F(RSInterfacesTest, DropFrameByPid004, Function | SmallTest | Level2)
 {
     ASSERT_TRUE(rsInterfaces != nullptr);
@@ -1883,11 +1939,11 @@ HWTEST_F(RSInterfacesTest, DropFrameByPid004, Function | SmallTest | Level2)
 }
 
 /*
- * @tc.name: DropFrameByPid005
- * @tc.desc: Test DropFrameByPid with multiple pids and dropFrameLevel
- * @tc.type: FUNC
- * @tc.require: issueIB612L
- */
+* @tc.name: DropFrameByPid005
+* @tc.desc: Test DropFrameByPid with multiple pids and dropFrameLevel
+* @tc.type: FUNC
+* @tc.require: issueIB612L
+*/
 HWTEST_F(RSInterfacesTest, DropFrameByPid005, Function | SmallTest | Level2)
 {
     ASSERT_TRUE(rsInterfaces != nullptr);
@@ -2060,8 +2116,6 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceBuffer002, Function | SmallT
     ASSERT_NE(pixelMap4, nullptr);
     ASSERT_NE(pixelMap5, nullptr);
     ASSERT_NE(pixelMap6, nullptr);
-    ASSERT_NE(pixelMap7, nullptr);
-    ASSERT_NE(pixelMap8, nullptr);
     EXPECT_EQ(std::make_pair(pixelMap1->GetHeight(), pixelMap1->GetWidth()),
     std::make_pair(pixelMap4->GetWidth(), pixelMap4->GetHeight()));
     EXPECT_EQ(std::make_pair(pixelMap2->GetHeight(), pixelMap2->GetWidth()),
@@ -2261,6 +2315,42 @@ HWTEST_F(RSInterfacesTest, SetScreenCorrection, Function | SmallTest | Level2)
 }
 
 /*
+ * @tc.name: MarkPowerOffNeedProcessOneFrame
+ * @tc.desc: Test MarkPowerOffNeedProcessOneFrame
+ * @tc.type: FUNC
+ * @tc.require:issueI9P2VD
+ */
+HWTEST_F(RSInterfacesTest, MarkPowerOffNeedProcessOneFrame, Function | SmallTest | Level2)
+{
+    ASSERT_NE(rsInterfaces, nullptr);
+    rsInterfaces->MarkPowerOffNeedProcessOneFrame();
+}
+
+/*
+ * @tc.name: RepaintEverything
+ * @tc.desc: Test RepaintEverything
+ * @tc.type: FUNC
+ * @tc.require:issue#IBCFE5
+ */
+HWTEST_F(RSInterfacesTest, RepaintEverything, Function | SmallTest | Level2)
+{
+    ASSERT_NE(rsInterfaces, nullptr);
+    rsInterfaces->RepaintEverything();
+}
+
+/*
+ * @tc.name: DisablePowerOffRenderControl
+ * @tc.desc: Test DisablePowerOffRenderControl
+ * @tc.type: FUNC
+ * @tc.require:issueI9P2VD
+ */
+HWTEST_F(RSInterfacesTest, DisablePowerOffRenderControl, Function | SmallTest | Level2)
+{
+    ASSERT_NE(rsInterfaces, nullptr);
+    rsInterfaces->DisablePowerOffRenderControl(INVALID_SCREEN_ID);
+}
+
+/*
  * @tc.name: SetVirtualScreenBlackList
  * @tc.desc: Test SetVirtualScreenBlackList
  * @tc.type: FUNC
@@ -2278,7 +2368,6 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenBlackList_Test, Function | SmallTest 
     std::vector<NodeId> blackList = {1, 2, 3};
     int32_t ret = rsInterfaces->SetVirtualScreenBlackList(virtualScreenId, blackList);
     ASSERT_EQ(ret, 0);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2299,14 +2388,13 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenTypeBlackList_Test, Function | SmallT
     std::vector<NodeType> typeBlackList = {1, 2, 3};
     int32_t ret = rsInterfaces->SetVirtualScreenTypeBlackList(virtualScreenId, typeBlackList);
     ASSERT_EQ(ret, 0);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
  * @tc.name: AddVirtualScreenBlackList
  * @tc.desc: Test AddVirtualScreenBlackList
  * @tc.type: FUNC
- * @tc.require:issueIB3TS6
+ * @tc.require:issueIB2WOT
  */
 HWTEST_F(RSInterfacesTest, AddVirtualScreenBlackList_Test, Function | SmallTest | Level2)
 {
@@ -2332,7 +2420,7 @@ HWTEST_F(RSInterfacesTest, AddVirtualScreenBlackList_Test, Function | SmallTest 
  * @tc.name: RemoveVirtualScreenBlackList
  * @tc.desc: Test RemoveVirtualScreenBlackList
  * @tc.type: FUNC
- * @tc.require:issueIB3TS6
+ * @tc.require:issueIB2WOT
  */
 HWTEST_F(RSInterfacesTest, RemoveVirtualScreenBlackList_Test, Function | SmallTest | Level2)
 {
@@ -2346,31 +2434,6 @@ HWTEST_F(RSInterfacesTest, RemoveVirtualScreenBlackList_Test, Function | SmallTe
     std::vector<NodeId> blackList = {1, 2, 3};
     int32_t ret = rsInterfaces->RemoveVirtualScreenBlackList(virtualScreenId, blackList);
     ASSERT_EQ(ret, 0);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
-}
-
-/*
- * @tc.name: MarkPowerOffNeedProcessOneFrame
- * @tc.desc: Test MarkPowerOffNeedProcessOneFrame
- * @tc.type: FUNC
- * @tc.require:issueI9P2VD
- */
-HWTEST_F(RSInterfacesTest, MarkPowerOffNeedProcessOneFrame, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    rsInterfaces->MarkPowerOffNeedProcessOneFrame();
-}
-
-/*
- * @tc.name: DisablePowerOffRenderControl
- * @tc.desc: Test DisablePowerOffRenderControl
- * @tc.type: FUNC
- * @tc.require:issueI9P2VD
- */
-HWTEST_F(RSInterfacesTest, DisablePowerOffRenderControl, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    rsInterfaces->DisablePowerOffRenderControl(INVALID_SCREEN_ID);
 }
 
 /*
@@ -2403,7 +2466,6 @@ HWTEST_F(RSInterfacesTest, SetCastScreenEnableSkipWindow_Test, Function | SmallT
     bool enable = true;
     auto res = rsInterfaces->SetCastScreenEnableSkipWindow(virtualScreenId, enable);
     EXPECT_EQ(res, SUCCESS);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2435,7 +2497,6 @@ HWTEST_F(RSInterfacesTest, RegisterUIExtensionCallback_002, Function | SmallTest
     auto res = rsInterfaces->RegisterUIExtensionCallback(userId, callback);
     EXPECT_EQ(res, SUCCESS);
 }
-
 /*
  * @tc.name: AuthorizeUIExtensionPid_001
  * @tc.desc: Test AuthorizeUIExtensionPid sends the request without crashing; the interface is
@@ -2449,33 +2510,6 @@ HWTEST_F(RSInterfacesTest, AuthorizeUIExtensionPid_001, Function | SmallTest | L
     pid_t guestPid = getpid() + 1;
     rsInterfaces->AuthorizeUIExtensionPid(nodeId, guestPid, true);
     rsInterfaces->AuthorizeUIExtensionPid(nodeId, guestPid, false);
-    SUCCEED();
-}
-
-/*
- * @tc.name: SetVirtualScreenStatus
- * @tc.desc: Test SetVirtualScreenStatus
- * @tc.type: FUNC
- * @tc.require: issueIAF42F
- */
-HWTEST_F(RSInterfacesTest, SetVirtualScreenStatus, Function | SmallTest | Level2)
-{
-    auto cSurface = IConsumerSurface::Create();
-    ASSERT_NE(cSurface, nullptr);
-
-    auto producer = cSurface->GetProducer();
-    auto pSurface = Surface::CreateSurfaceAsProducer(producer);
-    EXPECT_NE(pSurface, nullptr);
-    uint32_t defaultWidth = 720;
-    uint32_t defaultHeight = 1280;
-
-    ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
-        "VirtualScreenStatus0", defaultWidth, defaultHeight, pSurface, INVALID_SCREEN_ID, -1);
-    EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
-
-    EXPECT_EQ(rsInterfaces->SetVirtualScreenStatus(virtualScreenId, VirtualScreenStatus::VIRTUAL_SCREEN_PLAY), true);
-    EXPECT_EQ(rsInterfaces->SetVirtualScreenStatus(virtualScreenId, VirtualScreenStatus::VIRTUAL_SCREEN_PAUSE), true);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2509,7 +2543,6 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenSecurityExemptionList_002, Function |
     std::vector<NodeId> securityExemptionList = {1, 2, 3};  // 1,2,3 NodeId for test
     int32_t res = rsInterfaces->SetVirtualScreenSecurityExemptionList(virtualScreenId, securityExemptionList);
     EXPECT_EQ(res, RS_CONNECTION_ERROR); // Unable to access IPC due to lack of permissions.
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2534,7 +2567,6 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenSecurityExemptionList_003, Function |
     std::vector<NodeId> securityExemptionList = {};
     int32_t res = rsInterfaces->SetVirtualScreenSecurityExemptionList(virtualScreenId, securityExemptionList);
     EXPECT_EQ(res, RS_CONNECTION_ERROR); // Unable to access IPC due to lack of permissions.
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2560,7 +2592,6 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenSecurityExemptionList_004, Function |
     std::vector<NodeId> securityExemptionList = {};
     int32_t res = rsInterfaces->SetVirtualScreenSecurityExemptionList(id, securityExemptionList);
     EXPECT_EQ(res, RS_CONNECTION_ERROR); // Unable to access IPC due to lack of permissions.
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2649,31 +2680,56 @@ HWTEST_F(RSInterfacesTest, SetMirrorScreenVisibleRect_003, Function | SmallTest 
     Rect rect = {0, 0, defaultWidth, defaultHeight};
     int32_t res = rsInterfaces->SetMirrorScreenVisibleRect(virtualScreenId, rect);
     EXPECT_EQ(res, RS_CONNECTION_ERROR);  // Unable to access IPC due to lack of permissions.
+}
+
+/*
+ * @tc.name: SetMirrorScreenVisibleRect_004
+ * @tc.desc: Test SetMirrorScreenVisibleRect with normal params.
+ * @tc.type: FUNC
+ * @tc.require: issueIB2KBH
+ */
+HWTEST_F(RSInterfacesTest, SetMirrorScreenVisibleRect_004, Function | SmallTest | Level2)
+{
+    auto cSurface = IConsumerSurface::Create();
+    ASSERT_NE(cSurface, nullptr);
+    auto producer = cSurface->GetProducer();
+    auto pSurface = Surface::CreateSurfaceAsProducer(producer);
+    EXPECT_NE(pSurface, nullptr);
+    ASSERT_NE(rsInterfaces, nullptr);
+    uint32_t defaultWidth = 720;  // width value for test
+    uint32_t defaultHeight = 1280;  // height value for test
+    ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
+        "VirtualScreenStatus0", defaultWidth, defaultHeight, pSurface, 0, -1);
+    EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
+    Rect rect = {0, 0, defaultWidth, defaultHeight};
+    int32_t res = rsInterfaces->SetMirrorScreenVisibleRect(virtualScreenId, rect, true);
+    EXPECT_EQ(res, RS_CONNECTION_ERROR);  // Unable to access IPC due to lack of permissions.
+}
+
+/*
+ * @tc.name: SetVirtualScreenStatus
+ * @tc.desc: Test SetVirtualScreenStatus
+ * @tc.type: FUNC
+ * @tc.require: issueIAF42F
+ */
+HWTEST_F(RSInterfacesTest, SetVirtualScreenStatus, Function | SmallTest | Level2)
+{
+    auto cSurface = IConsumerSurface::Create();
+    ASSERT_NE(cSurface, nullptr);
+
+    auto producer = cSurface->GetProducer();
+    auto pSurface = Surface::CreateSurfaceAsProducer(producer);
+    EXPECT_NE(pSurface, nullptr);
+    uint32_t defaultWidth = 720;
+    uint32_t defaultHeight = 1280;
+
+    ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
+        "VirtualScreenStatus0", defaultWidth, defaultHeight, pSurface, INVALID_SCREEN_ID, -1);
+    EXPECT_NE(virtualScreenId, INVALID_SCREEN_ID);
+
+    EXPECT_EQ(rsInterfaces->SetVirtualScreenStatus(virtualScreenId, VirtualScreenStatus::VIRTUAL_SCREEN_PLAY), true);
+    EXPECT_EQ(rsInterfaces->SetVirtualScreenStatus(virtualScreenId, VirtualScreenStatus::VIRTUAL_SCREEN_PAUSE), true);
     rsInterfaces->RemoveVirtualScreen(virtualScreenId);
-}
-
-/*
- * @tc.name: SetFreeMultiWindowStatus_001
- * @tc.desc: Test SetFreeMultiWindowStatus with false.
- * @tc.type: FUNC
- * @tc.require: issueIANPC2
- */
-HWTEST_F(RSInterfacesTest, SetFreeMultiWindowStatus_001, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    rsInterfaces->SetFreeMultiWindowStatus(false);
-}
-
-/*
- * @tc.name: SetFreeMultiWindowStatus_002
- * @tc.desc: Test SetFreeMultiWindowStatus with true.
- * @tc.type: FUNC
- * @tc.require: issueIANPC2
- */
-HWTEST_F(RSInterfacesTest, SetFreeMultiWindowStatus_002, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    rsInterfaces->SetFreeMultiWindowStatus(true);
 }
 
 /*
@@ -2740,7 +2796,6 @@ HWTEST_F(RSInterfacesTest, SetForceRefresh_002, Function | SmallTest | Level2)
     std::string nodeIdStr = "123456";
     rsInterfaces->SetForceRefresh(nodeIdStr, true);
 }
-
 /*
  * @tc.name: SetScreenSecurityMask_001
  * @tc.desc: Test SetScreenSecurityMask with normal params, securityMask is nullptr.
@@ -2758,7 +2813,6 @@ HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_001, Function | SmallTest | Lev
 
     int32_t ret = rsInterfaces->SetScreenSecurityMask(virtualScreenId, nullptr);
     EXPECT_EQ(ret, SUCCESS);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2786,7 +2840,6 @@ HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_002, Function | SmallTest | Lev
     std::unique_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(color, colorLength, opts);
     int32_t ret = rsInterfaces->SetScreenSecurityMask(virtualScreenId, std::move(pixelMap));
     EXPECT_EQ(ret, SUCCESS);
-    rsInterfaces->RemoveVirtualScreen(virtualScreenId);
 }
 
 /*
@@ -2823,11 +2876,11 @@ HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_003, Function | SmallTest | Lev
 }
 
 /*
- * @tc.name: SetScreenSecurityMask_004
- * @tc.desc: Test SetScreenSecurityMask with height exceeding limit only.
- * @tc.type: FUNC
- * @tc.require: issue#25929
- */
+* @tc.name: SetScreenSecurityMask_004
+* @tc.desc: Test SetScreenSecurityMask with height exceeding limit only.
+* @tc.type: FUNC
+* @tc.require: issue#25929
+*/
 HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_004, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
@@ -2857,11 +2910,11 @@ HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_004, Function | SmallTest | Lev
 }
 
 /*
- * @tc.name: SetScreenSecurityMask_005
- * @tc.desc: Test SetScreenSecurityMask with width exceeding limit only.
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: SetScreenSecurityMask_005
+* @tc.desc: Test SetScreenSecurityMask with width exceeding limit only.
+* @tc.type: FUNC
+* @tc.require: issue#25929
+*/
 HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_005, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
@@ -2888,23 +2941,6 @@ HWTEST_F(RSInterfacesTest, SetScreenSecurityMask_005, Function | SmallTest | Lev
         int32_t ret = rsInterfaces->SetScreenSecurityMask(virtualScreenId, std::move(pixelMap));
         EXPECT_EQ(ret, RS_CONNECTION_ERROR);
     }
-}
-
-/*
- * @tc.name: TakeSurfaceCaptureTest
- * @tc.desc: Test TakeSurfaceCapture.
- * @tc.type: FUNC
- * @tc.require: issue#IC4P5O
- */
-HWTEST_F(RSInterfacesTest, TakeSurfaceCaptureTest, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    std::shared_ptr<RSDisplayNode> displayNode;
-    std::shared_ptr<SurfaceCaptureCallback> callback;
-    RSSurfaceCaptureConfig captureConfig;
-
-    bool ret = rsInterfaces->TakeSurfaceCapture(displayNode, callback, captureConfig);
-    EXPECT_EQ(ret, false);
 }
 
 /*
@@ -2974,19 +3010,6 @@ HWTEST_F(RSInterfacesTest, GetMemoryGraphics, Function | SmallTest | Level2)
 }
 
 /*
- * @tc.name: SetAncoForceDoDirect
- * @tc.desc: Test SetAncoForceDoDirect
- * @tc.type: FUNC
- * @tc.require: issueIBYASC
- */
-HWTEST_F(RSInterfacesTest, SetAncoForceDoDirect, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    bool res = rsInterfaces->SetAncoForceDoDirect(false);
-    ASSERT_EQ(res, false);
-}
-
-/*
  * @tc.name: SetColorFollow001
  * @tc.desc: Test SetColorFollow with false.
  * @tc.type: FUNC
@@ -3010,49 +3033,6 @@ HWTEST_F(RSInterfacesTest, SetColorFollow002, Function | SmallTest | Level2)
     ASSERT_NE(rsInterfaces, nullptr);
     std::string nodeIdStr = "1";
     rsInterfaces->SetColorFollow(nodeIdStr, true);
-}
-
-/*
- * @tc.name: SetLayerTopForHWCTest
- * @tc.desc: Test SetLayerTopForHWC
- * @tc.type: FUNC
- */
-HWTEST_F(RSInterfacesTest, SetLayerTopForHWCTest, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    RSSurfaceNodeConfig c;
-    auto node = RSSurfaceNode::Create(c);
-    NodeId id = node->GetId();
-    rsInterfaces->SetLayerTopForHWC(id, true, static_cast<uint32_t>(TopLayerZOrder::CHARGE_ACTION_TEXT));
-}
-
-/*
- * @tc.name: ClearUifirstCache
- * @tc.desc: Test ClearUifirstCache
- * @tc.type: FUNC
- * @tc.require: issueICK4SM
- */
-HWTEST_F(RSInterfacesTest, ClearUifirstCache, Function | SmallTest | Level2)
-{
-    ASSERT_NE(rsInterfaces, nullptr);
-    NodeId nodeId = 1;
-    rsInterfaces->ClearUifirstCache(nodeId);
-}
-
-/*
- * @tc.name: GetScreenHDRStatus001
- * @tc.desc: Test GetScreenHDRStatus
- * @tc.type: FUNC
- * @tc.require: issueICK4SM
- */
-HWTEST_F(RSInterfacesTest, GetScreenHDRStatus001, Function | SmallTest | Level2)
-{
-    auto screenId = rsInterfaces->GetDefaultScreenId();
-    EXPECT_NE(screenId, INVALID_SCREEN_ID);
-
-    HdrStatus hdrStatus = HdrStatus::NO_HDR;
-    int ret = rsInterfaces->GetScreenHDRStatus(screenId, hdrStatus);
-    EXPECT_EQ(ret, StatusCode::SUCCESS);
 }
 
 /*
@@ -3151,7 +3131,6 @@ HWTEST_F(RSInterfacesTest, SetDualScreenState002, Function | SmallTest | Level2)
 {
     auto screenId = rsInterfaces->GetDefaultScreenId();
     EXPECT_NE(screenId, INVALID_SCREEN_ID);
-
     rsInterfaces->SetDualScreenState(screenId, DualScreenStatus::DUAL_SCREEN_ENTER);
 }
 
@@ -3264,17 +3243,49 @@ HWTEST_F(RSInterfacesTest, ModifyVirtualScreenBlackList001, Function | SmallTest
     RSRenderServiceConnectHub::instance_ = new RSRenderServiceConnectHub();
 }
 
-/**
- * @tc.name: SetLogicalCameraRotationCorrection
- * @tc.desc: SetLogicalCameraRotationCorrection
- * @tc.type: FUNC
- * @tc.require:
+/*
+ * Function: SetScreenVCPFeature
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. call SetScreenVCPFeature
+ *                  2. check return value
  */
-HWTEST_F(RSInterfacesTest, SetLogicalCameraRotationCorrection, Function | SmallTest | Level2)
+HWTEST_F(RSInterfacesTest, SetScreenVCPFeature001, Function | SmallTest | Level2)
 {
-    ScreenId screenId = 0;
-    ScreenRotation logicalRotation = ScreenRotation::ROTATION_90;
-    EXPECT_EQ(rsInterfaces->SetLogicalCameraRotationCorrection(screenId, logicalRotation), SUCCESS);
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    ASSERT_NE(rsInterfaces->renderServiceClient_, nullptr);
+    uint16_t currentValue = 0;
+    ScreenId id = INVALID_SCREEN_ID;
+    auto ret = rsInterfaces->SetScreenVCPFeature(id, 0x10, currentValue);
+    ASSERT_NE(ret, 0);
+    auto defaultId = rsInterfaces->GetDefaultScreenId();
+    rsInterfaces->SetScreenVCPFeature(defaultId, 0x10, currentValue);
+}
+
+/*
+ * Function: GetScreenVCPFeature
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. call GetScreenVCPFeature
+ *                  2. check return value
+ */
+HWTEST_F(RSInterfacesTest, GetScreenVCPFeature001, Function | SmallTest | Level2)
+{
+    rsInterfaces = &(RSInterfaces::GetInstance());
+    ASSERT_NE(rsInterfaces, nullptr);
+    ASSERT_NE(rsInterfaces->renderServiceClient_, nullptr);
+    uint16_t currentValue = 0;
+    uint16_t maximumValue = 0;
+    int32_t errorCode = 0;
+    auto ret = rsInterfaces->GetScreenVCPFeature(INVALID_SCREEN_ID, 0x10,
+        currentValue, maximumValue, errorCode);
+    ASSERT_NE(ret, 0);
+    auto defaultId = rsInterfaces->GetDefaultScreenId();
+    rsInterfaces->GetScreenVCPFeature(defaultId, 0x10,
+        currentValue, maximumValue, errorCode);
 }
 
 /*

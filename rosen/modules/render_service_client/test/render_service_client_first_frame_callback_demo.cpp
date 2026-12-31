@@ -53,13 +53,20 @@ void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int height,
     rsUiDirector->SetRSRootNode(rootNode->ReinterpretCastTo<RSRootNode>());
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 int main()
 {
     std::cout << "render service client first frame callback demo start!" << std::endl;
     std::shared_ptr<RSNode> rootNode;
     std::vector<std::shared_ptr<RSCanvasNode>> nodes;
-    std::shared_ptr<RSUIDirector> rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
+    std::shared_ptr<RSUIDirector> rsUiDirector = CreateRSUIDirector();
     auto uiContext = rsUiDirector->GetRSUIContext();
     RSSurfaceNodeConfig surfaceNodeConfig;
     surfaceNodeConfig.SurfaceNodeName = "AppMain_Window";

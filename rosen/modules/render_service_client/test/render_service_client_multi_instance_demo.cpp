@@ -88,6 +88,14 @@ private:
     uint32_t threadIndex_ = 0;
 };
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 bool InitSurface()
 {
     SubThread subThread1 = SubThread(1);
@@ -102,8 +110,7 @@ bool InitSurface()
     // stage 1
     std::function<void()> task = [&rsUiDirector, &nodes, &rootNode, &surfaceNode]() {
         std::cout << "Stage 1" << std::endl;
-        rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-        
+        rsUiDirector = CreateRSUIDirector();
         auto uiContext = rsUiDirector->GetRSUIContext();
         if (uiContext) {
             std::cout << "stage 1 RSUIDirector::Create success" << std::endl;
@@ -186,8 +193,7 @@ bool InitSurface()
                                       &rsUiDirector]() {
         std::cout << " " << std::endl;
         std::cout << "Stage 2" << std::endl;
-        rsUiDirector2 = RSUIDirector::Create(nullptr, nullptr);
-        rsUiDirector2->Init(true, true);
+        rsUiDirector2 = CreateRSUIDirector();
         auto uiContext = rsUiDirector2->GetRSUIContext();
         if (uiContext) {
             std::cout << "stage 2 RSUIDirector::Create success" << std::endl;
@@ -272,8 +278,7 @@ bool InitSurface()
                                       &rsUiDirector4, &nodes4] {
         std::cout << " " << std::endl;
         std::cout << "stage 3 " << std::endl;
-        rsUiDirector3 = RSUIDirector::Create(nullptr, nullptr);
-        rsUiDirector3->Init(true, true);
+        rsUiDirector3 = CreateRSUIDirector();
         auto uiContext3 = rsUiDirector3->GetRSUIContext();
         if (uiContext3) {
             std::cout << "stage 3 RSUIDirector 1 success" << std::endl;
@@ -281,8 +286,7 @@ bool InitSurface()
         } else {
             std::cout << "RSUIContext::Create failed" << std::endl;
         }
-        rsUiDirector4 = RSUIDirector::Create(nullptr, nullptr);
-        rsUiDirector4->Init(true, true);
+        rsUiDirector4 = CreateRSUIDirector();
         auto uiContext4 = rsUiDirector4->GetRSUIContext();
         if (uiContext4) {
             std::cout << "stage 3 RSUIDirector 2 success" << std::endl;

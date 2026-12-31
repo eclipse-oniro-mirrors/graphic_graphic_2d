@@ -20,12 +20,12 @@
 
 
 #include "transaction/rs_transaction.h"
+#include "transaction/rs_interfaces.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_surface_extractor.h"
 #include "ui/rs_ui_director.h"
-
 using namespace OHOS;
 using namespace OHOS::Rosen;
 using namespace std;
@@ -37,7 +37,7 @@ void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
 {
     std::cout << "rs app demo Init Rosen Backend!" << std::endl;
 
-    rootNode = RSRootNode::Create();
+    rootNode = RSRootNode::Create(false, false, rsUiDirector->GetRSUIContext());
     rootNode->SetBounds(0, 0, width, height);
     rootNode->SetFrame(0, 0, width, height);
     rootNode->SetBackgroundColor(Drawing::Color::COLOR_RED);
@@ -45,14 +45,25 @@ void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
     rsUiDirector->SetRSRootNode(rootNode->ReinterpretCastTo<RSRootNode>());
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 int main()
 {
     std::cout << "rs app demo start!" << std::endl;
     sptr<WindowOption> option = new WindowOption();
+    auto rsUiDirector = CreateRSUIDirector();
     option->SetWindowType(WindowType::WINDOW_TYPE_STATUS_BAR);
     option->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
     option->SetWindowRect({0, 0, 2560, 112});
-    auto window = Window::Create("app_demo", option);
+    OHOS::Rosen::WMError errCode;
+    auto window = Window::Create("app_demo", option, nullptr,
+        errCode, rsUiDirector->GetRSUIContext());
     
     window->Show();
     auto rect = window->GetRect();
@@ -60,16 +71,15 @@ int main()
         std::cout << "rs app demo create window failed: " << rect.width_ << " " << rect.height_ << std::endl;
         window->Hide();
         window->Destroy();
-        window = Window::Create("app_demo", option);
+        window = Window::Create("app_demo", option, nullptr,
+            errCode, rsUiDirector->GetRSUIContext());
         window->Show();
         rect = window->GetRect();
     }
     std::cout << "rs app demo create window " << rect.width_ << " " << rect.height_ << std::endl;
     auto surfaceNode = window->GetSurfaceNode();
 
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     sleep(1);
 
     std::cout << "rs app demo stage 1 " << std::endl;

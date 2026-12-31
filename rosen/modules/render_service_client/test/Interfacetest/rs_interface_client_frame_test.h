@@ -56,6 +56,7 @@ public:
     }
 
     void Run();
+    std::shared_ptr<OHOS::Rosen::RSRenderInterface> rsRenderInterface_;
 private:
     std::shared_ptr<OHOS::Rosen::RSSurfaceNode> rootSurfaceNode_ = nullptr;
     std::shared_ptr<OHOS::Rosen::RSCanvasNode> rootCanvasNode_ = nullptr;

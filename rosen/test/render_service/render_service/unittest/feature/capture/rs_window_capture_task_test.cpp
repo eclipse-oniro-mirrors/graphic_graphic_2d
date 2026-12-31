@@ -35,6 +35,9 @@
 #include "transaction/rs_interfaces.h"
 #include "transaction/rs_render_interface.h"
 #include "ui/rs_surface_extractor.h"
+#include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
+#include "ui/rs_ui_director.h"
 using namespace testing::ext;
 using namespace OHOS::Rosen::DrawableV2;
 
@@ -69,7 +72,7 @@ public:
         isCallbackCalled_ = true;
     }
 
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 
     bool IsTestSuccess()
@@ -109,7 +112,17 @@ public:
         const Drawing::Color color = Drawing::Color::COLOR_WHITE);
     bool CheckSurfaceCaptureCallback();
 
+    static std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
+    }
+
     static RSInterfaces* rsInterfaces_;
+    static std::shared_ptr<RSRenderInterface> rsRenderInterfaces_;
     static std::shared_ptr<RenderContext> renderContext_;
     static RSDisplayNodeConfig defaultConfig_;
     static RSDisplayNodeConfig mirrorConfig_;
@@ -117,6 +130,7 @@ public:
     static std::shared_ptr<CustomizedSurfaceCapture> surfaceCaptureCb_;
 };
 RSInterfaces* RSWindowCaptureTaskTest::rsInterfaces_ = nullptr;
+std::shared_ptr<RSRenderInterface> RSWindowCaptureTaskTest::rsRenderInterfaces_ = nullptr;
 std::shared_ptr<RenderContext> RSWindowCaptureTaskTest::renderContext_ = nullptr;
 RSDisplayNodeConfig RSWindowCaptureTaskTest::defaultConfig_ = { INVALID_SCREEN_ID, DisplayMode::EXPAND,
     INVALID_SCREEN_ID };
@@ -151,11 +165,13 @@ void RSWindowCaptureTaskTest::SetUpTestCase()
 {
     RSTestUtil::InitRenderNodeGC();
     rsInterfaces_ = &(RSInterfaces::GetInstance());
-    if (rsInterfaces_ == nullptr) {
-        HiLog::Error(LOG_LABEL, "%s: rsInterfaces_ == nullptr or rsInterfaces_ == nullptr", __func__);
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    rsRenderInterfaces_ = std::make_shared<RSRenderInterface>(connectToRender);
+    if (rsInterfaces_ == nullptr || rsRenderInterfaces_ == nullptr) {
+        HiLog::Error(LOG_LABEL, "%s: rsInterfaces_ == nullptr or rsRenderInterfaces_ == nullptr", __func__);
         return;
     }
-    ScreenId screenId = rsInterfaces_->GetDefaultScreenId();
     defaultConfig_.screenId = screenId;
     RSScreenModeInfo modeInfo = rsInterfaces_->GetScreenActiveMode(screenId);
     DisplayId virtualDisplayId = rsInterfaces_->CreateVirtualScreen("virtualDisplayTest",
@@ -221,7 +237,7 @@ std::shared_ptr<RSSurfaceNode> RSWindowCaptureTaskTest::CreateSurface(std::strin
 {
     RSSurfaceNodeConfig config;
     config.SurfaceNodeName = surfaceNodeName;
-    return RSSurfaceNode::Create(config);
+    return RSSurfaceNode::Create(config, true, CreateRSUIDirector()->GetRSUIContext());
 }
 
 void RSWindowCaptureTaskTest::InitRenderContext()
@@ -298,7 +314,7 @@ bool RSWindowCaptureTaskTest::CheckSurfaceCaptureCallback()
 HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForNullClientNode, Function | SmallTest | Level2)
 {
     std::shared_ptr<RSSurfaceNode> surfaceNode  = nullptr;
-    bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
+    bool ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
     EXPECT_EQ(ret, false);
 }
 
@@ -313,11 +329,10 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForNullCallback, Function | Sm
     std::shared_ptr<CustomizedSurfaceCapture> callback  = nullptr;
     auto surfaceNode = CreateSurface("RSSurfaceCaptureForNullCallback");
     ASSERT_NE(surfaceNode, nullptr);
-    bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, callback);
+    bool ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, callback);
     EXPECT_EQ(ret, false);
 }
 
-#ifdef RS_ENABLE_UNI_RENDER
 /*
  * @tc.name: RSSurfaceCaptureForInvalidScale
  * @tc.desc: test surface capture when scale is invalid
@@ -331,7 +346,7 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForInvalidScale, Function | Sm
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.scaleX = 0.f;
     captureConfig.scaleY = 0.f;
-    bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_, captureConfig);
+    bool ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_, captureConfig);
     EXPECT_EQ(ret, true);
 #ifdef RS_ENABLE_UNI_RENDER
     EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
@@ -355,7 +370,7 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForShouldPaint, Function | Sma
     surfaceNode->SetAlpha(0.f);
     RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
     usleep(SLEEP_TIME_FOR_PROXY);
-    bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
+    bool ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
     EXPECT_EQ(ret, true);
 #ifdef RS_ENABLE_UNI_RENDER
     EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
@@ -366,7 +381,7 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForShouldPaint, Function | Sma
     surfaceNode->SetVisible(false);
     RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
     usleep(SLEEP_TIME_FOR_PROXY);
-    ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
+    ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
     EXPECT_EQ(ret, true);
 #ifdef RS_ENABLE_UNI_RENDER
     EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
@@ -391,7 +406,7 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForPixelMap, Function | SmallT
     surfaceNode->SetBoundsHeight(0.f);
     RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
     usleep(SLEEP_TIME_FOR_PROXY);
-    bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
+    bool ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
     EXPECT_EQ(ret, true);
 #ifdef RS_ENABLE_UNI_RENDER
     EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
@@ -402,7 +417,7 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForPixelMap, Function | SmallT
     surfaceNode->SetBoundsHeight(-1.f);
     RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
     usleep(SLEEP_TIME_FOR_PROXY);
-    ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
+    ret = rsRenderInterfaces_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
     EXPECT_EQ(ret, true);
 #ifdef RS_ENABLE_UNI_RENDER
     EXPECT_EQ(CheckSurfaceCaptureCallback(), true);
@@ -412,6 +427,5 @@ HWTEST_F(RSWindowCaptureTaskTest, RSSurfaceCaptureForPixelMap, Function | SmallT
     RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
     usleep(SLEEP_TIME_FOR_PROXY);
 }
-#endif
 } // namespace Rosen
 } // namespace OHOS

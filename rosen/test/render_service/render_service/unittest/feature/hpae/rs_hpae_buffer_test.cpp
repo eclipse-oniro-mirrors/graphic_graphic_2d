@@ -81,6 +81,7 @@ HWTEST_F(RSHpaeBufferTest, GetBufferHandleTest, TestSize.Level1)
     hpaeBuffer->rsSurface_ = rsSurface;
     ASSERT_EQ(hpaeBuffer->GetBufferHandle(), nullptr);
 
+#ifdef RS_ENABLE_VK
     sptr<OHOS::SurfaceBuffer> sBuffer = new SurfaceBufferImpl(0);
     auto rsSurfaceVulkan = std::make_shared<RSSurfaceOhosVulkan>(IConsumerSurface::Create());
     NativeWindowBuffer* nativeWindowBuffer = OH_NativeWindow_CreateNativeWindowBufferFromSurfaceBuffer(&sBuffer);
@@ -89,6 +90,7 @@ HWTEST_F(RSHpaeBufferTest, GetBufferHandleTest, TestSize.Level1)
     auto rsSurface2 = std::static_pointer_cast<RSSurfaceOhos>(rsSurfaceVulkan);
     hpaeBuffer->rsSurface_ = rsSurface2;
     ASSERT_EQ(hpaeBuffer->GetBufferHandle(), nullptr);
+#endif
 }
 
 /**
