@@ -76,6 +76,7 @@ public:
     uint64_t CheckVsyncReceivedAndGetRelTs(uint64_t timestamp) override;
     void VsyncRSDistributorHandleTouchEvent(int32_t touchStatus, int32_t touchCnt) override;
     void SetThermalFrameRateLimit(uint32_t frameRate) override;
+    uint32_t GetRefreshRate() override;
 
     // Distributor — RS Distributor — DVSync-related
     void ForceRsDVsync(const std::string& sceneId) override;
@@ -100,6 +101,9 @@ public:
         uint32_t pid, uint32_t rate, bool isSystemAnimateScene) override;
     bool IsVsyncAppDistributorExist() override;
     VsyncError SetQosVSyncRateByConnId(uint64_t connId, int32_t rate) override;
+    std::vector<uint64_t> GetVsyncNameLinkerIds(uint32_t pid, const std::string& name) override;
+    VsyncError SetVsyncRateDiscountLTPS(uint32_t pid, const std::string& name,
+        uint32_t rateDiscount) override;
 
     sptr<VSyncGenerator> GetVsyncGenerator() const;
     sptr<VSyncSampler> GetVsyncSampler() const;

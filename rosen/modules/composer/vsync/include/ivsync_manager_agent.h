@@ -90,6 +90,7 @@ public:
         ScreenId screenId = INVALID_SCREEN_ID) = 0;
     virtual void SetThermalFrameRateLimit(uint32_t frameRate,
         ScreenId screenId = INVALID_SCREEN_ID) = 0;
+    virtual uint32_t GetRefreshRate(ScreenId screenId = INVALID_SCREEN_ID) = 0;
 
     // Distributor — RS Distributor — DVSync-related
     virtual void ForceRsDVsync(const std::string& sceneId,
@@ -127,6 +128,10 @@ public:
     virtual VsyncError SetQosVSyncRateByConnId(uint64_t connId, int32_t rate,
         ScreenId screenId = INVALID_SCREEN_ID) = 0;
     virtual std::vector<uint64_t> GetSurfaceNodeLinkerIds(uint64_t windowNodeId) = 0;
+    virtual std::vector<uint64_t> GetVsyncNameLinkerIds(uint32_t pid, const std::string& name,
+        ScreenId screenId = INVALID_SCREEN_ID) = 0;
+    virtual VsyncError SetVsyncRateDiscountLTPS(uint32_t pid, const std::string& name,
+        uint32_t rateDiscount, ScreenId screenId = INVALID_SCREEN_ID) = 0;
 
     // Sampler
     virtual void SetAdaptive(bool isAdaptive, ScreenId screenId = INVALID_SCREEN_ID) = 0;
@@ -173,6 +178,7 @@ public:
     virtual uint64_t CheckVsyncReceivedAndGetRelTs(uint64_t timestamp) = 0;
     virtual void VsyncRSDistributorHandleTouchEvent(int32_t touchStatus, int32_t touchCnt) = 0;
     virtual void SetThermalFrameRateLimit(uint32_t frameRate) = 0;
+    virtual uint32_t GetRefreshRate() = 0;
 
     // Distributor — RS Distributor — DVSync-related
     virtual void ForceRsDVsync(const std::string& sceneId) = 0;
@@ -196,6 +202,9 @@ public:
     virtual VsyncError SetQosVSyncAppRateByPidPublic(uint32_t pid, uint32_t rate, bool isSystemAnimateScene) = 0;
     virtual bool IsVsyncAppDistributorExist() = 0;
     virtual VsyncError SetQosVSyncRateByConnId(uint64_t connId, int32_t rate) = 0;
+    virtual std::vector<uint64_t> GetVsyncNameLinkerIds(uint32_t pid, const std::string& name) = 0;
+    virtual VsyncError SetVsyncRateDiscountLTPS(uint32_t pid, const std::string& name,
+        uint32_t rateDiscount) = 0;
 
     // Sampler
     virtual void SetAdaptive(bool isAdaptive) = 0;

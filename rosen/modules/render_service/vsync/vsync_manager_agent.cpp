@@ -293,6 +293,15 @@ void RSVsyncManagerAgent::SetThermalFrameRateLimit(uint32_t frameRate, ScreenId 
     }
 }
 
+uint32_t RSVsyncManagerAgent::GetRefreshRate(ScreenId screenId)
+{
+    (void)screenId;
+    if (rsVsyncDistributor_ == nullptr) {
+        return 0;
+    }
+    return rsVsyncDistributor_->GetRefreshRate();
+}
+
 // Distributor — RS Distributor — DVSync-related
 void RSVsyncManagerAgent::ForceRsDVsync(const std::string& sceneId, ScreenId screenId)
 {
@@ -472,6 +481,26 @@ std::vector<uint64_t> RSVsyncManagerAgent::GetSurfaceNodeLinkerIds(uint64_t wind
         return {};
     }
     return appVSyncDistributor_->GetSurfaceNodeLinkerIds(windowNodeId);
+}
+
+std::vector<uint64_t> RSVsyncManagerAgent::GetVsyncNameLinkerIds(
+    uint32_t pid, const std::string& name, ScreenId screenId)
+{
+    (void)screenId;
+    if (appVSyncDistributor_ == nullptr) {
+        return {};
+    }
+    return appVSyncDistributor_->GetVsyncNameLinkerIds(pid, name);
+}
+
+VsyncError RSVsyncManagerAgent::SetVsyncRateDiscountLTPS(
+    uint32_t pid, const std::string& name, uint32_t rateDiscount, ScreenId screenId)
+{
+    (void)screenId;
+    if (appVSyncDistributor_ == nullptr) {
+        return VSYNC_ERROR_API_FAILED;
+    }
+    return appVSyncDistributor_->SetVsyncRateDiscountLTPS(pid, name, rateDiscount);
 }
 
 // Sampler

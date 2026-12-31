@@ -583,6 +583,62 @@ HWTEST_F(VSyncManagerAgentTest, GetSurfaceNodeLinkerIds_WithAndWithoutDistributo
     ASSERT_EQ(resNull.size(), 0u);
 }
 
+/*
+ * Function: GetRefreshRate
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetRefreshRate with and without rs distributor
+ */
+HWTEST_F(VSyncManagerAgentTest, GetRefreshRate, Function | MediumTest | Level0)
+{
+    auto rsDistributor = vsyncManagerAgent_->rsVsyncDistributor_;
+    // Real rsVsyncDistributor_ has generatorRefreshRate_ == 0.
+    auto res = vsyncManagerAgent_->GetRefreshRate();
+    ASSERT_EQ(res, 0u);
+    vsyncManagerAgent_->rsVsyncDistributor_ = nullptr;
+    res = vsyncManagerAgent_->GetRefreshRate();
+    vsyncManagerAgent_->rsVsyncDistributor_ = rsDistributor;
+    ASSERT_EQ(res, 0u);
+}
+
+/*
+ * Function: GetVsyncNameLinkerIds
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncNameLinkerIds with and without app distributor
+ */
+HWTEST_F(VSyncManagerAgentTest, GetVsyncNameLinkerIds, Function | MediumTest | Level0)
+{
+    auto appDistributor = vsyncManagerAgent_->appVSyncDistributor_;
+    auto res = vsyncManagerAgent_->GetVsyncNameLinkerIds(1001, "test");
+    ASSERT_TRUE(res.empty());
+    vsyncManagerAgent_->appVSyncDistributor_ = nullptr;
+    auto resNull = vsyncManagerAgent_->GetVsyncNameLinkerIds(1001, "test");
+    vsyncManagerAgent_->appVSyncDistributor_ = appDistributor;
+    ASSERT_TRUE(resNull.empty());
+}
+
+/*
+ * Function: SetVsyncRateDiscountLTPS
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetVsyncRateDiscountLTPS with and without app distributor
+ */
+HWTEST_F(VSyncManagerAgentTest, SetVsyncRateDiscountLTPS, Function | MediumTest | Level0)
+{
+    auto appDistributor = vsyncManagerAgent_->appVSyncDistributor_;
+    // Real distributor has no connection for this pid -> INVALID_ARGUMENTS.
+    auto res = vsyncManagerAgent_->SetVsyncRateDiscountLTPS(1001, "test", 2);
+    ASSERT_EQ(res, VSYNC_ERROR_INVALID_ARGUMENTS);
+    vsyncManagerAgent_->appVSyncDistributor_ = nullptr;
+    res = vsyncManagerAgent_->SetVsyncRateDiscountLTPS(1001, "test", 2);
+    vsyncManagerAgent_->appVSyncDistributor_ = appDistributor;
+    ASSERT_EQ(res, VSYNC_ERROR_API_FAILED);
+}
+
 HWTEST_F(VSyncManagerAgentTest, CreateVSyncGenerator_MultiScreenBranches, Function | MediumTest | Level0)
 {
     auto& registry = VsyncAgentRegistry::GetInstance();
